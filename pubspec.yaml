@@ -1,0 +1,22 @@
+name: calyx_chat
+description: CalyxChat - Connect Naturally. Private voice, HD video, and encrypted messaging across Android, iOS, tablets, desktop, and web.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/branding/
+    - assets/avatars/
+    - assets/media/

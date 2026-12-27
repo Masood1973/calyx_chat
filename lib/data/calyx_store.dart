@@ -1,0 +1,887 @@
+import 'package:flutter/material.dart';
+
+import '../models/calyx_models.dart';
+
+enum AppSection { chats, calls, channels, files, settings }
+
+class CalyxStore extends ChangeNotifier {
+  CalyxStore() {
+    _seedInitialData();
+  }
+
+  ThemeMode _themeMode = ThemeMode.dark;
+  bool _hasCompletedOnboarding = false;
+  AppSection _activeSection = AppSection.chats;
+  String _selectedConversationId = 'conv_elena';
+  String _searchQuery = '';
+  bool _showRightInspector = true;
+  bool _isMiniCallMuted = false;
+  bool _isMiniCallVideoOn = true;
+  bool _isMiniCallActive = true;
+
+  SecuritySettings _security = const SecuritySettings();
+  late List<Contact> _contacts;
+  late List<Conversation> _conversations;
+  late List<CommunityChannel> _channels;
+  late VoiceLounge _voiceLounge;
+  late List<CallRecord> _callRecords;
+  late List<SharedMediaItem> _sharedMedia;
+
+  ThemeMode get themeMode => _themeMode;
+  bool get hasCompletedOnboarding => _hasCompletedOnboarding;
+  AppSection get activeSection => _activeSection;
+  String get selectedConversationId => _selectedConversationId;
+  String get searchQuery => _searchQuery;
+  bool get showRightInspector => _showRightInspector;
+  bool get isMiniCallMuted => _isMiniCallMuted;
+  bool get isMiniCallVideoOn => _isMiniCallVideoOn;
+  bool get isMiniCallActive => _isMiniCallActive;
+  SecuritySettings get security => _security;
+
+  List<Contact> get contacts => List.unmodifiable(_contacts);
+  List<Conversation> get conversations => List.unmodifiable(_conversations);
+  List<CommunityChannel> get channels => List.unmodifiable(_channels);
+  VoiceLounge get voiceLounge => _voiceLounge;
+  List<CallRecord> get callRecords => List.unmodifiable(_callRecords);
+  List<SharedMediaItem> get sharedMedia => List.unmodifiable(_sharedMedia);
+
+  int get totalUnreadChats =>
+      _conversations.fold<int>(0, (sum, c) => sum + c.unreadCount);
+
+  int get blockedContactsCount => _contacts.where((c) => c.blocked).length;
+
+  Conversation get selectedConversation {
+    return _conversations.firstWhere(
+      (c) => c.id == _selectedConversationId,
+      orElse: () => _conversations.first,
+    );
+  }
+
+  List<Conversation> get filteredConversations {
+    final String q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return _conversations;
+    return _conversations.where((c) {
+      return c.contact.name.toLowerCase().contains(q) ||
+          c.contact.handle.toLowerCase().contains(q) ||
+          c.lastMessagePreview.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  List<CommunityChannel> filteredChannels(String query) {
+    final String q = query.trim().toLowerCase();
+    if (q.isEmpty) return _channels;
+    return _channels.where((ch) {
+      return ch.slug.toLowerCase().contains(q) ||
+          ch.subtitle.toLowerCase().contains(q) ||
+          ch.lastMessage.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  void toggleThemeMode() {
+    _themeMode = _themeMode == ThemeMode.dark
+        ? ThemeMode.light
+        : ThemeMode.dark;
+    notifyListeners();
+  }
+
+  void setThemeMode(ThemeMode mode) {
+    _themeMode = mode;
+    notifyListeners();
+  }
+
+  void completeOnboarding() {
+    _hasCompletedOnboarding = true;
+    notifyListeners();
+  }
+
+  void openOnboarding() {
+    _hasCompletedOnboarding = false;
+    notifyListeners();
+  }
+
+  void setSection(AppSection section) {
+    _activeSection = section;
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void toggleRightInspector() {
+    _showRightInspector = !_showRightInspector;
+    notifyListeners();
+  }
+
+  void toggleMiniCallMute() {
+    _isMiniCallMuted = !_isMiniCallMuted;
+    notifyListeners();
+  }
+
+  void toggleMiniCallVideo() {
+    _isMiniCallVideoOn = !_isMiniCallVideoOn;
+    notifyListeners();
+  }
+
+  void toggleMiniCallActive() {
+    _isMiniCallActive = !_isMiniCallActive;
+    notifyListeners();
+  }
+
+  void selectConversation(String conversationId) {
+    _selectedConversationId = conversationId;
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx != -1 && _conversations[idx].unreadCount > 0) {
+      _conversations[idx] = _conversations[idx].copyWith(unreadCount: 0);
+    }
+    _activeSection = AppSection.chats;
+    notifyListeners();
+  }
+
+  void selectContactById(String contactId) {
+    final int existing = _conversations.indexWhere(
+      (c) => c.contact.id == contactId,
+    );
+    if (existing != -1) {
+      selectConversation(_conversations[existing].id);
+      return;
+    }
+    final Contact? contact = _contacts
+        .where((c) => c.id == contactId)
+        .cast<Contact?>()
+        .firstOrNull;
+    if (contact != null) {
+      final String newConvId = 'conv_${contact.id}';
+      _conversations.insert(
+        0,
+        Conversation(
+          id: newConvId,
+          contact: contact,
+          lastTime: 'Just now',
+          messages: <ChatMessage>[
+            ChatMessage(
+              id: 'm_welcome_${contact.id}',
+              senderName: contact.name,
+              senderAvatar: contact.avatarAsset,
+              text: 'Connected securely with end-to-end encryption.',
+              timestamp: 'Now',
+              isMe: false,
+            ),
+          ],
+        ),
+      );
+      _selectedConversationId = newConvId;
+      _activeSection = AppSection.chats;
+      notifyListeners();
+    }
+  }
+
+  void sendTextMessage(String conversationId, String text) {
+    final String clean = text.trim();
+    if (clean.isEmpty) return;
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+
+    final ChatMessage msg = ChatMessage(
+      id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+      senderName: 'You',
+      senderAvatar: 'assets/avatars/you.jpg',
+      text: clean,
+      timestamp: _formattedNow(),
+      isMe: true,
+      isRead: _security.readReceipts,
+      type: MessageType.text,
+    );
+
+    final List<ChatMessage> updated = List<ChatMessage>.from(
+      _conversations[idx].messages,
+    )..add(msg);
+    _conversations[idx] = _conversations[idx].copyWith(
+      messages: updated,
+      lastTime: msg.timestamp,
+      unreadCount: 0,
+    );
+    notifyListeners();
+  }
+
+  void sendVoiceNote(String conversationId, {String? customTranscript}) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+
+    final ChatMessage msg = ChatMessage(
+      id: 'voice_${DateTime.now().microsecondsSinceEpoch}',
+      senderName: 'You',
+      senderAvatar: 'assets/avatars/you.jpg',
+      text: 'Voice Note',
+      timestamp: _formattedNow(),
+      isMe: true,
+      isRead: _security.readReceipts,
+      type: MessageType.voiceNote,
+      voiceDuration: '0:18',
+      voiceTranscript: customTranscript ?? 'Sounds great! Sending over my quick audio summary before our HD sync.',
+      voiceAccuracy: '97% Accuracy',
+      waveform: const <double>[
+        0.25,
+        0.55,
+        0.80,
+        0.42,
+        0.92,
+        0.65,
+        0.30,
+        0.74,
+        0.95,
+        0.58,
+        0.36,
+        0.84,
+        0.62,
+        0.48,
+        0.88,
+        0.70,
+        0.40,
+        0.66,
+        0.35,
+        0.22,
+      ],
+    );
+
+    final List<ChatMessage> updated = List<ChatMessage>.from(
+      _conversations[idx].messages,
+    )..add(msg);
+    _conversations[idx] = _conversations[idx].copyWith(
+      messages: updated,
+      lastTime: msg.timestamp,
+    );
+    notifyListeners();
+  }
+
+  void sendSampleAttachment(String conversationId) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+
+    final ChatMessage msg = ChatMessage(
+      id: 'file_${DateTime.now().microsecondsSinceEpoch}',
+      senderName: 'You',
+      senderAvatar: 'assets/avatars/you.jpg',
+      text: 'Shared design file',
+      timestamp: _formattedNow(),
+      isMe: true,
+      isRead: _security.readReceipts,
+      type: MessageType.file,
+      fileName: 'Calyx-Botanical-Tokens.png',
+      fileSize: '2.8 MB',
+      mediaAsset: 'assets/media/studio_plant.jpg',
+    );
+
+    final List<ChatMessage> updated = List<ChatMessage>.from(
+      _conversations[idx].messages,
+    )..add(msg);
+    _conversations[idx] = _conversations[idx].copyWith(
+      messages: updated,
+      lastTime: msg.timestamp,
+    );
+    notifyListeners();
+  }
+
+  void addNewContact({
+    required String name,
+    required String handle,
+    required String phone,
+    required String bio,
+  }) {
+    final String id = 'c_${DateTime.now().millisecondsSinceEpoch}';
+    final String normalizedHandle = handle.startsWith('@')
+        ? handle
+        : '@$handle';
+    final Contact contact = Contact(
+      id: id,
+      name: name.trim(),
+      handle: normalizedHandle.trim(),
+      phone: phone.trim().isEmpty ? '+1 (555) 390-1824' : phone.trim(),
+      bio: bio.trim().isEmpty
+          ? 'Connected on CalyxChat · End-to-End Encrypted 🌿'
+          : bio.trim(),
+      statusText: '🌱 Connecting naturally · Available',
+      avatarAsset: 'assets/avatars/marcus.jpg',
+      isOnline: true,
+      sharedMediaCount: 0,
+      lastActiveLabel: 'Online',
+    );
+    _contacts.add(contact);
+    final Conversation conv = Conversation(
+      id: 'conv_$id',
+      contact: contact,
+      lastTime: 'Just now',
+      unreadCount: 0,
+      messages: <ChatMessage>[
+        ChatMessage(
+          id: 'm_init_$id',
+          senderName: contact.name,
+          senderAvatar: contact.avatarAsset,
+          text: 'Hi! Excited to connect securely on CalyxChat.',
+          timestamp: _formattedNow(),
+          isMe: false,
+        ),
+      ],
+    );
+    _conversations.insert(0, conv);
+    _selectedConversationId = conv.id;
+    _activeSection = AppSection.chats;
+    notifyListeners();
+  }
+
+  void toggleMuteContact(String contactId) {
+    _updateContact(contactId, (c) => c.copyWith(muted: !c.muted));
+  }
+
+  void toggleBlockContact(String contactId) {
+    _updateContact(contactId, (c) => c.copyWith(blocked: !c.blocked));
+  }
+
+  void _updateContact(String contactId, Contact Function(Contact) transform) {
+    _contacts = _contacts
+        .map((c) => c.id == contactId ? transform(c) : c)
+        .toList();
+    _conversations = _conversations
+        .map(
+          (conv) => conv.contact.id == contactId
+              ? conv.copyWith(contact: transform(conv.contact))
+              : conv,
+        )
+        .toList();
+    notifyListeners();
+  }
+
+  void toggleVoiceLoungeJoin() {
+    final bool joining = !_voiceLounge.isJoined;
+    _voiceLounge = _voiceLounge.copyWith(
+      isJoined: joining,
+      listenerCount: _voiceLounge.listenerCount + (joining ? 1 : -1),
+    );
+    notifyListeners();
+  }
+
+  void postChannelMessage(String channelId, String text) {
+    final String clean = text.trim();
+    if (clean.isEmpty) return;
+    final int idx = _channels.indexWhere((c) => c.id == channelId);
+    if (idx == -1) return;
+    final CommunityChannel ch = _channels[idx];
+    final List<ChatMessage> updated = List<ChatMessage>.from(ch.messages)
+      ..add(
+        ChatMessage(
+          id: 'chm_${DateTime.now().microsecondsSinceEpoch}',
+          senderName: 'You',
+          senderAvatar: 'assets/avatars/you.jpg',
+          text: clean,
+          timestamp: _formattedNow(),
+          isMe: true,
+        ),
+      );
+    _channels[idx] = CommunityChannel(
+      id: ch.id,
+      slug: ch.slug,
+      subtitle: ch.subtitle,
+      memberCountLabel: ch.memberCountLabel,
+      lastSender: 'You',
+      lastMessage: clean,
+      hasUnread: false,
+      isAnnouncement: ch.isAnnouncement,
+      messages: updated,
+    );
+    notifyListeners();
+  }
+
+  void logCall(Contact contact, {required bool isVideo, bool isGroup = false}) {
+    _callRecords.insert(
+      0,
+      CallRecord(
+        id: 'call_${DateTime.now().millisecondsSinceEpoch}',
+        contact: contact,
+        timeLabel: 'Just now',
+        durationLabel: isVideo ? 'HD Video · Active' : 'HD Voice · Active',
+        isVideo: isVideo,
+        isIncoming: false,
+        isGroup: isGroup,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void updateSecurity(SecuritySettings updated) {
+    _security = updated;
+    notifyListeners();
+  }
+
+  String _formattedNow() {
+    final DateTime now = DateTime.now();
+    final int hour12 = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final String min = now.minute.toString().padLeft(2, '0');
+    final String suffix = now.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$min $suffix';
+  }
+
+  void _seedInitialData() {
+    const Contact elena = Contact(
+      id: 'elena',
+      name: 'Elena Vance',
+      handle: '@elenavance',
+      phone: '+1 (555) 392-0412',
+      bio: 'Product Designer | Tech & Plants enthusiast 🌿',
+      statusText: '🌱 Connecting naturally · Available',
+      avatarAsset: 'assets/avatars/elena.jpg',
+      hdAvatarAsset: 'assets/avatars/elena_hd.jpg',
+      isOnline: true,
+      sharedMediaCount: 142,
+      lastActiveLabel: 'Active 5m ago',
+    );
+
+    const Contact david = Contact(
+      id: 'david',
+      name: 'David Chen',
+      handle: '@davidchen',
+      phone: '+1 (555) 481-9920',
+      bio: 'Mobile Architect · Building privacy-first communication tools',
+      statusText: '🌱 In deep focus',
+      avatarAsset: 'assets/avatars/david.jpg',
+      isOnline: true,
+      sharedMediaCount: 58,
+      lastActiveLabel: 'Online',
+    );
+
+    const Contact marcus = Contact(
+      id: 'marcus',
+      name: 'Marcus Reid',
+      handle: '@marcusreid',
+      phone: '+1 (555) 819-6044',
+      bio: 'Audio DSP & WebRTC Engineer · Crystal-clear HD voice',
+      statusText: '🎧 Testing spatial audio',
+      avatarAsset: 'assets/avatars/marcus.jpg',
+      isOnline: true,
+      sharedMediaCount: 34,
+      lastActiveLabel: 'Online',
+    );
+
+    const Contact sasha = Contact(
+      id: 'sasha',
+      name: 'Sasha Kowalski',
+      handle: '@sashak',
+      phone: '+1 (555) 204-7731',
+      bio: 'Visual Systems & Botanical Illustration 🎨',
+      statusText: '✨ Reviewing UI specs',
+      avatarAsset: 'assets/avatars/sasha.jpg',
+      isOnline: true,
+      sharedMediaCount: 89,
+      lastActiveLabel: 'Active 12m ago',
+    );
+
+    const Contact designGroup = Contact(
+      id: 'design_sync',
+      name: 'Design Sync 🌱 (Group)',
+      handle: '@design-sync',
+      phone: '4 participants · Encrypted Group',
+      bio: 'Weekly product design, voice clarity, and cross-platform layout sync.',
+      statusText: '4 members online',
+      avatarAsset: 'assets/avatars/elena.jpg',
+      isOnline: true,
+      isGroup: true,
+      groupMemberAvatars: <String>[
+        'assets/avatars/elena.jpg',
+        'assets/avatars/marcus.jpg',
+        'assets/avatars/sasha.jpg',
+        'assets/avatars/david.jpg',
+      ],
+      sharedMediaCount: 216,
+      lastActiveLabel: 'Elena, Marcus, Sasha, David',
+    );
+
+    const Contact calyxSupport = Contact(
+      id: 'calyx_support',
+      name: 'Calyx Support',
+      handle: '@calyxsupport',
+      phone: 'Official Verified Channel',
+      bio: 'Official CalyxChat security updates and encrypted account notices.',
+      statusText: 'Verified Official Account',
+      avatarAsset: 'assets/branding/app_icon_dark.png',
+      isVerified: true,
+      isSupportShield: true,
+      sharedMediaCount: 4,
+      lastActiveLabel: 'Verified',
+    );
+
+    _contacts = <Contact>[
+      elena,
+      david,
+      marcus,
+      sasha,
+      designGroup,
+      calyxSupport,
+    ];
+
+    _conversations = <Conversation>[
+      const Conversation(
+        id: 'conv_elena',
+        contact: elena,
+        lastTime: '10:42 AM',
+        unreadCount: 2,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'e1',
+            senderName: 'Elena Vance',
+            senderAvatar: 'assets/avatars/elena.jpg',
+            text: 'Hi! Did you review the latest shared prototype files?',
+            timestamp: '10:35 AM',
+            isMe: false,
+          ),
+          ChatMessage(
+            id: 'e2',
+            senderName: 'You',
+            senderAvatar: 'assets/avatars/you.jpg',
+            text: 'Yes, looks great! Sending over the audio notes.',
+            timestamp: '10:37 AM',
+            isMe: true,
+          ),
+          ChatMessage(
+            id: 'e3',
+            senderName: 'Elena Vance',
+            senderAvatar: 'assets/avatars/elena.jpg',
+            text: 'Voice Note',
+            timestamp: '10:39 AM',
+            isMe: false,
+            type: MessageType.voiceNote,
+            voiceDuration: '0:38',
+            voiceTranscript: 'Hey! I just reviewed the new project files. Everything looks great, let\'s connect on video soon!',
+            voiceAccuracy: '96% Accuracy',
+            waveform: <double>[
+              0.22,
+              0.45,
+              0.72,
+              0.38,
+              0.88,
+              0.96,
+              0.54,
+              0.34,
+              0.78,
+              0.62,
+              0.91,
+              0.84,
+              0.44,
+              0.68,
+              0.95,
+              0.56,
+              0.36,
+              0.75,
+              0.48,
+              0.28,
+              0.60,
+              0.82,
+              0.40,
+              0.25,
+            ],
+          ),
+          ChatMessage(
+            id: 'e4',
+            senderName: 'Elena Vance',
+            senderAvatar: 'assets/avatars/elena.jpg',
+            text: 'UI-Specs-v1.2.png',
+            timestamp: '10:40 AM',
+            isMe: false,
+            type: MessageType.file,
+            fileName: 'UI-Specs-v1.2.png',
+            fileSize: '4.3 MB',
+            mediaAsset: 'assets/media/ui_specs_preview.jpg',
+          ),
+          ChatMessage(
+            id: 'e5',
+            senderName: 'Elena Vance',
+            senderAvatar: 'assets/avatars/elena.jpg',
+            text: 'Hey! Are we still on for the group video call today?',
+            timestamp: '10:42 AM',
+            isMe: false,
+          ),
+        ],
+      ),
+      const Conversation(
+        id: 'conv_design_sync',
+        contact: designGroup,
+        lastTime: '9:58 AM',
+        unreadCount: 0,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'g1',
+            senderName: 'Marcus Reid',
+            senderAvatar: 'assets/avatars/marcus.jpg',
+            text: 'HD audio codec latency is down to 18ms across desktop and mobile.',
+            timestamp: '9:42 AM',
+            isMe: false,
+          ),
+          ChatMessage(
+            id: 'g2',
+            senderName: 'Sasha Kowalski',
+            senderAvatar: 'assets/avatars/sasha.jpg',
+            text: 'Light and Dark theme tokens are synced in CalyxChat v1.0!',
+            timestamp: '9:50 AM',
+            isMe: false,
+          ),
+          ChatMessage(
+            id: 'g3',
+            senderName: 'Marcus Reid',
+            senderAvatar: 'assets/avatars/marcus.jpg',
+            text: 'Voice Note',
+            timestamp: '9:58 AM',
+            isMe: false,
+            type: MessageType.voiceNote,
+            voiceDuration: '0:14',
+            voiceTranscript: 'Ready for the 4-way encrypted group video test whenever everyone jumps in!',
+            voiceAccuracy: '98% Accuracy',
+            waveform: <double>[
+              0.30,
+              0.65,
+              0.85,
+              0.50,
+              0.92,
+              0.70,
+              0.45,
+              0.80,
+              0.60,
+              0.35,
+              0.74,
+              0.90,
+              0.52,
+              0.38,
+              0.66,
+              0.42,
+              0.25,
+              0.55,
+            ],
+          ),
+        ],
+      ),
+      const Conversation(
+        id: 'conv_david',
+        contact: david,
+        lastTime: '9:15 AM',
+        unreadCount: 0,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'd1',
+            senderName: 'David Chen',
+            senderAvatar: 'assets/avatars/david.jpg',
+            text: 'Tablet split-view and macOS 3-pane layout feel super responsive.',
+            timestamp: '9:12 AM',
+            isMe: false,
+          ),
+          ChatMessage(
+            id: 'd2',
+            senderName: 'You',
+            senderAvatar: 'assets/avatars/you.jpg',
+            text: 'Sounds great, talk to you soon!',
+            timestamp: '9:15 AM',
+            isMe: true,
+            isRead: true,
+          ),
+        ],
+      ),
+      const Conversation(
+        id: 'conv_sasha',
+        contact: sasha,
+        lastTime: 'Yesterday',
+        unreadCount: 0,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 's1',
+            senderName: 'Sasha Kowalski',
+            senderAvatar: 'assets/avatars/sasha.jpg',
+            text: 'Attached 2 images',
+            timestamp: 'Yesterday',
+            isMe: false,
+            type: MessageType.image,
+            fileName: 'botanical_studio_refs.jpg',
+            fileSize: '3.1 MB',
+            mediaAsset: 'assets/media/botanical_leaves.jpg',
+          ),
+        ],
+      ),
+      const Conversation(
+        id: 'conv_support',
+        contact: calyxSupport,
+        lastTime: 'Dec 25',
+        unreadCount: 0,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'cs1',
+            senderName: 'Calyx Support',
+            senderAvatar: 'assets/branding/app_icon_dark.png',
+            text: 'Your account is secured with end-to-end encryption',
+            timestamp: 'Dec 25',
+            isMe: false,
+          ),
+        ],
+      ),
+    ];
+
+    _channels = <CommunityChannel>[
+      const CommunityChannel(
+        id: 'ch_general',
+        slug: 'general-lounge',
+        subtitle: 'Botanical community hub',
+        memberCountLabel: '1,240',
+        lastSender: 'Sasha',
+        lastMessage: 'Hey everyone!',
+        hasUnread: true,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'cg1',
+            senderName: 'Elena Vance',
+            senderAvatar: 'assets/avatars/elena.jpg',
+            text: 'Welcome to the CalyxChat community hub! 🌿',
+            timestamp: '9:10 AM',
+            isMe: false,
+          ),
+          ChatMessage(
+            id: 'cg2',
+            senderName: 'Sasha Kowalski',
+            senderAvatar: 'assets/avatars/sasha.jpg',
+            text: 'Hey everyone!',
+            timestamp: '10:22 AM',
+            isMe: false,
+          ),
+        ],
+      ),
+      const CommunityChannel(
+        id: 'ch_botany_tech',
+        slug: 'botany-tech-discussion',
+        subtitle: 'Tech & natural architecture',
+        memberCountLabel: '840',
+        lastSender: 'Elena',
+        lastMessage: 'Link shared',
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'cb1',
+            senderName: 'Elena Vance',
+            senderAvatar: 'assets/avatars/elena.jpg',
+            text: 'Link shared — Biophilic UI patterns for calm communication apps.',
+            timestamp: 'Yesterday',
+            isMe: false,
+          ),
+        ],
+      ),
+      const CommunityChannel(
+        id: 'ch_announcements',
+        slug: 'announcements',
+        subtitle: 'Official updates',
+        memberCountLabel: '3.2k',
+        lastSender: 'CalyxChat',
+        lastMessage: 'Dec 26 update live',
+        isAnnouncement: true,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'ca1',
+            senderName: 'Calyx Support',
+            senderAvatar: 'assets/branding/app_icon_dark.png',
+            text: 'Dec 26 update live: Adaptive Light/Dark themes, on-device voice transcription, and 4K group video calls are now available across Android, iOS, tablets, desktop, and web.',
+            timestamp: 'Dec 26',
+            isMe: false,
+          ),
+        ],
+      ),
+      const CommunityChannel(
+        id: 'ch_plant_care',
+        slug: 'plant-care-community',
+        subtitle: 'Indoor greenery & desk setups',
+        memberCountLabel: '520',
+        lastSender: 'David',
+        lastMessage: 'Photo attached 🌱',
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'cp1',
+            senderName: 'David Chen',
+            senderAvatar: 'assets/avatars/david.jpg',
+            text: 'Photo attached 🌱',
+            timestamp: 'Dec 24',
+            isMe: false,
+            type: MessageType.image,
+            mediaAsset: 'assets/media/studio_plant.jpg',
+          ),
+        ],
+      ),
+    ];
+
+    _voiceLounge = const VoiceLounge(
+      id: 'lounge_design_sync',
+      title: 'Live Voice Lounge: Design Sync',
+      speakers: <Contact>[elena, marcus, david, sasha],
+      listenerCount: 12,
+      isJoined: false,
+    );
+
+    _callRecords = const <CallRecord>[
+      CallRecord(
+        id: 'cr1',
+        contact: elena,
+        timeLabel: 'Today · 10:15 AM',
+        durationLabel: '04:12 · HD Voice',
+        isVideo: false,
+        isIncoming: true,
+      ),
+      CallRecord(
+        id: 'cr2',
+        contact: designGroup,
+        timeLabel: 'Today · 9:00 AM',
+        durationLabel: '08:34 · HD Group Video',
+        isVideo: true,
+        isIncoming: false,
+        isGroup: true,
+      ),
+      CallRecord(
+        id: 'cr3',
+        contact: david,
+        timeLabel: 'Yesterday · 6:40 PM',
+        durationLabel: '12:05 · HD Video',
+        isVideo: true,
+        isIncoming: true,
+      ),
+      CallRecord(
+        id: 'cr4',
+        contact: marcus,
+        timeLabel: 'Dec 25 · 2:10 PM',
+        durationLabel: 'Missed voice call',
+        isVideo: false,
+        isIncoming: true,
+        isMissed: true,
+      ),
+    ];
+
+    _sharedMedia = const <SharedMediaItem>[
+      SharedMediaItem(
+        id: 'sm1',
+        title: 'Botanical-Concept.jpg',
+        sizeLabel: '2.4 MB',
+        assetPath: 'assets/media/botanical_leaves.jpg',
+        dateLabel: 'Today',
+      ),
+      SharedMediaItem(
+        id: 'sm2',
+        title: 'UI-Specs-v1.2.png',
+        sizeLabel: '4.3 MB',
+        assetPath: 'assets/media/ui_specs_preview.jpg',
+        dateLabel: 'Today',
+        isDocument: true,
+      ),
+      SharedMediaItem(
+        id: 'sm3',
+        title: 'Desk-Light-Ref.jpg',
+        sizeLabel: '1.9 MB',
+        assetPath: 'assets/media/studio_plant.jpg',
+        dateLabel: 'Yesterday',
+      ),
+      SharedMediaItem(
+        id: 'sm4',
+        title: 'Dark-Workspace.jpg',
+        sizeLabel: '2.1 MB',
+        assetPath: 'assets/media/workspace_dark.jpg',
+        dateLabel: 'Dec 25',
+      ),
+    ];
+  }
+}

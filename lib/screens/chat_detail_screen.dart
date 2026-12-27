@@ -1,0 +1,619 @@
+import 'package:flutter/material.dart';
+
+import '../data/calyx_store.dart';
+import '../models/calyx_models.dart';
+import '../theme/calyx_theme.dart';
+import '../widgets/calyx_widgets.dart';
+import 'call_screen.dart';
+import 'contact_info_screen.dart';
+
+class ChatDetailView extends StatefulWidget {
+  const ChatDetailView({
+    super.key,
+    required this.store,
+    required this.conversation,
+    this.showBackButton = false,
+    this.showInspectorToggle = false,
+  });
+
+  final CalyxStore store;
+  final Conversation conversation;
+  final bool showBackButton;
+  final bool showInspectorToggle;
+
+  @override
+  State<ChatDetailView> createState() => _ChatDetailViewState();
+}
+
+class _ChatDetailViewState extends State<ChatDetailView> {
+  final TextEditingController _composer = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _composer.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final String text = _composer.text.trim();
+    if (text.isEmpty) return;
+    widget.store.sendTextMessage(widget.conversation.id, text);
+    _composer.clear();
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent + 120,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void _startCall(BuildContext context, {required bool video}) {
+    final Contact contact = widget.conversation.contact;
+    widget.store.logCall(contact, isVideo: video, isGroup: contact.isGroup);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CallScreen(
+          contact: contact,
+          initialMode: contact.isGroup
+              ? CallMode.groupVideo
+              : (video ? CallMode.video : CallMode.voice),
+        ),
+      ),
+    );
+  }
+
+  void _openContactInfo(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ContactInfoScreen(
+          store: widget.store,
+          contact: widget.conversation.contact,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final Contact contact = widget.conversation.contact;
+    final List<ChatMessage> messages = widget.conversation.messages;
+
+    return Column(
+      children: <Widget>[
+        // Top conversation header matching desktop & mobile references
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: c.surface,
+            border: Border(bottom: BorderSide(color: c.cardBorder)),
+          ),
+          child: Row(
+            children: <Widget>[
+              if (widget.showBackButton)
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 19,
+                    color: c.textPrimary,
+                  ),
+                ),
+              Expanded(
+                child: InkWell(
+                  onTap: () => _openContactInfo(context),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 2,
+                      horizontal: 4,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        CalyxAvatar(
+                          contact: contact,
+                          radius: 20,
+                          showOnlineDot: true,
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  Flexible(
+                                    child: Text(
+                                      contact.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15.5,
+                                      ),
+                                    ),
+                                  ),
+                                  if (contact.isVerified) ...<Widget>[
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.verified_rounded,
+                                      color: c.accent,
+                                      size: 16,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              Text(
+                                contact.isOnline
+                                    ? 'Online · ${contact.lastActiveLabel}'
+                                    : contact.lastActiveLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: contact.isOnline
+                                      ? c.accent
+                                      : c.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Green HD Call pill matching desktop reference
+              InkWell(
+                onTap: () => _startCall(context, video: false),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.accent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.call_rounded, color: Colors.white, size: 15),
+                      SizedBox(width: 5),
+                      Text(
+                        'HD Call',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: () => _startCall(context, video: true),
+                icon: Icon(Icons.videocam_outlined, color: c.textPrimary),
+                tooltip: contact.isGroup
+                    ? 'HD Group Video Call'
+                    : 'HD Video Call',
+              ),
+              if (widget.showInspectorToggle)
+                IconButton(
+                  onPressed: widget.store.toggleRightInspector,
+                  icon: Icon(
+                    widget.store.showRightInspector
+                        ? Icons.view_sidebar_rounded
+                        : Icons.view_sidebar_outlined,
+                    color: c.accent,
+                  ),
+                  tooltip: 'Toggle Right Panel',
+                )
+              else
+                IconButton(
+                  onPressed: () => _openContactInfo(context),
+                  icon: Icon(
+                    Icons.info_outline_rounded,
+                    color: c.textSecondary,
+                  ),
+                  tooltip: 'Contact Info',
+                ),
+            ],
+          ),
+        ),
+        // E2E encrypted banner strip
+        if (widget.store.security.e2eEncrypted)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            color: c.bannerBg.withValues(alpha: 0.72),
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.lock_rounded, size: 12, color: c.bannerText),
+                  const SizedBox(width: 6),
+                  Text(
+                    'End-to-End Encrypted · Disappearing: ${widget.store.security.disappearingMessages}',
+                    style: TextStyle(
+                      color: c.bannerText,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        // Messages stream
+        Expanded(
+          child: Container(
+            color: c.canvas,
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              itemCount: messages.length + 1,
+              itemBuilder: (BuildContext context, int index) {
+                if (index == 0) {
+                  return Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceElevated,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Today',
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                final ChatMessage msg = messages[index - 1];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _MessageRow(message: msg),
+                );
+              },
+            ),
+          ),
+        ),
+        // Bottom message composer bar
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          decoration: BoxDecoration(
+            color: c.surface,
+            border: Border(top: BorderSide(color: c.cardBorder)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: <Widget>[
+                IconButton(
+                  onPressed: () {
+                    widget.store.sendVoiceNote(widget.conversation.id);
+                    _scrollToBottom();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Encrypted voice note recorded & auto-transcribed',
+                        ),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  icon: Icon(Icons.mic_none_rounded, color: c.accent),
+                  tooltip: 'Send transcribed voice note',
+                ),
+                IconButton(
+                  onPressed: () {
+                    widget.store.sendSampleAttachment(widget.conversation.id);
+                    _scrollToBottom();
+                  },
+                  icon: Icon(Icons.attach_file_rounded, color: c.textSecondary),
+                  tooltip: 'Share file or photo',
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _composer,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _send(),
+                    style: TextStyle(color: c.textPrimary, fontSize: 14.5),
+                    decoration: InputDecoration(
+                      hintText:
+                          'Type message to ${contact.name.split(' ').first}...',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide(color: c.cardBorder),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        borderSide: BorderSide(color: c.accent, width: 1.3),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: _send,
+                  borderRadius: BorderRadius.circular(22),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: c.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.send_rounded,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MessageRow extends StatelessWidget {
+  const _MessageRow({required this.message});
+
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final bool isMe = message.isMe;
+
+    Widget bubble;
+    switch (message.type) {
+      case MessageType.voiceNote:
+        bubble = VoiceNoteBubble(message: message);
+      case MessageType.file:
+      case MessageType.image:
+        bubble = _MediaAttachmentBubble(message: message);
+      case MessageType.text:
+        bubble = Container(
+          constraints: const BoxConstraints(maxWidth: 380),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: isMe ? c.outgoingBubble : c.incomingBubble,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(isMe ? 18 : 5),
+              bottomRight: Radius.circular(isMe ? 5 : 18),
+            ),
+            border: isMe ? null : Border.all(color: c.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Text(
+                message.text,
+                style: TextStyle(
+                  color: isMe ? c.outgoingText : c.incomingText,
+                  fontSize: 14.5,
+                  height: 1.38,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    message.timestamp,
+                    style: TextStyle(
+                      color: isMe
+                          ? c.outgoingText.withValues(alpha: 0.72)
+                          : c.textMuted,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                  if (isMe) ...<Widget>[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.done_all_rounded,
+                      size: 14,
+                      color: message.isRead
+                          ? const Color(0xFF86EFAC)
+                          : c.outgoingText.withValues(alpha: 0.6),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        );
+    }
+
+    return Row(
+      mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        if (!isMe) ...<Widget>[
+          ClipOval(
+            child: Image.asset(
+              message.senderAvatar,
+              width: 28,
+              height: 28,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Flexible(child: bubble),
+      ],
+    );
+  }
+}
+
+class _MediaAttachmentBubble extends StatelessWidget {
+  const _MediaAttachmentBubble({required this.message});
+
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final bool isMe = message.isMe;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 290),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: isMe ? c.outgoingBubble : c.incomingBubble,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: c.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (message.mediaAsset != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                message.mediaAsset!,
+                width: double.infinity,
+                height: 148,
+                fit: BoxFit.cover,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: c.accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.insert_drive_file_rounded,
+                  color: isMe ? Colors.white : c.accent,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      message.fileName ?? message.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isMe ? Colors.white : c.textPrimary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      '${message.fileSize ?? '1.2 MB'} · ${message.timestamp}',
+                      style: TextStyle(
+                        color: isMe
+                            ? Colors.white.withValues(alpha: 0.72)
+                            : c.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Saved ${message.fileName ?? 'attachment'}',
+                      ),
+                    ),
+                  );
+                },
+                icon: Icon(
+                  Icons.download_rounded,
+                  size: 19,
+                  color: isMe ? Colors.white : c.accent,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MobileChatDetailPage extends StatelessWidget {
+  const MobileChatDetailPage({
+    super.key,
+    required this.store,
+    required this.conversationId,
+  });
+
+  final CalyxStore store;
+  final String conversationId;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: store,
+      builder: (BuildContext context, _) {
+        final Conversation conv = store.conversations.firstWhere(
+          (c) => c.id == conversationId,
+          orElse: () => store.selectedConversation,
+        );
+        return Scaffold(
+          body: SafeArea(
+            bottom: false,
+            child: ChatDetailView(
+              store: store,
+              conversation: conv,
+              showBackButton: true,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

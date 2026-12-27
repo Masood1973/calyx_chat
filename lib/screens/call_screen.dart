@@ -1,0 +1,785 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../models/calyx_models.dart';
+import '../theme/calyx_theme.dart';
+import '../widgets/calyx_widgets.dart';
+
+enum CallMode { voice, video, groupVideo }
+
+class CallScreen extends StatefulWidget {
+  const CallScreen({
+    super.key,
+    required this.contact,
+    this.initialMode = CallMode.voice,
+    this.groupMembers = const <Contact>[],
+  });
+
+  final Contact contact;
+  final CallMode initialMode;
+  final List<Contact> groupMembers;
+
+  @override
+  State<CallScreen> createState() => _CallScreenState();
+}
+
+class _CallScreenState extends State<CallScreen> {
+  late CallMode _mode;
+  bool _muted = false;
+  bool _speakerOn = true;
+  bool _cameraOn = true;
+  late int _elapsedSeconds;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _mode = widget.initialMode;
+    _elapsedSeconds = _mode == CallMode.groupVideo
+        ? 514
+        : 252; // 08:34 or 04:12
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() => _elapsedSeconds++);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String get _formattedDuration {
+    final int mins = _elapsedSeconds ~/ 60;
+    final int secs = _elapsedSeconds % 60;
+    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    switch (_mode) {
+      case CallMode.voice:
+        return _buildVoiceCall(context);
+      case CallMode.video:
+        return _buildVideoCall(context);
+      case CallMode.groupVideo:
+        return _buildGroupVideoCall(context);
+    }
+  }
+
+  Widget _buildVoiceCall(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final bool dark = context.isDark;
+
+    return Scaffold(
+      backgroundColor: c.canvas,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: dark
+                ? const <Color>[Color(0xFF0E251F), Color(0xFF081411)]
+                : const <Color>[Color(0xFFEDF9F3), Color(0xFFF6FCF9)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 540),
+              child: Column(
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        IconButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: c.textPrimary,
+                            size: 30,
+                          ),
+                          tooltip: 'Minimize call',
+                        ),
+                        Column(
+                          children: <Widget>[
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.lock_rounded,
+                                  size: 13,
+                                  color: c.textSecondary,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'End-to-End Encrypted',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _formattedDuration,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 12.5,
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          onPressed: () =>
+                              setState(() => _mode = CallMode.groupVideo),
+                          icon: Icon(
+                            Icons.person_add_alt_1_rounded,
+                            color: c.textPrimary,
+                          ),
+                          tooltip: 'Add participants (Group Call)',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  // Glowing portrait ring matching reference
+                  CalyxAvatar(
+                    contact: widget.contact,
+                    radius: 64,
+                    showRing: true,
+                    useHd: true,
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    widget.contact.name,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _muted
+                        ? 'Muted · HD Audio'
+                        : 'Active Voice Call · HD Audio',
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 36),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: LiveCallWaveform(isActive: !_muted, height: 84),
+                  ),
+                  const Spacer(),
+                  // Floating call controls dock matching light & dark screens
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: c.cardBorder),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: dark ? 0.35 : 0.08,
+                          ),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: <Widget>[
+                            _CallActionCircle(
+                              icon: _muted
+                                  ? Icons.mic_off_rounded
+                                  : Icons.mic_rounded,
+                              active: _muted,
+                              onTap: () => setState(() => _muted = !_muted),
+                              tooltip: _muted ? 'Unmute' : 'Mute',
+                            ),
+                            _CallActionCircle(
+                              icon: Icons.videocam_rounded,
+                              active: false,
+                              onTap: () =>
+                                  setState(() => _mode = CallMode.video),
+                              tooltip: 'Switch to Video',
+                            ),
+                            _CallActionCircle(
+                              icon: _speakerOn
+                                  ? Icons.volume_up_rounded
+                                  : Icons.volume_off_rounded,
+                              active: _speakerOn,
+                              onTap: () =>
+                                  setState(() => _speakerOn = !_speakerOn),
+                              tooltip: 'Speaker',
+                            ),
+                            _CallActionCircle(
+                              icon: Icons.call_end_rounded,
+                              isDestructive: true,
+                              onTap: () => Navigator.of(context).pop(),
+                              tooltip: 'End Call',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        InkWell(
+                          onTap: () => setState(() => _mode = CallMode.video),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.surfaceElevated,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  'Switch to Video Call',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  Icons.videocam_rounded,
+                                  size: 15,
+                                  color: c.accent,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVideoCall(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final String bgAsset =
+        widget.contact.hdAvatarAsset ?? widget.contact.avatarAsset;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF071310),
+      body: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          // Main HD video feed
+          Image.asset(
+            bgAsset,
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, -0.25),
+          ),
+          // Top and bottom gradient readability scrims
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Color(0xAA071310),
+                  Colors.transparent,
+                  Colors.transparent,
+                  Color(0xCC071310),
+                ],
+                stops: <double>[0.0, 0.22, 0.7, 1.0],
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC113628),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: c.accentGlow.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: c.accentGlow,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'HD VIDEO CALL · $_formattedDuration',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () =>
+                            setState(() => _mode = CallMode.groupVideo),
+                        icon: const Icon(
+                          Icons.grid_view_rounded,
+                          color: Colors.white,
+                        ),
+                        tooltip: 'Switch to 4-person Group View',
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                // Picture-in-picture "You" preview matching reference
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 20, bottom: 16),
+                    width: 112,
+                    height: 152,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        width: 2,
+                      ),
+                      boxShadow: const <BoxShadow>[
+                        BoxShadow(color: Colors.black54, blurRadius: 16),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _cameraOn
+                          ? Stack(
+                              fit: StackFit.expand,
+                              children: <Widget>[
+                                Image.asset(
+                                  'assets/avatars/you.jpg',
+                                  fit: BoxFit.cover,
+                                ),
+                                Positioned(
+                                  left: 8,
+                                  bottom: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black54,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'You',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Container(
+                              color: const Color(0xFF142A24),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.videocam_off_rounded,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                // Bottom frosted call bar
+                Container(
+                  margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
+                  ),
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC0D221C),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: <Widget>[
+                      _CallActionCircle(
+                        icon: _muted
+                            ? Icons.mic_off_rounded
+                            : Icons.mic_rounded,
+                        active: _muted,
+                        darkOverlay: true,
+                        onTap: () => setState(() => _muted = !_muted),
+                        tooltip: 'Mute',
+                      ),
+                      _CallActionCircle(
+                        icon: _cameraOn
+                            ? Icons.videocam_rounded
+                            : Icons.videocam_off_rounded,
+                        active: _cameraOn,
+                        darkOverlay: true,
+                        onTap: () => setState(() => _cameraOn = !_cameraOn),
+                        tooltip: 'Camera',
+                      ),
+                      _CallActionCircle(
+                        icon: Icons.graphic_eq_rounded,
+                        active: false,
+                        darkOverlay: true,
+                        onTap: () => setState(() => _mode = CallMode.voice),
+                        tooltip: 'Switch to Audio Only',
+                      ),
+                      _CallActionCircle(
+                        icon: Icons.volume_up_rounded,
+                        active: _speakerOn,
+                        darkOverlay: true,
+                        onTap: () => setState(() => _speakerOn = !_speakerOn),
+                        tooltip: 'Speaker',
+                      ),
+                      _CallActionCircle(
+                        icon: Icons.call_end_rounded,
+                        isDestructive: true,
+                        onTap: () => Navigator.of(context).pop(),
+                        tooltip: 'End Call',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGroupVideoCall(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final List<({String name, String asset})> tiles =
+        <({String name, String asset})>[
+          (name: 'Elena', asset: 'assets/avatars/elena.jpg'),
+          (name: 'Marcus', asset: 'assets/avatars/marcus.jpg'),
+          (name: 'Sasha', asset: 'assets/avatars/sasha.jpg'),
+          (name: 'David', asset: 'assets/avatars/david.jpg'),
+        ];
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A1B16),
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: <Widget>[
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.chevron_left_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          'CalyxChat Group Call · $_formattedDuration',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Icon(
+                              Icons.lock_rounded,
+                              size: 12,
+                              color: c.accentGlow,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'End-to-End Encrypted',
+                              style: TextStyle(
+                                color: c.accentGlow,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() => _mode = CallMode.voice),
+                    icon: const Icon(
+                      Icons.call_rounded,
+                      color: Color(0xFF6EE7B7),
+                    ),
+                    tooltip: 'Switch to Voice Mode',
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                child: GridView.builder(
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: tiles.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 0.78,
+                  ),
+                  itemBuilder: (BuildContext context, int i) {
+                    final tile = tiles[i];
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          Image.asset(tile.asset, fit: BoxFit.cover),
+                          Container(
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Colors.transparent,
+                                  Color(0x9906130F),
+                                ],
+                                stops: <double>[0.65, 1.0],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 10,
+                            bottom: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xB3091B15),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.signal_cellular_alt_rounded,
+                                    size: 13,
+                                    color: c.accentGlow,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    tile.name,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              constraints: const BoxConstraints(maxWidth: 440),
+              decoration: BoxDecoration(
+                color: const Color(0xFF122721),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: <Widget>[
+                  _CallActionCircle(
+                    icon: _muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                    active: _muted,
+                    darkOverlay: true,
+                    onTap: () => setState(() => _muted = !_muted),
+                    tooltip: 'Mute',
+                  ),
+                  _CallActionCircle(
+                    icon: _cameraOn
+                        ? Icons.videocam_rounded
+                        : Icons.videocam_off_rounded,
+                    active: _cameraOn,
+                    darkOverlay: true,
+                    onTap: () => setState(() => _cameraOn = !_cameraOn),
+                    tooltip: 'Camera',
+                  ),
+                  _CallActionCircle(
+                    icon: Icons.volume_up_rounded,
+                    active: _speakerOn,
+                    darkOverlay: true,
+                    onTap: () => setState(() => _speakerOn = !_speakerOn),
+                    tooltip: 'Speaker',
+                  ),
+                  _CallActionCircle(
+                    icon: Icons.call_end_rounded,
+                    isDestructive: true,
+                    onTap: () => Navigator.of(context).pop(),
+                    tooltip: 'Leave Group Call',
+                  ),
+                  _CallActionCircle(
+                    icon: Icons.add_rounded,
+                    active: false,
+                    darkOverlay: true,
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Encrypted invite link copied for group call',
+                          ),
+                        ),
+                      );
+                    },
+                    tooltip: 'Invite Participant',
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CallActionCircle extends StatelessWidget {
+  const _CallActionCircle({
+    required this.icon,
+    required this.onTap,
+    required this.tooltip,
+    this.active = false,
+    this.isDestructive = false,
+    this.darkOverlay = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String tooltip;
+  final bool active;
+  final bool isDestructive;
+  final bool darkOverlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    Color bg;
+    Color fg;
+
+    if (isDestructive) {
+      bg = const Color(0xFFE53935);
+      fg = Colors.white;
+    } else if (active) {
+      bg = darkOverlay ? Colors.white : c.accent;
+      fg = darkOverlay ? const Color(0xFF0A1D17) : Colors.white;
+    } else {
+      bg = darkOverlay ? const Color(0xFF233B34) : c.surfaceElevated;
+      fg = darkOverlay ? Colors.white : c.textPrimary;
+    }
+
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(28),
+        child: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+          child: Icon(icon, color: fg, size: 24),
+        ),
+      ),
+    );
+  }
+}

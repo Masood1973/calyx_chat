@@ -1,0 +1,453 @@
+import 'package:flutter/material.dart';
+
+import '../data/calyx_store.dart';
+import '../models/calyx_models.dart';
+import '../theme/calyx_theme.dart';
+import '../widgets/calyx_widgets.dart';
+import 'call_screen.dart';
+
+class ContactInfoScreen extends StatelessWidget {
+  const ContactInfoScreen({
+    super.key,
+    required this.store,
+    required this.contact,
+    this.embedded = false,
+  });
+
+  final CalyxStore store;
+  final Contact contact;
+  final bool embedded;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final Contact liveContact = store.contacts.firstWhere(
+      (item) => item.id == contact.id,
+      orElse: () => contact,
+    );
+
+    final Widget content = SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
+            children: <Widget>[
+              CalyxAvatar(
+                contact: liveContact,
+                radius: 48,
+                showRing: true,
+                showOnlineDot: true,
+                useHd: true,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text(
+                    liveContact.name,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (liveContact.isVerified) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Icon(Icons.verified_rounded, color: c.accent, size: 20),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                liveContact.handle,
+                style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                liveContact.statusText,
+                style: TextStyle(
+                  color: c.accent,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 18),
+              // 4 quick action buttons matching Contact Info reference
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: Icons.chat_bubble_rounded,
+                      label: 'Message',
+                      onTap: () {
+                        store.selectContactById(liveContact.id);
+                        if (!embedded && Navigator.of(context).canPop()) {
+                          Navigator.of(context).pop();
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: Icons.call_rounded,
+                      label: 'Audio Call',
+                      onTap: () {
+                        store.logCall(liveContact, isVideo: false);
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CallScreen(
+                              contact: liveContact,
+                              initialMode: CallMode.voice,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: Icons.videocam_rounded,
+                      label: 'Video Call',
+                      onTap: () {
+                        store.logCall(
+                          liveContact,
+                          isVideo: true,
+                          isGroup: liveContact.isGroup,
+                        );
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CallScreen(
+                              contact: liveContact,
+                              initialMode: liveContact.isGroup
+                                  ? CallMode.groupVideo
+                                  : CallMode.video,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: liveContact.muted
+                          ? Icons.notifications_active_rounded
+                          : Icons.notifications_off_rounded,
+                      label: liveContact.muted ? 'Unmute' : 'Mute',
+                      active: liveContact.muted,
+                      onTap: () => store.toggleMuteContact(liveContact.id),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              // Phone, Handle, Bio Card
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _InfoRow(label: liveContact.phone, isPrimary: true),
+                    Divider(height: 1, color: c.cardBorder),
+                    _InfoRow(label: liveContact.handle),
+                    Divider(height: 1, color: c.cardBorder),
+                    _InfoRow(label: liveContact.bio),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Shared Media & Files (142)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Text(
+                          'Shared Media & Files (${liveContact.sharedMediaCount})',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 15,
+                          color: c.accent,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 68,
+                      child: Row(
+                        children: <Widget>[
+                          ...store.sharedMedia.take(4).map((
+                            SharedMediaItem item,
+                          ) {
+                            return Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Image.asset(
+                                    item.assetPath,
+                                    height: 68,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                          InkWell(
+                            onTap: () {
+                              store.setSection(AppSection.files);
+                              if (!embedded && Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              width: 58,
+                              height: 68,
+                              decoration: BoxDecoration(
+                                color: c.surfaceElevated,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: c.cardBorder),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.add_rounded,
+                                    size: 18,
+                                    color: c.textPrimary,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'View All',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Share / Block / Report card
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Column(
+                  children: <Widget>[
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        'Share Contact',
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      trailing: Icon(
+                        Icons.ios_share_rounded,
+                        size: 18,
+                        color: c.textSecondary,
+                      ),
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Shared ${liveContact.name} (${liveContact.handle})',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    Divider(height: 1, color: c.cardBorder),
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        liveContact.blocked
+                            ? 'Unblock Contact'
+                            : 'Block Contact',
+                        style: TextStyle(
+                          color: c.danger,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onTap: () {
+                        store.toggleBlockContact(liveContact.id);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              liveContact.blocked
+                                  ? '${liveContact.name} unblocked'
+                                  : '${liveContact.name} blocked',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    Divider(height: 1, color: c.cardBorder),
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        'Report Contact',
+                        style: TextStyle(
+                          color: c.danger,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Report submitted for ${liveContact.handle}',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (embedded) return content;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Contact Info',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+        ),
+        centerTitle: true,
+        actions: <Widget>[
+          IconButton(
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Editing ${liveContact.name}')),
+              );
+            },
+            icon: const Icon(Icons.edit_outlined, size: 20),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.more_horiz_rounded),
+          ),
+        ],
+      ),
+      body: content,
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
+  const _QuickActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+        decoration: BoxDecoration(
+          color: active ? c.accentSoft : c.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: active ? c.accent.withValues(alpha: 0.5) : c.cardBorder,
+          ),
+        ),
+        child: Column(
+          children: <Widget>[
+            Icon(icon, size: 20, color: active ? c.accent : c.textPrimary),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: active ? c.accent : c.textSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, this.isPrimary = false});
+
+  final String label;
+  final bool isPrimary;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: isPrimary ? c.textPrimary : c.textSecondary,
+          fontSize: 14,
+          fontWeight: isPrimary ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
+    );
+  }
+}

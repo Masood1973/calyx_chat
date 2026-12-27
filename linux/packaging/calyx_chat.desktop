@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=CalyxChat
+Comment=Connect Naturally. Private voice, HD video, and encrypted messaging.
+Exec=calyx_chat
+Icon=calyx_chat
+Terminal=false
+Type=Application
+Categories=Network;InstantMessaging;Chat;
+Keywords=chat;messaging;voice;video;encrypted;calyx;
+StartupWMClass=com.calyxchat.calyx_chat
