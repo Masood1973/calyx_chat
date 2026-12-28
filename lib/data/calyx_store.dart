@@ -84,8 +84,12 @@ class CalyxStore extends ChangeNotifier {
     _chatService.sendCallSignal(payload);
   }
 
-  void clearIncomingCall() {
-    if (_incomingCall != null) {
+  void clearIncomingCall({bool accepted = false}) {
+    final IncomingCall? call = _incomingCall;
+    if (call != null) {
+      if (accepted) {
+        logCall(call.caller, isVideo: call.isVideo, isIncoming: true);
+      }
       _incomingCall = null;
       notifyListeners();
     }
@@ -100,6 +104,12 @@ class CalyxStore extends ChangeNotifier {
       'callId': call.callId,
       'reason': 'rejected',
     });
+    logCall(
+      call.caller,
+      isVideo: call.isVideo,
+      isIncoming: true,
+      isRejected: true,
+    );
     _incomingCall = null;
     notifyListeners();
   }
@@ -512,8 +522,29 @@ class CalyxStore extends ChangeNotifier {
           notifyListeners();
         } else if (type == 'call_end' &&
             _incomingCall?.callId == signal['callId']) {
+          final IncomingCall missed = _incomingCall!;
+          logCall(
+            missed.caller,
+            isVideo: missed.isVideo,
+            isIncoming: true,
+            isMissed: true,
+          );
           _incomingCall = null;
           notifyListeners();
+        } else if (type == 'call_end' &&
+            signal['reason'] == 'rejected' &&
+            _callRecords.isNotEmpty) {
+          final String? fromId = signal['fromUserId'] as String?;
+          final int idx = _callRecords.indexWhere(
+            (r) => !r.isIncoming && (fromId == null || r.contact.id == fromId),
+          );
+          if (idx != -1) {
+            _callRecords[idx] = _callRecords[idx].copyWith(
+              isRejected: true,
+              durationLabel: 'Rejected',
+            );
+            notifyListeners();
+          }
         }
         _callSignalController.add(signal);
       },
@@ -1234,16 +1265,28 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
-  void logCall(Contact contact, {required bool isVideo, bool isGroup = false}) {
+  void logCall(
+    Contact contact, {
+    required bool isVideo,
+    bool isGroup = false,
+    bool isIncoming = false,
+    bool isMissed = false,
+    bool isRejected = false,
+  }) {
+    final String status = isRejected
+        ? 'Rejected'
+        : (isMissed ? 'Missed' : (isVideo ? 'HD Video' : 'HD Voice'));
     _callRecords.insert(
       0,
       CallRecord(
         id: 'call_${DateTime.now().millisecondsSinceEpoch}',
         contact: contact,
-        timeLabel: 'Just now',
-        durationLabel: isVideo ? 'HD Video · Active' : 'HD Voice · Active',
+        timeLabel: 'Today · ${_formattedNow()}',
+        durationLabel: status,
         isVideo: isVideo,
-        isIncoming: false,
+        isIncoming: isIncoming,
+        isMissed: isMissed,
+        isRejected: isRejected,
         isGroup: isGroup,
       ),
     );

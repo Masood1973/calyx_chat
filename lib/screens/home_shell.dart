@@ -47,7 +47,7 @@ class HomeShell extends StatelessWidget {
                     onDecline: store.rejectIncomingCall,
                     onAccept: () {
                       final IncomingCall call = incoming;
-                      store.clearIncomingCall();
+                      store.clearIncomingCall(accepted: true);
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => CallScreen(

@@ -18,6 +18,7 @@ class CallsScreen extends StatefulWidget {
 class _CallsScreenState extends State<CallsScreen> {
   bool _isSearching = false;
   String _searchQuery = '';
+  String _callFilter = 'All';
   final TextEditingController _searchCtrl = TextEditingController();
 
   @override
@@ -35,15 +36,21 @@ class _CallsScreenState extends State<CallsScreen> {
         store.contacts.where((Contact item) => item.isGroup).firstOrNull ??
         primary;
 
-    final List<CallRecord> filteredRecords = _searchQuery.trim().isEmpty
-        ? store.callRecords
-        : store.callRecords
-              .where(
-                (r) => r.contact.name.toLowerCase().contains(
-                  _searchQuery.trim().toLowerCase(),
-                ),
-              )
-              .toList();
+    final List<CallRecord> filteredRecords = store.callRecords.where((r) {
+      final bool matchesQuery =
+          _searchQuery.trim().isEmpty ||
+          r.contact.name.toLowerCase().contains(
+            _searchQuery.trim().toLowerCase(),
+          );
+      if (!matchesQuery) return false;
+      return switch (_callFilter) {
+        'Incoming' => r.isIncoming && !r.isMissed && !r.isRejected,
+        'Outgoing' => !r.isIncoming && !r.isRejected,
+        'Missed' => r.isMissed,
+        'Rejected' => r.isRejected,
+        _ => true,
+      };
+    }).toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -229,7 +236,31 @@ class _CallsScreenState extends State<CallsScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 18),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children:
+                <String>[
+                  'All',
+                  'Incoming',
+                  'Outgoing',
+                  'Missed',
+                  'Rejected',
+                ].map((String f) {
+                  final bool selected = _callFilter == f;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(f),
+                      selected: selected,
+                      onSelected: (_) => setState(() => _callFilter = f),
+                    ),
+                  );
+                }).toList(),
+          ),
+        ),
+        const SizedBox(height: 12),
         Text(
           'RECENT ENCRYPTED CALLS',
           style: TextStyle(
@@ -250,12 +281,22 @@ class _CallsScreenState extends State<CallsScreen> {
             ),
             child: Center(
               child: Text(
-                'No calls yet.',
+                'No ${_callFilter == 'All' ? '' : '${_callFilter.toLowerCase()} '}calls yet.',
                 style: TextStyle(color: c.textSecondary, fontSize: 13.5),
               ),
             ),
           ),
         ...filteredRecords.map((CallRecord rec) {
+          final IconData statusIcon = rec.isRejected
+              ? Icons.phone_disabled_rounded
+              : (rec.isMissed
+                    ? Icons.call_missed_rounded
+                    : (rec.isIncoming
+                          ? Icons.call_received_rounded
+                          : Icons.call_made_rounded));
+          final Color statusColor = rec.isRejected
+              ? Colors.orangeAccent
+              : (rec.isMissed ? c.danger : c.accent);
           return InkWell(
             onTap: () => _showCallInfoSheet(context, rec),
             borderRadius: BorderRadius.circular(16),
@@ -275,26 +316,46 @@ class _CallsScreenState extends State<CallsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          rec.contact.name,
-                          style: TextStyle(
-                            color: rec.isMissed ? c.danger : c.textPrimary,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14.5,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
                         Row(
                           children: <Widget>[
-                            Icon(
-                              rec.isMissed
-                                  ? Icons.call_missed_rounded
-                                  : (rec.isIncoming
-                                        ? Icons.call_received_rounded
-                                        : Icons.call_made_rounded),
-                              size: 13,
-                              color: rec.isMissed ? c.danger : c.accent,
+                            Expanded(
+                              child: Text(
+                                rec.contact.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: (rec.isMissed || rec.isRejected)
+                                      ? statusColor
+                                      : c.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14.5,
+                                ),
+                              ),
                             ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                rec.statusLabel,
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: <Widget>[
+                            Icon(statusIcon, size: 13, color: statusColor),
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(

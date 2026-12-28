@@ -373,6 +373,7 @@ class CallRecord {
     this.isVideo = false,
     this.isIncoming = true,
     this.isMissed = false,
+    this.isRejected = false,
     this.isGroup = false,
   });
 
@@ -383,7 +384,32 @@ class CallRecord {
   final bool isVideo;
   final bool isIncoming;
   final bool isMissed;
+  final bool isRejected;
   final bool isGroup;
+
+  String get statusLabel {
+    if (isRejected) return 'Rejected';
+    if (isMissed) return 'Missed';
+    return isIncoming ? 'Incoming' : 'Outgoing';
+  }
+
+  CallRecord copyWith({
+    String? durationLabel,
+    bool? isMissed,
+    bool? isRejected,
+  }) {
+    return CallRecord(
+      id: id,
+      contact: contact,
+      timeLabel: timeLabel,
+      durationLabel: durationLabel ?? this.durationLabel,
+      isVideo: isVideo,
+      isIncoming: isIncoming,
+      isMissed: isMissed ?? this.isMissed,
+      isRejected: isRejected ?? this.isRejected,
+      isGroup: isGroup,
+    );
+  }
 }
 
 @immutable
