@@ -202,6 +202,11 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   ],
                 ),
               ),
+              IconButton(
+                onPressed: () => _showRenameChannelDialog(context, ch),
+                icon: Icon(Icons.edit_outlined, size: 19, color: c.accent),
+                tooltip: 'Rename Channel',
+              ),
               const EncryptedBanner(text: 'Encrypted Space'),
             ],
           ),
@@ -444,6 +449,131 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                           }
                         },
                   child: Text(saving ? 'Creating...' : 'Create'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    slugCtrl.dispose();
+    subtitleCtrl.dispose();
+  }
+
+  Future<void> _showRenameChannelDialog(
+    BuildContext context,
+    CommunityChannel ch,
+  ) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController slugCtrl = TextEditingController(text: ch.slug);
+    final TextEditingController subtitleCtrl = TextEditingController(
+      text: ch.subtitle,
+    );
+    String? errorMsg;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setLocalState) {
+            return AlertDialog(
+              backgroundColor: c.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Row(
+                children: <Widget>[
+                  Icon(Icons.edit_rounded, color: c.accent),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Rename Channel',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 380,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    TextField(
+                      controller: slugCtrl,
+                      style: TextStyle(color: c.textPrimary, fontSize: 14),
+                      decoration: const InputDecoration(
+                        hintText: 'Channel name',
+                        prefixText: '# ',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: subtitleCtrl,
+                      style: TextStyle(color: c.textPrimary, fontSize: 14),
+                      decoration: const InputDecoration(
+                        hintText: 'Topic / description',
+                      ),
+                    ),
+                    if (errorMsg != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      Text(
+                        errorMsg!,
+                        style: const TextStyle(
+                          color: Color(0xFFEF4444),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final String slug = slugCtrl.text.trim();
+                          if (slug.length < 2) {
+                            setLocalState(() {
+                              errorMsg = 'Enter at least 2 characters';
+                            });
+                            return;
+                          }
+                          setLocalState(() {
+                            saving = true;
+                            errorMsg = null;
+                          });
+                          try {
+                            await widget.store.renameChannel(
+                              channelId: ch.id,
+                              slug: slug,
+                              subtitle: subtitleCtrl.text.trim(),
+                            );
+                            if (ctx.mounted) {
+                              Navigator.of(ctx).pop();
+                            }
+                          } catch (e) {
+                            setLocalState(() {
+                              saving = false;
+                              errorMsg = e.toString().replaceFirst(
+                                'Exception: ',
+                                '',
+                              );
+                            });
+                          }
+                        },
+                  child: Text(saving ? 'Saving...' : 'Save'),
                 ),
               ],
             );

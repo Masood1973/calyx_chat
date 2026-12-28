@@ -324,6 +324,23 @@ class CalyxStore extends ChangeNotifier {
     return mapped;
   }
 
+  Future<void> renameChannel({
+    required String channelId,
+    required String slug,
+    required String subtitle,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    final ServerChannel updated = await _chatService.renameChannel(
+      token,
+      channelId: channelId,
+      slug: slug,
+      subtitle: subtitle,
+    );
+    _upsertServerChannel(updated);
+    notifyListeners();
+  }
+
   void _upsertServerChannel(ServerChannel sc) {
     final CommunityChannel mapped = _mapServerChannel(sc);
     final int idx = _channels.indexWhere(

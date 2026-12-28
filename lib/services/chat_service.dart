@@ -302,6 +302,34 @@ class ChatService {
     return ServerChannel.fromJson(json['channel'] as Map<String, dynamic>);
   }
 
+  Future<ServerChannel> renameChannel(
+    String token, {
+    required String channelId,
+    required String slug,
+    required String subtitle,
+  }) async {
+    final http.Response res = await _client
+        .patch(
+          Uri.parse('$baseUrl/api/channels/${Uri.encodeComponent(channelId)}'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'slug': slug,
+            'subtitle': subtitle,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(json['error'] as String? ?? 'Failed to rename channel');
+    }
+    return ServerChannel.fromJson(json['channel'] as Map<String, dynamic>);
+  }
+
   void connectWebSocket(
     String token, {
     required void Function(
@@ -336,7 +364,8 @@ class ChatService {
               );
               onNewMessage(conv, msg);
             } else if ((type == 'channel_message' ||
-                    type == 'channel_created') &&
+                    type == 'channel_created' ||
+                    type == 'channel_updated') &&
                 onChannelUpdated != null) {
               final ServerChannel ch = ServerChannel.fromJson(
                 event['channel'] as Map<String, dynamic>,

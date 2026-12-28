@@ -69,7 +69,7 @@ Future<void> main(List<String> args) async {
 void _setCorsHeaders(HttpResponse response) {
   response.headers
     ..set('Access-Control-Allow-Origin', '*')
-    ..set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    ..set('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS')
     ..set(
       'Access-Control-Allow-Headers',
       'Origin, Content-Type, Accept, Authorization',
@@ -337,6 +337,64 @@ Future<void> _handleRequest(
       });
       await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
         'channel': channel,
+      });
+      return;
+    }
+
+    final RegExp chRenameRoute = RegExp(r'^/api/channels/([^/]+)$');
+    final RegExpMatch? renameMatch = chRenameRoute.firstMatch(path);
+    if (method == 'PATCH' && renameMatch != null) {
+      final String channelId = Uri.decodeComponent(renameMatch.group(1)!);
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String rawSlug = (body?['slug'] as String? ?? '').trim();
+      final String slug = rawSlug
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9\-_\s]'), '')
+          .replaceAll(RegExp(r'\s+'), '-');
+      final String subtitle = (body?['subtitle'] as String? ?? '').trim();
+
+      if (slug.length < 2) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{
+            'error': 'Channel name must be at least 2 characters',
+          },
+        );
+        return;
+      }
+
+      final Map<String, dynamic>? existing = storage.findChannelById(channelId);
+      if (existing == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Channel not found'},
+        );
+        return;
+      }
+
+      final Map<String, dynamic>? conflict = storage.findChannelBySlug(slug);
+      if (conflict != null && conflict['id'] != channelId) {
+        await _sendJson(
+          request.response,
+          HttpStatus.conflict,
+          <String, dynamic>{'error': 'Channel #$slug already exists'},
+        );
+        return;
+      }
+
+      final Map<String, dynamic> updated = storage.renameChannel(
+        channelId: channelId,
+        slug: slug,
+        subtitle: subtitle,
+      );
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'channel_updated',
+        'channel': updated,
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'channel': updated,
       });
       return;
     }
@@ -758,6 +816,20 @@ class _AuthStorage {
       if (c['slug'] == slug) return c;
     }
     return null;
+  }
+
+  Map<String, dynamic> renameChannel({
+    required String channelId,
+    required String slug,
+    required String subtitle,
+  }) {
+    final Map<String, dynamic> ch = findChannelById(channelId)!;
+    ch['slug'] = slug;
+    if (subtitle.isNotEmpty) {
+      ch['subtitle'] = subtitle;
+    }
+    _persistChannels();
+    return ch;
   }
 
   Map<String, dynamic> createChannel({
