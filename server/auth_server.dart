@@ -333,7 +333,8 @@ Future<void> _handleRequest(
   // --- Authenticated User, Chat & Channel Endpoints ---
   if (path.startsWith('/api/users') ||
       path.startsWith('/api/chats') ||
-      path.startsWith('/api/channels')) {
+      path.startsWith('/api/channels') ||
+      path == '/api/webrtc/ice-servers') {
     final String? token = _extractBearerToken(request);
     final Map<String, dynamic>? me = token == null
         ? null
@@ -347,6 +348,48 @@ Future<void> _handleRequest(
       return;
     }
     final String myId = me['id'] as String;
+
+    if (method == 'GET' && path == '/api/webrtc/ice-servers') {
+      final List<Map<String, dynamic>> iceServers = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'urls': <String>[
+            'stun:stun.l.google.com:19302',
+            'stun:stun1.l.google.com:19302',
+            'stun:stun2.l.google.com:19302',
+            'stun:stun.cloudflare.com:3478',
+          ],
+        },
+      ];
+      final String turnUrl = (Platform.environment['TURN_URL'] ?? '').trim();
+      final String turnUser = (Platform.environment['TURN_USERNAME'] ?? '')
+          .trim();
+      final String turnCred = (Platform.environment['TURN_CREDENTIAL'] ?? '')
+          .trim();
+      if (turnUrl.isNotEmpty) {
+        iceServers.add(<String, dynamic>{
+          'urls': turnUrl,
+          if (turnUser.isNotEmpty) 'username': turnUser,
+          if (turnCred.isNotEmpty) 'credential': turnCred,
+        });
+      }
+      final File turnFile = File('server/data/turn.json');
+      if (turnFile.existsSync()) {
+        try {
+          final dynamic decoded = jsonDecode(turnFile.readAsStringSync());
+          if (decoded is List) {
+            for (final dynamic item in decoded) {
+              if (item is Map<String, dynamic>) {
+                iceServers.add(item);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'iceServers': iceServers,
+      });
+      return;
+    }
 
     if (method == 'GET' && path == '/api/channels') {
       await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{

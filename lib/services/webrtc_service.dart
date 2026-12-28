@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:http/http.dart' as http;
 
 import '../data/calyx_store.dart';
+import '../services/chat_service.dart';
 
 enum WebRtcCallState { connecting, ringing, connected, ended, error }
 
@@ -61,10 +64,10 @@ class WebRtcCallController extends ChangeNotifier {
         };
       }
 
+      final List<Map<String, dynamic>> iceServers = await _fetchIceServers();
       _pc = await createPeerConnection(<String, dynamic>{
-        'iceServers': <Map<String, dynamic>>[
-          <String, dynamic>{'urls': 'stun:stun.l.google.com:19302'},
-        ],
+        'iceServers': iceServers,
+        'iceCandidatePoolSize': 4,
       });
 
       if (_localStream != null) {
@@ -139,6 +142,56 @@ class WebRtcCallController extends ChangeNotifier {
     } catch (e) {
       _setState(WebRtcCallState.error, message: 'Media/WebRTC error: $e');
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchIceServers() async {
+    final List<Map<String, dynamic>> defaults = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'urls': <String>[
+          'stun:stun.l.google.com:19302',
+          'stun:stun1.l.google.com:19302',
+          'stun:stun2.l.google.com:19302',
+          'stun:stun.cloudflare.com:3478',
+        ],
+      },
+    ];
+    const String turnUrl = String.fromEnvironment('TURN_URL');
+    const String turnUser = String.fromEnvironment('TURN_USERNAME');
+    const String turnCred = String.fromEnvironment('TURN_CREDENTIAL');
+    if (turnUrl.isNotEmpty) {
+      defaults.add(<String, dynamic>{
+        'urls': turnUrl,
+        if (turnUser.isNotEmpty) 'username': turnUser,
+        if (turnCred.isNotEmpty) 'credential': turnCred,
+      });
+    }
+
+    final String? token = store.authToken;
+    if (token == null) return defaults;
+
+    try {
+      final String base = ChatService().baseUrl;
+      final http.Response res = await http
+          .get(
+            Uri.parse('$base/api/webrtc/ice-servers'),
+            headers: <String, String>{
+              'Authorization': 'Bearer $token',
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 3));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final Map<String, dynamic> json =
+            jsonDecode(res.body) as Map<String, dynamic>;
+        final List<dynamic> raw =
+            json['iceServers'] as List<dynamic>? ?? <dynamic>[];
+        final List<Map<String, dynamic>> parsed = raw
+            .whereType<Map<String, dynamic>>()
+            .toList();
+        if (parsed.isNotEmpty) return parsed;
+      }
+    } catch (_) {}
+    return defaults;
   }
 
   Future<MediaStream?> _acquireUserMedia({required bool wantVideo}) async {
