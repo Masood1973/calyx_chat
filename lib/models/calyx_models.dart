@@ -42,7 +42,12 @@ class Contact {
   final int sharedMediaCount;
   final String lastActiveLabel;
 
-  Contact copyWith({bool? muted, bool? blocked, bool? isOnline}) {
+  Contact copyWith({
+    bool? muted,
+    bool? blocked,
+    bool? isOnline,
+    String? lastActiveLabel,
+  }) {
     return Contact(
       id: id,
       name: name,
@@ -60,7 +65,7 @@ class Contact {
       muted: muted ?? this.muted,
       blocked: blocked ?? this.blocked,
       sharedMediaCount: sharedMediaCount,
-      lastActiveLabel: lastActiveLabel,
+      lastActiveLabel: lastActiveLabel ?? this.lastActiveLabel,
     );
   }
 }
@@ -310,4 +315,3 @@ class UserAccount {
   final String handle;
   final String createdAt;
 }
-

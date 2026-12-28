@@ -341,9 +341,11 @@ class CalyxStore extends ChangeNotifier {
         for (int i = 0; i < _conversations.length; i++) {
           final Conversation c = _conversations[i];
           if (c.id.startsWith('dm_')) {
+            final bool online = onlineIds.contains(c.contact.id);
             _conversations[i] = c.copyWith(
               contact: c.contact.copyWith(
-                isOnline: onlineIds.contains(c.contact.id),
+                isOnline: online,
+                lastActiveLabel: online ? 'Online' : 'Offline',
               ),
             );
           }
