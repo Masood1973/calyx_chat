@@ -1,0 +1,248 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import '../data/calyx_store.dart';
+
+enum WebRtcCallState { connecting, ringing, connected, ended, error }
+
+class WebRtcCallController extends ChangeNotifier {
+  WebRtcCallController({
+    required this.store,
+    required this.peerId,
+    required this.isVideo,
+    required this.callId,
+    this.incomingOffer,
+  });
+
+  final CalyxStore store;
+  final String peerId;
+  final bool isVideo;
+  final String callId;
+  final Map<String, dynamic>? incomingOffer;
+
+  final RTCVideoRenderer localRenderer = RTCVideoRenderer();
+  final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
+
+  RTCPeerConnection? _pc;
+  MediaStream? _localStream;
+  StreamSubscription<Map<String, dynamic>>? _signalSub;
+  final List<RTCIceCandidate> _pendingIce = <RTCIceCandidate>[];
+  bool _remoteDescSet = false;
+
+  WebRtcCallState _state = WebRtcCallState.connecting;
+  String? _statusMessage;
+  bool _hasLocalVideo = false;
+  bool _hasRemoteVideo = false;
+  bool _disposed = false;
+
+  WebRtcCallState get state => _state;
+  String? get statusMessage => _statusMessage;
+  bool get hasLocalVideo => _hasLocalVideo;
+  bool get hasRemoteVideo => _hasRemoteVideo;
+
+  Future<void> start() async {
+    try {
+      await localRenderer.initialize();
+      await remoteRenderer.initialize();
+
+      _localStream = await _acquireUserMedia(wantVideo: isVideo);
+      if (_disposed) return;
+
+      if (_localStream != null) {
+        localRenderer.srcObject = _localStream;
+        _hasLocalVideo = _localStream!.getVideoTracks().isNotEmpty;
+      }
+
+      _pc = await createPeerConnection(<String, dynamic>{
+        'iceServers': <Map<String, dynamic>>[
+          <String, dynamic>{'urls': 'stun:stun.l.google.com:19302'},
+        ],
+      });
+
+      if (_localStream != null) {
+        for (final MediaStreamTrack track in _localStream!.getTracks()) {
+          await _pc!.addTrack(track, _localStream!);
+        }
+      }
+
+      _pc!.onIceCandidate = (RTCIceCandidate candidate) {
+        if (candidate.candidate == null) return;
+        store.sendCallSignal(<String, dynamic>{
+          'type': 'call_ice',
+          'toUserId': peerId,
+          'callId': callId,
+          'candidate': candidate.toMap(),
+        });
+      };
+
+      _pc!.onTrack = (RTCTrackEvent event) {
+        if (event.streams.isNotEmpty) {
+          remoteRenderer.srcObject = event.streams.first;
+          _hasRemoteVideo = event.streams.first.getVideoTracks().isNotEmpty;
+          _setState(WebRtcCallState.connected);
+        }
+      };
+
+      _pc!.onConnectionState = (RTCPeerConnectionState state) {
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          _setState(WebRtcCallState.connected);
+        } else if (state ==
+                RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+            state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+          _setState(WebRtcCallState.ended);
+        }
+      };
+
+      _signalSub = store.callSignals.listen(_handleSignal);
+
+      if (incomingOffer == null) {
+        // Outgoing call: create & send offer
+        final RTCSessionDescription offer = await _pc!.createOffer();
+        await _pc!.setLocalDescription(offer);
+        _setState(WebRtcCallState.ringing, message: 'Ringing...');
+        store.sendCallSignal(<String, dynamic>{
+          'type': 'call_offer',
+          'toUserId': peerId,
+          'callId': callId,
+          'isVideo': isVideo,
+          'sdp': offer.toMap(),
+        });
+      } else {
+        // Incoming call: apply remote offer & send answer
+        await _pc!.setRemoteDescription(
+          RTCSessionDescription(
+            incomingOffer!['sdp'] as String?,
+            incomingOffer!['type'] as String?,
+          ),
+        );
+        _remoteDescSet = true;
+        await _flushPendingIce();
+
+        final RTCSessionDescription answer = await _pc!.createAnswer();
+        await _pc!.setLocalDescription(answer);
+        store.sendCallSignal(<String, dynamic>{
+          'type': 'call_answer',
+          'toUserId': peerId,
+          'callId': callId,
+          'sdp': answer.toMap(),
+        });
+        _setState(WebRtcCallState.connected);
+      }
+    } catch (e) {
+      _setState(WebRtcCallState.error, message: 'Media/WebRTC error: $e');
+    }
+  }
+
+  Future<MediaStream?> _acquireUserMedia({required bool wantVideo}) async {
+    try {
+      return await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+        'audio': true,
+        'video': wantVideo ? <String, dynamic>{'facingMode': 'user'} : false,
+      });
+    } catch (_) {
+      if (wantVideo) {
+        // Fallback to audio-only if camera is missing/blocked
+        try {
+          return await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+            'audio': true,
+            'video': false,
+          });
+        } catch (_) {}
+      }
+      _statusMessage = 'Microphone unavailable (receive-only)';
+      return null;
+    }
+  }
+
+  Future<void> _handleSignal(Map<String, dynamic> signal) async {
+    if (_disposed) return;
+    if (signal['callId'] != callId) return;
+
+    final String? type = signal['type'] as String?;
+    if (type == 'call_answer') {
+      final Map<String, dynamic>? sdp = signal['sdp'] as Map<String, dynamic>?;
+      if (sdp != null && _pc != null) {
+        await _pc!.setRemoteDescription(
+          RTCSessionDescription(sdp['sdp'] as String?, sdp['type'] as String?),
+        );
+        _remoteDescSet = true;
+        await _flushPendingIce();
+        _setState(WebRtcCallState.connected);
+      }
+    } else if (type == 'call_ice') {
+      final Map<String, dynamic>? candMap =
+          signal['candidate'] as Map<String, dynamic>?;
+      if (candMap != null) {
+        final RTCIceCandidate candidate = RTCIceCandidate(
+          candMap['candidate'] as String?,
+          candMap['sdpMid'] as String?,
+          candMap['sdpMLineIndex'] as int?,
+        );
+        if (_remoteDescSet && _pc != null) {
+          await _pc!.addCandidate(candidate);
+        } else {
+          _pendingIce.add(candidate);
+        }
+      }
+    } else if (type == 'call_end') {
+      final String reason = signal['reason'] as String? ?? 'ended';
+      final String msg = reason == 'offline'
+          ? 'User is offline'
+          : (reason == 'rejected' ? 'Call declined' : 'Call ended');
+      _setState(WebRtcCallState.ended, message: msg);
+    }
+  }
+
+  Future<void> _flushPendingIce() async {
+    if (_pc == null) return;
+    for (final RTCIceCandidate c in _pendingIce) {
+      await _pc!.addCandidate(c);
+    }
+    _pendingIce.clear();
+  }
+
+  void setMuted(bool muted) {
+    if (_localStream == null) return;
+    for (final MediaStreamTrack t in _localStream!.getAudioTracks()) {
+      t.enabled = !muted;
+    }
+  }
+
+  void setCameraEnabled(bool enabled) {
+    if (_localStream == null) return;
+    for (final MediaStreamTrack t in _localStream!.getVideoTracks()) {
+      t.enabled = enabled;
+    }
+  }
+
+  void hangUp() {
+    store.sendCallSignal(<String, dynamic>{
+      'type': 'call_end',
+      'toUserId': peerId,
+      'callId': callId,
+      'reason': 'hangup',
+    });
+    _setState(WebRtcCallState.ended, message: 'Call ended');
+  }
+
+  void _setState(WebRtcCallState next, {String? message}) {
+    if (_disposed) return;
+    _state = next;
+    if (message != null) _statusMessage = message;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _signalSub?.cancel();
+    _localStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
+    _localStream?.dispose();
+    _pc?.close();
+    localRenderer.dispose();
+    remoteRenderer.dispose();
+    super.dispose();
+  }
+}

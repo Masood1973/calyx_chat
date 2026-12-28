@@ -18,17 +18,143 @@ class HomeShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double w = constraints.maxWidth;
-        if (w >= 1120) {
-          return _DesktopThreePaneShell(store: store);
-        }
-        if (w >= 720) {
-          return _TabletTwoPaneShell(store: store);
-        }
-        return _MobileShell(store: store);
-      },
+    final IncomingCall? incoming = store.incomingCall;
+    return Stack(
+      children: <Widget>[
+        LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double w = constraints.maxWidth;
+            if (w >= 1120) {
+              return _DesktopThreePaneShell(store: store);
+            }
+            if (w >= 720) {
+              return _TabletTwoPaneShell(store: store);
+            }
+            return _MobileShell(store: store);
+          },
+        ),
+        if (incoming != null)
+          Positioned(
+            top: 16,
+            left: 16,
+            right: 16,
+            child: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: _IncomingCallBanner(
+                    incoming: incoming,
+                    onDecline: store.rejectIncomingCall,
+                    onAccept: () {
+                      final IncomingCall call = incoming;
+                      store.clearIncomingCall();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CallScreen(
+                            contact: call.caller,
+                            store: store,
+                            incomingCall: call,
+                            initialMode: call.isVideo
+                                ? CallMode.video
+                                : CallMode.voice,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _IncomingCallBanner extends StatelessWidget {
+  const _IncomingCallBanner({
+    required this.incoming,
+    required this.onDecline,
+    required this.onAccept,
+  });
+
+  final IncomingCall incoming;
+  final VoidCallback onDecline;
+  final VoidCallback onAccept;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: c.accent.withValues(alpha: 0.6),
+            width: 1.5,
+          ),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: Colors.black45,
+              blurRadius: 24,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: <Widget>[
+            CalyxAvatar(contact: incoming.caller, radius: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    incoming.caller.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                  Text(
+                    incoming.isVideo
+                        ? 'Incoming HD Video Call...'
+                        : 'Incoming HD Voice Call...',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton.filled(
+              onPressed: onDecline,
+              style: IconButton.styleFrom(backgroundColor: c.danger),
+              icon: const Icon(Icons.call_end_rounded, color: Colors.white),
+              tooltip: 'Decline',
+            ),
+            const SizedBox(width: 8),
+            IconButton.filled(
+              onPressed: onAccept,
+              style: IconButton.styleFrom(backgroundColor: c.accent),
+              icon: Icon(
+                incoming.isVideo ? Icons.videocam_rounded : Icons.call_rounded,
+                color: Colors.white,
+              ),
+              tooltip: 'Accept',
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

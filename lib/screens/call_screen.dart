@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
+import '../services/webrtc_service.dart';
 import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
 
@@ -14,11 +17,15 @@ class CallScreen extends StatefulWidget {
     required this.contact,
     this.initialMode = CallMode.voice,
     this.groupMembers = const <Contact>[],
+    this.store,
+    this.incomingCall,
   });
 
   final Contact contact;
   final CallMode initialMode;
   final List<Contact> groupMembers;
+  final CalyxStore? store;
+  final IncomingCall? incomingCall;
 
   @override
   State<CallScreen> createState() => _CallScreenState();
@@ -31,14 +38,40 @@ class _CallScreenState extends State<CallScreen> {
   bool _cameraOn = true;
   late int _elapsedSeconds;
   Timer? _timer;
+  WebRtcCallController? _rtc;
+  bool _closing = false;
+
+  bool get _isRealCall =>
+      widget.store != null && widget.contact.id.startsWith('usr_');
 
   @override
   void initState() {
     super.initState();
     _mode = widget.initialMode;
-    _elapsedSeconds = _mode == CallMode.groupVideo
-        ? 514
-        : 252; // 08:34 or 04:12
+
+    if (_isRealCall) {
+      _elapsedSeconds = 0;
+      final String callId =
+          widget.incomingCall?.callId ??
+          'call_${DateTime.now().microsecondsSinceEpoch}';
+      _rtc = WebRtcCallController(
+        store: widget.store!,
+        peerId: widget.contact.id,
+        isVideo: _mode == CallMode.video,
+        callId: callId,
+        incomingOffer: widget.incomingCall?.offerSdp,
+      )..addListener(_onRtcChanged);
+      _rtc!.start();
+    } else {
+      _elapsedSeconds = _mode == CallMode.groupVideo
+          ? 514
+          : 252; // 08:34 or 04:12
+      _startTimer();
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() => _elapsedSeconds++);
@@ -46,13 +79,56 @@ class _CallScreenState extends State<CallScreen> {
     });
   }
 
+  void _onRtcChanged() {
+    if (!mounted || _rtc == null) return;
+    if (_rtc!.state == WebRtcCallState.connected && _timer == null) {
+      _startTimer();
+    } else if (_rtc!.state == WebRtcCallState.ended && !_closing) {
+      _closing = true;
+      final String msg = _rtc!.statusMessage ?? 'Call ended';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+        );
+        Navigator.of(context).pop();
+      });
+    }
+    setState(() {});
+  }
+
+  void _toggleMute() {
+    setState(() => _muted = !_muted);
+    _rtc?.setMuted(_muted);
+  }
+
+  void _toggleCamera() {
+    setState(() => _cameraOn = !_cameraOn);
+    _rtc?.setCameraEnabled(_cameraOn);
+  }
+
+  void _endCall() {
+    if (_closing) return;
+    _closing = true;
+    _rtc?.hangUp();
+    Navigator.of(context).pop();
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
+    _rtc?.removeListener(_onRtcChanged);
+    _rtc?.dispose();
     super.dispose();
   }
 
   String get _formattedDuration {
+    if (_rtc != null && _rtc!.state != WebRtcCallState.connected) {
+      return _rtc!.statusMessage ??
+          (_rtc!.state == WebRtcCallState.ringing
+              ? 'Ringing...'
+              : 'Connecting...');
+    }
     final int mins = _elapsedSeconds ~/ 60;
     final int secs = _elapsedSeconds % 60;
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
@@ -219,7 +295,7 @@ class _CallScreenState extends State<CallScreen> {
                                   ? Icons.mic_off_rounded
                                   : Icons.mic_rounded,
                               active: _muted,
-                              onTap: () => setState(() => _muted = !_muted),
+                              onTap: _toggleMute,
                               tooltip: _muted ? 'Unmute' : 'Mute',
                             ),
                             _CallActionCircle(
@@ -241,7 +317,7 @@ class _CallScreenState extends State<CallScreen> {
                             _CallActionCircle(
                               icon: Icons.call_end_rounded,
                               isDestructive: true,
-                              onTap: () => Navigator.of(context).pop(),
+                              onTap: _endCall,
                               tooltip: 'End Call',
                             ),
                           ],
@@ -303,11 +379,17 @@ class _CallScreenState extends State<CallScreen> {
         fit: StackFit.expand,
         children: <Widget>[
           // Main HD video feed
-          Image.asset(
-            bgAsset,
-            fit: BoxFit.cover,
-            alignment: const Alignment(0, -0.25),
-          ),
+          if (_rtc != null && _rtc!.hasRemoteVideo)
+            RTCVideoView(
+              _rtc!.remoteRenderer,
+              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+            )
+          else
+            Image.asset(
+              bgAsset,
+              fit: BoxFit.cover,
+              alignment: const Alignment(0, -0.25),
+            ),
           // Top and bottom gradient readability scrims
           Container(
             decoration: const BoxDecoration(
@@ -336,7 +418,7 @@ class _CallScreenState extends State<CallScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: _endCall,
                         icon: const Icon(
                           Icons.arrow_back_ios_new_rounded,
                           color: Colors.white,
@@ -414,10 +496,18 @@ class _CallScreenState extends State<CallScreen> {
                           ? Stack(
                               fit: StackFit.expand,
                               children: <Widget>[
-                                Image.asset(
-                                  'assets/avatars/you.jpg',
-                                  fit: BoxFit.cover,
-                                ),
+                                if (_rtc != null && _rtc!.hasLocalVideo)
+                                  RTCVideoView(
+                                    _rtc!.localRenderer,
+                                    mirror: true,
+                                    objectFit: RTCVideoViewObjectFit
+                                        .RTCVideoViewObjectFitCover,
+                                  )
+                                else
+                                  Image.asset(
+                                    'assets/avatars/you.jpg',
+                                    fit: BoxFit.cover,
+                                  ),
                                 Positioned(
                                   left: 8,
                                   bottom: 6,
@@ -477,7 +567,7 @@ class _CallScreenState extends State<CallScreen> {
                             : Icons.mic_rounded,
                         active: _muted,
                         darkOverlay: true,
-                        onTap: () => setState(() => _muted = !_muted),
+                        onTap: _toggleMute,
                         tooltip: 'Mute',
                       ),
                       _CallActionCircle(
@@ -486,7 +576,7 @@ class _CallScreenState extends State<CallScreen> {
                             : Icons.videocam_off_rounded,
                         active: _cameraOn,
                         darkOverlay: true,
-                        onTap: () => setState(() => _cameraOn = !_cameraOn),
+                        onTap: _toggleCamera,
                         tooltip: 'Camera',
                       ),
                       _CallActionCircle(
@@ -506,7 +596,7 @@ class _CallScreenState extends State<CallScreen> {
                       _CallActionCircle(
                         icon: Icons.call_end_rounded,
                         isDestructive: true,
-                        onTap: () => Navigator.of(context).pop(),
+                        onTap: _endCall,
                         tooltip: 'End Call',
                       ),
                     ],

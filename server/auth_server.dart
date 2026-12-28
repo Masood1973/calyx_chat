@@ -126,6 +126,28 @@ Future<void> _handleRequest(
                 }
               }
             }
+          } else if (event['type'] == 'call_offer' ||
+              event['type'] == 'call_answer' ||
+              event['type'] == 'call_ice' ||
+              event['type'] == 'call_end') {
+            final String toUserId = event['toUserId'] as String? ?? '';
+            if (toUserId.isNotEmpty) {
+              if (event['type'] == 'call_offer' &&
+                  !wsHub.onlineUserIds.contains(toUserId)) {
+                wsHub.sendToUser(userId, <String, dynamic>{
+                  'type': 'call_end',
+                  'fromUserId': toUserId,
+                  'callId': event['callId'],
+                  'reason': 'offline',
+                });
+              } else {
+                final Map<String, dynamic> forwarded =
+                    Map<String, dynamic>.from(event)
+                      ..['fromUserId'] = userId
+                      ..['fromUser'] = _publicUser(user);
+                wsHub.sendToUser(toUserId, forwarded);
+              }
+            }
           }
         } catch (_) {}
       },

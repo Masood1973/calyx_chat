@@ -358,6 +358,49 @@ class CalyxStore extends ChangeNotifier {
           notifyListeners();
         }
       },
+      onCallSignal: (Map<String, dynamic> signal) {
+        final String? type = signal['type'] as String?;
+        if (type == 'call_offer') {
+          final Map<String, dynamic>? fromUser =
+              signal['fromUser'] as Map<String, dynamic>?;
+          final String fromId = signal['fromUserId'] as String? ?? '';
+          final String callId = signal['callId'] as String? ?? '';
+          final bool isVideo = signal['isVideo'] as bool? ?? false;
+          final Map<String, dynamic> sdp =
+              signal['sdp'] as Map<String, dynamic>? ?? <String, dynamic>{};
+          const List<String> avatars = <String>[
+            'assets/avatars/elena.jpg',
+            'assets/avatars/david.jpg',
+            'assets/avatars/marcus.jpg',
+            'assets/avatars/sasha.jpg',
+          ];
+          final String avatar = avatars[fromId.hashCode.abs() % avatars.length];
+          final Contact caller = Contact(
+            id: fromId,
+            name: fromUser?['name'] as String? ?? 'Calyx User',
+            handle: fromUser?['handle'] as String? ?? '@calyx.user',
+            phone: fromUser?['email'] as String? ?? '',
+            bio: 'CalyxChat Member',
+            statusText: 'Incoming call',
+            avatarAsset: avatar,
+            isOnline: true,
+            isVerified: true,
+            lastActiveLabel: 'Online',
+          );
+          _incomingCall = IncomingCall(
+            callId: callId,
+            caller: caller,
+            isVideo: isVideo,
+            offerSdp: sdp,
+          );
+          notifyListeners();
+        } else if (type == 'call_end' &&
+            _incomingCall?.callId == signal['callId']) {
+          _incomingCall = null;
+          notifyListeners();
+        }
+        _callSignalController.add(signal);
+      },
     );
   }
 

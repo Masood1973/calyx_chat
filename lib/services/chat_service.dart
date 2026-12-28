@@ -352,6 +352,7 @@ class ChatService {
     void Function(Set<String> onlineUserIds)? onPresenceUpdated,
     void Function(String conversationId, String userId, bool isTyping)?
     onTypingUpdated,
+    void Function(Map<String, dynamic> signal)? onCallSignal,
   }) {
     disconnectWebSocket();
     final String wsBase = baseUrl
@@ -394,6 +395,12 @@ class ChatService {
               final String uid = event['userId'] as String? ?? '';
               final bool isTyping = event['isTyping'] as bool? ?? false;
               onTypingUpdated(convId, uid, isTyping);
+            } else if ((type == 'call_offer' ||
+                    type == 'call_answer' ||
+                    type == 'call_ice' ||
+                    type == 'call_end') &&
+                onCallSignal != null) {
+              onCallSignal(event);
             }
           } catch (_) {}
         },
@@ -412,6 +419,12 @@ class ChatService {
           'isTyping': isTyping,
         }),
       );
+    } catch (_) {}
+  }
+
+  void sendCallSignal(Map<String, dynamic> payload) {
+    try {
+      _channel?.sink.add(jsonEncode(payload));
     } catch (_) {}
   }
 

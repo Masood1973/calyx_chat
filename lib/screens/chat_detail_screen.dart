@@ -94,6 +94,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
       MaterialPageRoute<void>(
         builder: (_) => CallScreen(
           contact: contact,
+          store: widget.store,
           initialMode: contact.isGroup
               ? CallMode.groupVideo
               : (video ? CallMode.video : CallMode.voice),
