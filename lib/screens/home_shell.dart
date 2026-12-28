@@ -785,12 +785,41 @@ class _RightDesktopInspector extends StatelessWidget {
 
   final CalyxStore store;
 
+  void _launchCall(BuildContext context, Contact activeContact, bool video) {
+    store.logCall(
+      activeContact,
+      isVideo: video,
+      isGroup: activeContact.isGroup,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CallScreen(
+          contact: activeContact,
+          store: store,
+          initialMode: activeContact.isGroup
+              ? CallMode.groupVideo
+              : (video ? CallMode.video : CallMode.voice),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    final Contact activeContact = store.selectedConversation.contact;
-    final String previewAsset =
-        activeContact.hdAvatarAsset ?? activeContact.avatarAsset;
+    final Conversation conv = store.selectedConversation;
+    final Contact activeContact = conv.contact;
+    final List<ChatMessage> realShared = conv.messages
+        .where(
+          (ChatMessage m) =>
+              m.type == MessageType.image ||
+              m.type == MessageType.video ||
+              m.type == MessageType.file ||
+              m.type == MessageType.voiceNote,
+        )
+        .toList()
+        .reversed
+        .toList();
 
     return Container(
       color: c.sidebar,
@@ -810,24 +839,13 @@ class _RightDesktopInspector extends StatelessWidget {
               ),
               const Spacer(),
               IconButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CallScreen(
-                        contact: activeContact,
-                        initialMode: activeContact.isGroup
-                            ? CallMode.groupVideo
-                            : CallMode.video,
-                      ),
-                    ),
-                  );
-                },
+                onPressed: () => _launchCall(context, activeContact, true),
                 icon: Icon(
                   Icons.open_in_full_rounded,
                   size: 16,
                   color: c.textSecondary,
                 ),
-                tooltip: 'Expand HD Video Call',
+                tooltip: 'Start HD Video Call',
                 visualDensity: VisualDensity.compact,
               ),
               IconButton(
@@ -843,126 +861,84 @@ class _RightDesktopInspector extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          // Live HD Video Call card
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: SizedBox(
-              height: 176,
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  if (store.isMiniCallActive && store.isMiniCallVideoOn)
-                    Image.asset(
-                      previewAsset,
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(0, -0.35),
-                    )
-                  else
-                    Container(
-                      color: c.surfaceElevated,
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            CalyxAvatar(contact: activeContact, radius: 30),
-                            const SizedBox(height: 8),
-                            Text(
-                              store.isMiniCallActive
-                                  ? 'Audio Only · HD'
-                                  : 'Call Paused',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
+          // Real HD Call Launcher Card
+          Container(
+            height: 176,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              color: c.surfaceElevated,
+              border: Border.all(color: c.cardBorder),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      CalyxAvatar(
+                        contact: activeContact,
+                        radius: 32,
+                        showRing: true,
+                        showOnlineDot: true,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        activeContact.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
                         ),
                       ),
-                    ),
-                  Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          Color(0x44000000),
-                          Colors.transparent,
-                          Color(0xAA071310),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Text(
-                        '04:12',
+                      const SizedBox(height: 2),
+                      Text(
+                        activeContact.isOnline
+                            ? 'Online · Ready for HD Call'
+                            : 'Offline · Tap to Call',
                         style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
+                          color: activeContact.isOnline
+                              ? c.accent
+                              : c.textSecondary,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 36),
+                    ],
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 10,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        _MiniCallBtn(
-                          icon: store.isMiniCallMuted
-                              ? Icons.mic_off_rounded
-                              : Icons.mic_rounded,
-                          bg: store.isMiniCallMuted
-                              ? Colors.white
-                              : Colors.black54,
-                          fg: store.isMiniCallMuted
-                              ? Colors.black
-                              : Colors.white,
-                          onTap: store.toggleMiniCallMute,
-                        ),
-                        const SizedBox(width: 10),
-                        _MiniCallBtn(
-                          icon: store.isMiniCallVideoOn
-                              ? Icons.videocam_rounded
-                              : Icons.videocam_off_rounded,
-                          bg: store.isMiniCallVideoOn
-                              ? Colors.white
-                              : Colors.black54,
-                          fg: store.isMiniCallVideoOn
-                              ? Colors.black
-                              : Colors.white,
-                          onTap: store.toggleMiniCallVideo,
-                        ),
-                        const SizedBox(width: 10),
-                        _MiniCallBtn(
-                          icon: Icons.call_end_rounded,
-                          bg: const Color(0xFFE53935),
-                          fg: Colors.white,
-                          onTap: store.toggleMiniCallActive,
-                        ),
-                      ],
-                    ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 10,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      _MiniCallBtn(
+                        icon: Icons.call_rounded,
+                        bg: c.accent,
+                        fg: Colors.white,
+                        onTap: () => _launchCall(context, activeContact, false),
+                      ),
+                      const SizedBox(width: 14),
+                      _MiniCallBtn(
+                        icon: Icons.videocam_rounded,
+                        bg: c.accent,
+                        fg: Colors.white,
+                        onTap: () => _launchCall(context, activeContact, true),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
           Text(
-            'Call Participants (2)',
+            'Chat Participants (2)',
             style: TextStyle(
               color: c.textPrimary,
               fontWeight: FontWeight.w700,
@@ -973,11 +949,11 @@ class _RightDesktopInspector extends StatelessWidget {
           _ParticipantRow(
             name: activeContact.name,
             avatar: activeContact.avatarAsset,
-            micOn: true,
+            micOn: activeContact.isOnline,
           ),
           const SizedBox(height: 8),
           _ParticipantRow(
-            name: 'You',
+            name: store.currentUser?.name ?? 'You',
             avatar: 'assets/avatars/you.jpg',
             micOn: !store.isMiniCallMuted,
           ),
@@ -987,7 +963,7 @@ class _RightDesktopInspector extends StatelessWidget {
           Row(
             children: <Widget>[
               Text(
-                'Shared Files & Media (${activeContact.sharedMediaCount})',
+                'Shared Files & Media (${realShared.length})',
                 style: TextStyle(
                   color: c.textPrimary,
                   fontWeight: FontWeight.w700,
@@ -1009,24 +985,74 @@ class _RightDesktopInspector extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: store.sharedMedia.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: 1.25,
+          if (realShared.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: c.cardBorder),
+              ),
+              child: Text(
+                'No shared media or files in this chat yet.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.textSecondary, fontSize: 12),
+              ),
+            )
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: realShared.take(4).length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: 1.25,
+              ),
+              itemBuilder: (BuildContext context, int i) {
+                final ChatMessage item = realShared[i];
+                if (item.type == MessageType.image && item.fileUrl != null) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(item.fileUrl!, fit: BoxFit.cover),
+                  );
+                }
+                return Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: c.cardBorder),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(
+                        item.type == MessageType.video
+                            ? Icons.videocam_rounded
+                            : (item.type == MessageType.voiceNote
+                                  ? Icons.mic_rounded
+                                  : Icons.description_rounded),
+                        color: c.accent,
+                        size: 22,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.fileName ?? item.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-            itemBuilder: (BuildContext context, int i) {
-              final SharedMediaItem item = store.sharedMedia[i];
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset(item.assetPath, fit: BoxFit.cover),
-              );
-            },
-          ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
             onPressed: () {

@@ -55,7 +55,7 @@ class CalyxStore extends ChangeNotifier {
   bool _showRightInspector = true;
   bool _isMiniCallMuted = false;
   bool _isMiniCallVideoOn = true;
-  bool _isMiniCallActive = true;
+  bool _isMiniCallActive = false;
 
   SecuritySettings _security = const SecuritySettings();
   late List<Contact> _contacts;
