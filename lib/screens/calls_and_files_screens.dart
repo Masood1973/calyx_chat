@@ -14,11 +14,10 @@ class CallsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    final Contact elena = store.contacts.first;
-    final Contact group = store.contacts.firstWhere(
-      (item) => item.isGroup,
-      orElse: () => elena,
-    );
+    final Contact? primary = store.contacts.firstOrNull;
+    final Contact? group =
+        store.contacts.where((Contact item) => item.isGroup).firstOrNull ??
+        primary;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -39,45 +38,63 @@ class CallsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        // Quick launch hero cards for HD Voice & 4-Way Group Video
+        // Quick launch hero cards for HD Voice & Video
         Row(
           children: <Widget>[
             Expanded(
               child: _CallQuickCard(
                 icon: Icons.graphic_eq_rounded,
                 title: 'HD Voice Call',
-                subtitle: 'Call Elena Vance',
-                onTap: () {
-                  store.logCall(elena, isVideo: false);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CallScreen(
-                        contact: elena,
-                        initialMode: CallMode.voice,
-                      ),
-                    ),
-                  );
-                },
+                subtitle: primary != null
+                    ? 'Call ${primary.name}'
+                    : 'No contacts yet',
+                onTap: primary == null
+                    ? () {}
+                    : () {
+                        store.logCall(primary, isVideo: false);
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CallScreen(
+                              contact: primary,
+                              store: store,
+                              initialMode: CallMode.voice,
+                            ),
+                          ),
+                        );
+                      },
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _CallQuickCard(
-                icon: Icons.groups_rounded,
-                title: 'HD Group Call',
-                subtitle: 'Design Sync (4)',
+                icon: Icons.videocam_rounded,
+                title: 'HD Video Call',
+                subtitle: group != null
+                    ? (group.isGroup
+                          ? 'Design Sync (4)'
+                          : 'Video ${group.name}')
+                    : 'No contacts yet',
                 highlighted: true,
-                onTap: () {
-                  store.logCall(group, isVideo: true, isGroup: true);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CallScreen(
-                        contact: group,
-                        initialMode: CallMode.groupVideo,
-                      ),
-                    ),
-                  );
-                },
+                onTap: group == null
+                    ? () {}
+                    : () {
+                        store.logCall(
+                          group,
+                          isVideo: true,
+                          isGroup: group.isGroup,
+                        );
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CallScreen(
+                              contact: group,
+                              store: store,
+                              initialMode: group.isGroup
+                                  ? CallMode.groupVideo
+                                  : CallMode.video,
+                            ),
+                          ),
+                        );
+                      },
               ),
             ),
           ],

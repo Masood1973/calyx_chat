@@ -344,8 +344,12 @@ class CalyxStore extends ChangeNotifier {
     try {
       final List<ServerConversation> serverConvs = await _chatService
           .fetchConversations(token);
-      // Hide seeded demo threads once authenticated
+      // Remove all seeded demo data once authenticated
       _conversations.clear();
+      _contacts.clear();
+      _callRecords.clear();
+      _sharedMedia.clear();
+
       for (final ServerConversation sc in serverConvs.reversed) {
         _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
       }
@@ -353,6 +357,32 @@ class CalyxStore extends ChangeNotifier {
         _selectedConversationId = serverConvs.first.id;
       } else {
         _selectedConversationId = '';
+      }
+
+      final List<UserAccount> realUsers = await _chatService.searchUsers(token);
+      const List<String> avatars = <String>[
+        'assets/avatars/elena.jpg',
+        'assets/avatars/david.jpg',
+        'assets/avatars/marcus.jpg',
+        'assets/avatars/sasha.jpg',
+      ];
+      for (final UserAccount u in realUsers) {
+        final bool online = _onlineUserIds.contains(u.id);
+        _contacts.add(
+          Contact(
+            id: u.id,
+            name: u.name,
+            handle: u.handle,
+            phone: u.email,
+            bio: 'CalyxChat Member',
+            statusText: 'End-to-end encrypted direct chat',
+            avatarAsset: avatars[u.id.hashCode.abs() % avatars.length],
+            isOnline: online,
+            isVerified: true,
+            sharedMediaCount: 0,
+            lastActiveLabel: online ? 'Online' : 'Offline',
+          ),
+        );
       }
 
       final List<ServerChannel> serverChannels = await _chatService
@@ -396,6 +426,14 @@ class CalyxStore extends ChangeNotifier {
               ),
             );
           }
+        }
+        for (int i = 0; i < _contacts.length; i++) {
+          final Contact ct = _contacts[i];
+          final bool online = onlineIds.contains(ct.id);
+          _contacts[i] = ct.copyWith(
+            isOnline: online,
+            lastActiveLabel: online ? 'Online' : 'Offline',
+          );
         }
         notifyListeners();
       },

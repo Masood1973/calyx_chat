@@ -140,7 +140,9 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => CallScreen(
-                        contact: widget.store.contacts.first,
+                        contact:
+                            widget.store.contacts.firstOrNull ??
+                            widget.store.selectedConversation.contact,
                         initialMode: CallMode.groupVideo,
                       ),
                     ),
