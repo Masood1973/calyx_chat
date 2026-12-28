@@ -276,6 +276,12 @@ class CalyxStore extends ChangeNotifier {
           !_selectedConversationId.startsWith('dm_')) {
         _selectedConversationId = serverConvs.first.id;
       }
+
+      final List<ServerChannel> serverChannels = await _chatService
+          .fetchChannels(token);
+      if (serverChannels.isNotEmpty) {
+        _channels = serverChannels.map(_mapServerChannel).toList();
+      }
     } catch (_) {
       // Keep working offline with seeded threads if server call fails
     }
@@ -294,6 +300,73 @@ class CalyxStore extends ChangeNotifier {
         );
         notifyListeners();
       },
+      onChannelUpdated: (ServerChannel ch) {
+        _upsertServerChannel(ch);
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<CommunityChannel?> createChannel({
+    required String slug,
+    required String subtitle,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return null;
+    final ServerChannel created = await _chatService.createChannel(
+      token,
+      slug: slug,
+      subtitle: subtitle,
+    );
+    final CommunityChannel mapped = _mapServerChannel(created);
+    _upsertServerChannel(created);
+    notifyListeners();
+    return mapped;
+  }
+
+  void _upsertServerChannel(ServerChannel sc) {
+    final CommunityChannel mapped = _mapServerChannel(sc);
+    final int idx = _channels.indexWhere(
+      (CommunityChannel c) => c.id == mapped.id,
+    );
+    if (idx != -1) {
+      _channels[idx] = mapped;
+    } else {
+      _channels.insert(0, mapped);
+    }
+  }
+
+  CommunityChannel _mapServerChannel(ServerChannel sc) {
+    const List<String> avatars = <String>[
+      'assets/avatars/elena.jpg',
+      'assets/avatars/david.jpg',
+      'assets/avatars/marcus.jpg',
+      'assets/avatars/sasha.jpg',
+    ];
+    final List<ChatMessage> msgs = sc.messages.map((ServerMessage m) {
+      final bool isMe = m.senderId == _currentUser?.id;
+      final String avatar = isMe
+          ? 'assets/avatars/you.jpg'
+          : avatars[m.senderId.hashCode.abs() % avatars.length];
+      return ChatMessage(
+        id: m.id,
+        senderName: isMe ? 'You' : m.senderName,
+        senderAvatar: avatar,
+        text: m.text,
+        timestamp: m.timestamp,
+        isMe: isMe,
+      );
+    }).toList();
+
+    return CommunityChannel(
+      id: sc.id,
+      slug: sc.slug,
+      subtitle: sc.subtitle,
+      memberCountLabel: sc.memberCountLabel,
+      lastSender: sc.lastSender,
+      lastMessage: sc.lastMessage,
+      isAnnouncement: sc.isAnnouncement,
+      messages: msgs,
     );
   }
 
@@ -658,6 +731,7 @@ class CalyxStore extends ChangeNotifier {
     final int idx = _channels.indexWhere((c) => c.id == channelId);
     if (idx == -1) return;
     final CommunityChannel ch = _channels[idx];
+    final String senderName = _currentUser?.name ?? 'You';
     final List<ChatMessage> updated = List<ChatMessage>.from(ch.messages)
       ..add(
         ChatMessage(
@@ -674,13 +748,30 @@ class CalyxStore extends ChangeNotifier {
       slug: ch.slug,
       subtitle: ch.subtitle,
       memberCountLabel: ch.memberCountLabel,
-      lastSender: 'You',
+      lastSender: senderName,
       lastMessage: clean,
       hasUnread: false,
       isAnnouncement: ch.isAnnouncement,
       messages: updated,
     );
     notifyListeners();
+
+    if (_authToken != null) {
+      _chatService
+          .postChannelMessage(_authToken!, channelId: channelId, text: clean)
+          .catchError(
+            (_) => ServerChannel(
+              id: ch.id,
+              slug: ch.slug,
+              subtitle: ch.subtitle,
+              memberCountLabel: ch.memberCountLabel,
+              lastSender: senderName,
+              lastMessage: clean,
+              isAnnouncement: ch.isAnnouncement,
+              messages: const <ServerMessage>[],
+            ),
+          );
+    }
   }
 
   void logCall(Contact contact, {required bool isVideo, bool isGroup = false}) {

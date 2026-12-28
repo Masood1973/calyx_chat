@@ -24,6 +24,7 @@ Future<void> main(List<String> args) async {
     usersFile: File('${dataDir.path}/users.json'),
     sessionsFile: File('${dataDir.path}/sessions.json'),
     conversationsFile: File('${dataDir.path}/conversations.json'),
+    channelsFile: File('${dataDir.path}/channels.json'),
   );
   final _WsHub wsHub = _WsHub();
 
@@ -271,8 +272,10 @@ Future<void> _handleRequest(
     return;
   }
 
-  // --- Authenticated User & Chat Endpoints ---
-  if (path.startsWith('/api/users') || path.startsWith('/api/chats')) {
+  // --- Authenticated User, Chat & Channel Endpoints ---
+  if (path.startsWith('/api/users') ||
+      path.startsWith('/api/chats') ||
+      path.startsWith('/api/channels')) {
     final String? token = _extractBearerToken(request);
     final Map<String, dynamic>? me = token == null
         ? null
@@ -286,6 +289,101 @@ Future<void> _handleRequest(
       return;
     }
     final String myId = me['id'] as String;
+
+    if (method == 'GET' && path == '/api/channels') {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'channels': storage.getChannels(),
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/channels') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String rawSlug = (body?['slug'] as String? ?? '').trim();
+      final String slug = rawSlug
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9\-_\s]'), '')
+          .replaceAll(RegExp(r'\s+'), '-');
+      final String subtitle = (body?['subtitle'] as String? ?? '').trim();
+
+      if (slug.length < 2) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{
+            'error': 'Channel name must be at least 2 characters',
+          },
+        );
+        return;
+      }
+
+      if (storage.findChannelBySlug(slug) != null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.conflict,
+          <String, dynamic>{'error': 'Channel #$slug already exists'},
+        );
+        return;
+      }
+
+      final Map<String, dynamic> channel = storage.createChannel(
+        slug: slug,
+        subtitle: subtitle.isEmpty ? 'Community Space' : subtitle,
+        creatorName: me['name'] as String,
+      );
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'channel_created',
+        'channel': channel,
+      });
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'channel': channel,
+      });
+      return;
+    }
+
+    final RegExp chMsgRoute = RegExp(r'^/api/channels/([^/]+)/messages$');
+    final RegExpMatch? chMatch = chMsgRoute.firstMatch(path);
+    if (method == 'POST' && chMatch != null) {
+      final String channelId = Uri.decodeComponent(chMatch.group(1)!);
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String text = (body?['text'] as String? ?? '').trim();
+      if (text.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Message text cannot be empty'},
+        );
+        return;
+      }
+
+      final Map<String, dynamic>? ch = storage.findChannelById(channelId);
+      if (ch == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Channel not found'},
+        );
+        return;
+      }
+
+      final Map<String, dynamic> msg = storage.appendChannelMessage(
+        channelId: channelId,
+        senderId: myId,
+        senderName: me['name'] as String,
+        text: text,
+      );
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'channel_message',
+        'channelId': channelId,
+        'channel': ch,
+        'message': msg,
+      });
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'message': msg,
+        'channel': ch,
+      });
+      return;
+    }
 
     if (method == 'GET' && path == '/api/users') {
       final String q = (request.uri.queryParameters['q'] ?? '')
@@ -502,6 +600,13 @@ class _WsHub {
       unregister(userId, ws);
     }
   }
+
+  void broadcast(Map<String, dynamic> payload) {
+    final List<String> userIds = _clients.keys.toList();
+    for (final String uid in userIds) {
+      sendToUser(uid, payload);
+    }
+  }
 }
 
 class _AuthStorage {
@@ -509,6 +614,7 @@ class _AuthStorage {
     required this.usersFile,
     required this.sessionsFile,
     required this.conversationsFile,
+    required this.channelsFile,
   }) {
     _load();
   }
@@ -516,10 +622,12 @@ class _AuthStorage {
   final File usersFile;
   final File sessionsFile;
   final File conversationsFile;
+  final File channelsFile;
 
   final List<Map<String, dynamic>> _users = <Map<String, dynamic>>[];
   final Map<String, String> _sessions = <String, String>{};
   final List<Map<String, dynamic>> _conversations = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _channels = <Map<String, dynamic>>[];
 
   void _load() {
     if (usersFile.existsSync()) {
@@ -552,6 +660,64 @@ class _AuthStorage {
         }
       }
     }
+    if (channelsFile.existsSync()) {
+      final dynamic decoded = jsonDecode(channelsFile.readAsStringSync());
+      if (decoded is List) {
+        for (final dynamic item in decoded) {
+          if (item is Map<String, dynamic>) {
+            _channels.add(item);
+          }
+        }
+      }
+    } else {
+      _seedDefaultChannels();
+    }
+  }
+
+  void _seedDefaultChannels() {
+    _channels.addAll(<Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'ch_general',
+        'slug': 'general-lounge',
+        'subtitle': 'Community Space',
+        'memberCountLabel': '1,240',
+        'lastSender': 'CalyxBot',
+        'lastMessage': 'Welcome to the live community lounge!',
+        'isAnnouncement': false,
+        'messages': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'chm_seed_1',
+            'channelId': 'ch_general',
+            'senderId': 'system',
+            'senderName': 'CalyxBot',
+            'text': 'Welcome to #general-lounge! Messages here sync live to all members.',
+            'timestamp': 'Now',
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+      },
+      <String, dynamic>{
+        'id': 'ch_botany',
+        'slug': 'botany-tech-discussion',
+        'subtitle': 'Tech & Nature',
+        'memberCountLabel': '412',
+        'lastSender': 'Elena',
+        'lastMessage': 'Sharing our latest architecture notes.',
+        'isAnnouncement': false,
+        'messages': <Map<String, dynamic>>[],
+      },
+      <String, dynamic>{
+        'id': 'ch_announcements',
+        'slug': 'announcements',
+        'subtitle': 'Official Updates',
+        'memberCountLabel': '2,100',
+        'lastSender': 'Calyx Team',
+        'lastMessage': 'Real-time channels are now live!',
+        'isAnnouncement': true,
+        'messages': <Map<String, dynamic>>[],
+      },
+    ]);
+    _persistChannels();
   }
 
   void _persistUsers() {
@@ -570,6 +736,93 @@ class _AuthStorage {
     conversationsFile.writeAsStringSync(
       const JsonEncoder.withIndent('  ').convert(_conversations),
     );
+  }
+
+  void _persistChannels() {
+    channelsFile.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert(_channels),
+    );
+  }
+
+  List<Map<String, dynamic>> getChannels() => _channels;
+
+  Map<String, dynamic>? findChannelById(String id) {
+    for (final Map<String, dynamic> c in _channels) {
+      if (c['id'] == id) return c;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? findChannelBySlug(String slug) {
+    for (final Map<String, dynamic> c in _channels) {
+      if (c['slug'] == slug) return c;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> createChannel({
+    required String slug,
+    required String subtitle,
+    required String creatorName,
+  }) {
+    final String id = 'ch_${_randomHex(6)}';
+    final Map<String, dynamic> ch = <String, dynamic>{
+      'id': id,
+      'slug': slug,
+      'subtitle': subtitle,
+      'memberCountLabel': '1',
+      'lastSender': creatorName,
+      'lastMessage': 'Created #$slug',
+      'isAnnouncement': false,
+      'messages': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'chm_${_randomHex(6)}',
+          'channelId': id,
+          'senderId': 'system',
+          'senderName': creatorName,
+          'text': 'Created #$slug ($subtitle)',
+          'timestamp': _localTimestamp(),
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+        },
+      ],
+    };
+    _channels.insert(0, ch);
+    _persistChannels();
+    return ch;
+  }
+
+  Map<String, dynamic> appendChannelMessage({
+    required String channelId,
+    required String senderId,
+    required String senderName,
+    required String text,
+  }) {
+    final Map<String, dynamic> ch = findChannelById(channelId)!;
+    final Map<String, dynamic> msg = <String, dynamic>{
+      'id': 'chm_${_randomHex(8)}',
+      'channelId': channelId,
+      'senderId': senderId,
+      'senderName': senderName,
+      'text': text,
+      'timestamp': _localTimestamp(),
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    final List<dynamic> msgs = ch['messages'] as List<dynamic>;
+    msgs.add(msg);
+    ch['lastSender'] = senderName;
+    ch['lastMessage'] = text;
+    _persistChannels();
+    return msg;
+  }
+
+  String _localTimestamp() {
+    final DateTime localNow = DateTime.now();
+    final int hour12 = localNow.hour == 0
+        ? 12
+        : (localNow.hour > 12 ? localNow.hour - 12 : localNow.hour);
+    final String amPm = localNow.hour >= 12 ? 'PM' : 'AM';
+    final String minute = localNow.minute.toString().padLeft(2, '0');
+    return '$hour12:$minute $amPm';
   }
 
   Map<String, dynamic>? findUserByEmail(String email) {

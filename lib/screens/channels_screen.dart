@@ -59,13 +59,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
               ),
               const Spacer(),
               IconButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Create new encrypted community channel'),
-                    ),
-                  );
-                },
+                onPressed: () => _showCreateChannelDialog(context),
                 icon: Icon(Icons.edit_square, color: c.accent),
                 tooltip: 'New Channel',
               ),
@@ -336,6 +330,130 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _showCreateChannelDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController slugCtrl = TextEditingController();
+    final TextEditingController subtitleCtrl = TextEditingController();
+    String? errorMsg;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setLocalState) {
+            return AlertDialog(
+              backgroundColor: c.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Row(
+                children: <Widget>[
+                  Icon(Icons.tag_rounded, color: c.accent),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Create Channel',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 380,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    TextField(
+                      controller: slugCtrl,
+                      style: TextStyle(color: c.textPrimary, fontSize: 14),
+                      decoration: const InputDecoration(
+                        hintText: 'Channel name (e.g. product-launch)',
+                        prefixText: '# ',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: subtitleCtrl,
+                      style: TextStyle(color: c.textPrimary, fontSize: 14),
+                      decoration: const InputDecoration(
+                        hintText:
+                            'Topic / description (e.g. Design & releases)',
+                      ),
+                    ),
+                    if (errorMsg != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      Text(
+                        errorMsg!,
+                        style: const TextStyle(
+                          color: Color(0xFFEF4444),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final String slug = slugCtrl.text.trim();
+                          if (slug.length < 2) {
+                            setLocalState(() {
+                              errorMsg = 'Enter at least 2 characters';
+                            });
+                            return;
+                          }
+                          setLocalState(() {
+                            saving = true;
+                            errorMsg = null;
+                          });
+                          try {
+                            final CommunityChannel? created = await widget.store
+                                .createChannel(
+                                  slug: slug,
+                                  subtitle: subtitleCtrl.text.trim(),
+                                );
+                            if (ctx.mounted) {
+                              Navigator.of(ctx).pop();
+                            }
+                            if (created != null && mounted) {
+                              setState(() => _openChannelId = created.id);
+                            }
+                          } catch (e) {
+                            setLocalState(() {
+                              saving = false;
+                              errorMsg = e.toString().replaceFirst(
+                                'Exception: ',
+                                '',
+                              );
+                            });
+                          }
+                        },
+                  child: Text(saving ? 'Creating...' : 'Create'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    slugCtrl.dispose();
+    subtitleCtrl.dispose();
   }
 }
 

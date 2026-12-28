@@ -68,6 +68,46 @@ class ServerConversation {
   final String updatedAt;
 }
 
+class ServerChannel {
+  const ServerChannel({
+    required this.id,
+    required this.slug,
+    required this.subtitle,
+    required this.memberCountLabel,
+    required this.lastSender,
+    required this.lastMessage,
+    required this.isAnnouncement,
+    required this.messages,
+  });
+
+  factory ServerChannel.fromJson(Map<String, dynamic> json) {
+    final List<dynamic> rawMsgs =
+        json['messages'] as List<dynamic>? ?? <dynamic>[];
+    return ServerChannel(
+      id: json['id'] as String? ?? '',
+      slug: json['slug'] as String? ?? '',
+      subtitle: json['subtitle'] as String? ?? '',
+      memberCountLabel: json['memberCountLabel'] as String? ?? '1',
+      lastSender: json['lastSender'] as String? ?? '',
+      lastMessage: json['lastMessage'] as String? ?? '',
+      isAnnouncement: json['isAnnouncement'] as bool? ?? false,
+      messages: rawMsgs
+          .whereType<Map<String, dynamic>>()
+          .map(ServerMessage.fromJson)
+          .toList(),
+    );
+  }
+
+  final String id;
+  final String slug;
+  final String subtitle;
+  final String memberCountLabel;
+  final String lastSender;
+  final String lastMessage;
+  final bool isAnnouncement;
+  final List<ServerMessage> messages;
+}
+
 class ChatService {
   ChatService({String? baseUrl, http.Client? client})
     : baseUrl =
@@ -187,6 +227,81 @@ class ChatService {
     return ServerMessage.fromJson(json['message'] as Map<String, dynamic>);
   }
 
+  Future<List<ServerChannel>> fetchChannels(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/channels'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to load channels');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> raw = json['channels'] as List<dynamic>? ?? <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(ServerChannel.fromJson)
+        .toList();
+  }
+
+  Future<ServerChannel> createChannel(
+    String token, {
+    required String slug,
+    required String subtitle,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/channels'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'slug': slug,
+            'subtitle': subtitle,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(json['error'] as String? ?? 'Failed to create channel');
+    }
+    return ServerChannel.fromJson(json['channel'] as Map<String, dynamic>);
+  }
+
+  Future<ServerChannel> postChannelMessage(
+    String token, {
+    required String channelId,
+    required String text,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/channels/${Uri.encodeComponent(channelId)}/messages',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'text': text}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to post channel message');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerChannel.fromJson(json['channel'] as Map<String, dynamic>);
+  }
+
   void connectWebSocket(
     String token, {
     required void Function(
@@ -194,6 +309,7 @@ class ChatService {
       ServerMessage message,
     )
     onNewMessage,
+    void Function(ServerChannel channel)? onChannelUpdated,
   }) {
     disconnectWebSocket();
     final String wsBase = baseUrl
@@ -210,7 +326,8 @@ class ChatService {
           try {
             final Map<String, dynamic> event =
                 jsonDecode(data) as Map<String, dynamic>;
-            if (event['type'] == 'new_message') {
+            final String? type = event['type'] as String?;
+            if (type == 'new_message') {
               final ServerConversation conv = ServerConversation.fromJson(
                 event['conversation'] as Map<String, dynamic>,
               );
@@ -218,6 +335,13 @@ class ChatService {
                 event['message'] as Map<String, dynamic>,
               );
               onNewMessage(conv, msg);
+            } else if ((type == 'channel_message' ||
+                    type == 'channel_created') &&
+                onChannelUpdated != null) {
+              final ServerChannel ch = ServerChannel.fromJson(
+                event['channel'] as Map<String, dynamic>,
+              );
+              onChannelUpdated(ch);
             }
           } catch (_) {}
         },
