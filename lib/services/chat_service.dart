@@ -119,6 +119,9 @@ class ChatService {
     if (envUrl.isNotEmpty) return envUrl;
     if (kIsWeb) {
       final String host = Uri.base.host;
+      if (host.isNotEmpty && Uri.base.port != 8080) {
+        return Uri.base.origin;
+      }
       if (host.isNotEmpty && host != 'localhost') {
         return 'http://$host:3001';
       }

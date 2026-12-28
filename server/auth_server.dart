@@ -545,9 +545,58 @@ Future<void> _handleRequest(
     }
   }
 
+  if (method == 'GET' && !path.startsWith('/api/')) {
+    final bool served = await _tryServeStaticWeb(request.response, path);
+    if (served) return;
+  }
+
   await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
     'error': 'Not found',
   });
+}
+
+Future<bool> _tryServeStaticWeb(HttpResponse response, String reqPath) async {
+  final Directory webDir = Directory('build/web');
+  if (!webDir.existsSync()) return false;
+
+  String rel = reqPath == '/'
+      ? 'index.html'
+      : reqPath.replaceFirst(RegExp(r'^/+'), '');
+  if (rel.contains('..')) return false;
+
+  File file = File('${webDir.path}/$rel');
+  if (!file.existsSync()) {
+    file = File('${webDir.path}/index.html');
+    rel = 'index.html';
+  }
+  if (!file.existsSync()) return false;
+
+  response.statusCode = HttpStatus.ok;
+  response.headers.contentType = _contentTypeFor(rel);
+  await response.addStream(file.openRead());
+  await response.close();
+  return true;
+}
+
+ContentType _contentTypeFor(String path) {
+  final String lower = path.toLowerCase();
+  if (lower.endsWith('.html')) return ContentType.html;
+  if (lower.endsWith('.js') || lower.endsWith('.mjs')) {
+    return ContentType('application', 'javascript', charset: 'utf-8');
+  }
+  if (lower.endsWith('.css'))
+    return ContentType('text', 'css', charset: 'utf-8');
+  if (lower.endsWith('.json')) return ContentType.json;
+  if (lower.endsWith('.png')) return ContentType('image', 'png');
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+    return ContentType('image', 'jpeg');
+  }
+  if (lower.endsWith('.svg')) return ContentType('image', 'svg+xml');
+  if (lower.endsWith('.wasm')) return ContentType('application', 'wasm');
+  if (lower.endsWith('.ttf')) return ContentType('font', 'ttf');
+  if (lower.endsWith('.otf')) return ContentType('font', 'otf');
+  if (lower.endsWith('.woff2')) return ContentType('font', 'woff2');
+  return ContentType.binary;
 }
 
 Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
