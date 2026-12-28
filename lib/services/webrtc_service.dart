@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
 
@@ -11,6 +12,10 @@ import '../services/chat_service.dart';
 enum WebRtcCallState { connecting, ringing, connected, ended, error }
 
 class WebRtcCallController extends ChangeNotifier {
+  static const MethodChannel _permChannel = MethodChannel(
+    'calyxchat/permissions',
+  );
+
   WebRtcCallController({
     required this.store,
     required this.peerId,
@@ -45,12 +50,32 @@ class WebRtcCallController extends ChangeNotifier {
   bool get hasLocalVideo => _hasLocalVideo;
   bool get hasRemoteVideo => _hasRemoteVideo;
 
+  Future<bool> _ensureAndroidCallPermissions() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      final bool? granted = await _permChannel.invokeMethod<bool>(
+        'requestCallPermissions',
+        <String, dynamic>{'video': isVideo},
+      );
+      return granted ?? false;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> start() async {
     try {
+      final bool permsOk = await _ensureAndroidCallPermissions();
+      if (_disposed) return;
+
       await localRenderer.initialize();
       await remoteRenderer.initialize();
 
-      _localStream = await _acquireUserMedia(wantVideo: isVideo);
+      if (permsOk) {
+        _localStream = await _acquireUserMedia(wantVideo: isVideo);
+      } else {
+        _statusMessage = 'Microphone permission denied (receive-only)';
+      }
       if (_disposed) return;
 
       if (_localStream != null) {
@@ -59,9 +84,11 @@ class WebRtcCallController extends ChangeNotifier {
       }
       await _applySmartAudioRoute();
       if (!kIsWeb) {
-        navigator.mediaDevices.ondevicechange = (_) {
-          _applySmartAudioRoute();
-        };
+        try {
+          navigator.mediaDevices.ondevicechange = (_) {
+            _applySmartAudioRoute();
+          };
+        } catch (_) {}
       }
 
       final List<Map<String, dynamic>> iceServers = await _fetchIceServers();
@@ -384,14 +411,24 @@ class WebRtcCallController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (!kIsWeb) {
-      navigator.mediaDevices.ondevicechange = null;
+      try {
+        navigator.mediaDevices.ondevicechange = null;
+      } catch (_) {}
     }
     _signalSub?.cancel();
-    _localStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
-    _localStream?.dispose();
-    _pc?.close();
-    localRenderer.dispose();
-    remoteRenderer.dispose();
+    try {
+      _localStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
+      _localStream?.dispose();
+    } catch (_) {}
+    try {
+      _pc?.close();
+    } catch (_) {}
+    try {
+      localRenderer.dispose();
+    } catch (_) {}
+    try {
+      remoteRenderer.dispose();
+    } catch (_) {}
     super.dispose();
   }
 }
