@@ -935,8 +935,11 @@ class CalyxStore extends ChangeNotifier {
     if (conversationId.startsWith('dm_') && _authToken != null) {
       _chatService
           .sendMessage(_authToken!, conversationId: conversationId, text: clean)
-          .catchError(
-            (_) => ServerMessage(
+          .catchError((Object e) {
+            if (e.toString().contains('Authentication required')) {
+              logout();
+            }
+            return ServerMessage(
               id: msg.id,
               conversationId: conversationId,
               senderId: _currentUser?.id ?? '',
@@ -944,8 +947,8 @@ class CalyxStore extends ChangeNotifier {
               text: clean,
               timestamp: msg.timestamp,
               createdAt: '',
-            ),
-          );
+            );
+          });
     }
   }
 

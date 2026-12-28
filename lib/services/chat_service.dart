@@ -362,6 +362,9 @@ class ChatService {
           }),
         )
         .timeout(const Duration(seconds: 8));
+    if (res.statusCode == 401) {
+      throw Exception('Authentication required');
+    }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Failed to send message');
     }
