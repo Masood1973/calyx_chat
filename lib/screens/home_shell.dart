@@ -1135,6 +1135,14 @@ Future<void> _showNewContactDialog(
   BuildContext context,
   CalyxStore store,
 ) async {
+  if (store.isAuthenticated) {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => _UserSearchDialog(store: store),
+    );
+    return;
+  }
+
   final TextEditingController nameCtrl = TextEditingController();
   final TextEditingController handleCtrl = TextEditingController();
   final TextEditingController phoneCtrl = TextEditingController();
@@ -1223,4 +1231,171 @@ Future<void> _showNewContactDialog(
   handleCtrl.dispose();
   phoneCtrl.dispose();
   bioCtrl.dispose();
+}
+
+class _UserSearchDialog extends StatefulWidget {
+  const _UserSearchDialog({required this.store});
+
+  final CalyxStore store;
+
+  @override
+  State<_UserSearchDialog> createState() => _UserSearchDialogState();
+}
+
+class _UserSearchDialogState extends State<_UserSearchDialog> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  List<UserAccount> _users = <UserAccount>[];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUsers('');
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadUsers(String query) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final List<UserAccount> results = await widget.store
+          .searchRegisteredUsers(query);
+      if (!mounted) return;
+      setState(() {
+        _users = results;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not load registered users from server.';
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return AlertDialog(
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: <Widget>[
+          Icon(Icons.person_search_rounded, color: c.accent),
+          const SizedBox(width: 8),
+          Text(
+            'Start Real Chat',
+            style: TextStyle(
+              color: c.textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 17,
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 400,
+        height: 320,
+        child: Column(
+          children: <Widget>[
+            TextField(
+              controller: _searchCtrl,
+              onChanged: _loadUsers,
+              style: TextStyle(color: c.textPrimary, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Search by name, @handle, or email...',
+                prefixIcon: Icon(Icons.search_rounded, color: c.textMuted),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                  ? Center(
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: c.textSecondary),
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : _users.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No other registered users yet.\nSign up a second account in another browser tab to chat!',
+                        style: TextStyle(color: c.textSecondary, fontSize: 13),
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _users.length,
+                      separatorBuilder: (_, __) =>
+                          Divider(height: 1, color: c.cardBorder),
+                      itemBuilder: (BuildContext context, int i) {
+                        final UserAccount u = _users[i];
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          leading: CircleAvatar(
+                            backgroundColor: c.accentSoft,
+                            child: Text(
+                              u.name.isNotEmpty ? u.name[0].toUpperCase() : 'C',
+                              style: TextStyle(
+                                color: c.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            u.name,
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${u.handle} · ${u.email}',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            color: c.accent,
+                            size: 19,
+                          ),
+                          onTap: () async {
+                            await widget.store.startChatWithUser(u);
+                            if (ctx.mounted) {
+                              Navigator.of(ctx).pop();
+                            }
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text('Close', style: TextStyle(color: c.textSecondary)),
+        ),
+      ],
+    );
+  }
 }

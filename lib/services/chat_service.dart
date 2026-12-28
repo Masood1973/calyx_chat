@@ -1,0 +1,241 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import '../models/calyx_models.dart';
+
+class ServerMessage {
+  const ServerMessage({
+    required this.id,
+    required this.conversationId,
+    required this.senderId,
+    required this.senderName,
+    required this.text,
+    required this.timestamp,
+    required this.createdAt,
+  });
+
+  factory ServerMessage.fromJson(Map<String, dynamic> json) {
+    return ServerMessage(
+      id: json['id'] as String? ?? '',
+      conversationId: json['conversationId'] as String? ?? '',
+      senderId: json['senderId'] as String? ?? '',
+      senderName: json['senderName'] as String? ?? '',
+      text: json['text'] as String? ?? '',
+      timestamp: json['timestamp'] as String? ?? 'Now',
+      createdAt: json['createdAt'] as String? ?? '',
+    );
+  }
+
+  final String id;
+  final String conversationId;
+  final String senderId;
+  final String senderName;
+  final String text;
+  final String timestamp;
+  final String createdAt;
+}
+
+class ServerConversation {
+  const ServerConversation({
+    required this.id,
+    required this.peer,
+    required this.messages,
+    required this.updatedAt,
+  });
+
+  factory ServerConversation.fromJson(Map<String, dynamic> json) {
+    final List<dynamic> rawMsgs =
+        json['messages'] as List<dynamic>? ?? <dynamic>[];
+    return ServerConversation(
+      id: json['id'] as String? ?? '',
+      peer: UserAccount.fromJson(
+        json['peer'] as Map<String, dynamic>? ?? <String, dynamic>{},
+      ),
+      messages: rawMsgs
+          .whereType<Map<String, dynamic>>()
+          .map(ServerMessage.fromJson)
+          .toList(),
+      updatedAt: json['updatedAt'] as String? ?? '',
+    );
+  }
+
+  final String id;
+  final UserAccount peer;
+  final List<ServerMessage> messages;
+  final String updatedAt;
+}
+
+class ChatService {
+  ChatService({String? baseUrl, http.Client? client})
+    : baseUrl =
+          baseUrl ??
+          const String.fromEnvironment(
+            'CALYX_API_URL',
+            defaultValue: 'http://127.0.0.1:3001',
+          ),
+      _client = client ?? http.Client();
+
+  final String baseUrl;
+  final http.Client _client;
+  WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _wsSub;
+
+  Future<List<UserAccount>> searchUsers(
+    String token, {
+    String query = '',
+  }) async {
+    final Uri uri = Uri.parse('$baseUrl/api/users').replace(
+      queryParameters: query.trim().isEmpty
+          ? null
+          : <String, String>{'q': query.trim()},
+    );
+    final http.Response res = await _client
+        .get(
+          uri,
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to load users');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> raw = json['users'] as List<dynamic>? ?? <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(UserAccount.fromJson)
+        .toList();
+  }
+
+  Future<List<ServerConversation>> fetchConversations(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/chats'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to load conversations');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> raw =
+        json['conversations'] as List<dynamic>? ?? <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(ServerConversation.fromJson)
+        .toList();
+  }
+
+  Future<ServerConversation> startConversation(
+    String token,
+    String peerId,
+  ) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/chats/start'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'peerId': peerId}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to start conversation');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerConversation.fromJson(
+      json['conversation'] as Map<String, dynamic>,
+    );
+  }
+
+  Future<ServerMessage> sendMessage(
+    String token, {
+    required String conversationId,
+    required String text,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/chats/${Uri.encodeComponent(conversationId)}/messages',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'text': text}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to send message');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerMessage.fromJson(json['message'] as Map<String, dynamic>);
+  }
+
+  void connectWebSocket(
+    String token, {
+    required void Function(
+      ServerConversation conversation,
+      ServerMessage message,
+    )
+    onNewMessage,
+  }) {
+    disconnectWebSocket();
+    final String wsBase = baseUrl
+        .replaceFirst('https://', 'wss://')
+        .replaceFirst('http://', 'ws://');
+    final Uri wsUri = Uri.parse('$wsBase/ws')
+        .replace(queryParameters: <String, String>{'token': token});
+
+    try {
+      _channel = WebSocketChannel.connect(wsUri);
+      _wsSub = _channel!.stream.listen(
+        (dynamic data) {
+          if (data is! String) return;
+          try {
+            final Map<String, dynamic> event =
+                jsonDecode(data) as Map<String, dynamic>;
+            if (event['type'] == 'new_message') {
+              final ServerConversation conv = ServerConversation.fromJson(
+                event['conversation'] as Map<String, dynamic>,
+              );
+              final ServerMessage msg = ServerMessage.fromJson(
+                event['message'] as Map<String, dynamic>,
+              );
+              onNewMessage(conv, msg);
+            }
+          } catch (_) {}
+        },
+        onError: (_) {},
+        onDone: () {},
+      );
+    } catch (_) {}
+  }
+
+  void disconnectWebSocket() {
+    _wsSub?.cancel();
+    _wsSub = null;
+    _channel?.sink.close();
+    _channel = null;
+  }
+
+  void dispose() {
+    disconnectWebSocket();
+    _client.close();
+  }
+}

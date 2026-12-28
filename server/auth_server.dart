@@ -14,8 +14,7 @@ import 'dart:typed_data';
 ///   GET  /api/auth/me      (Authorization: Bearer <token>)
 ///   POST /api/auth/logout  (Authorization: Bearer <token>)
 Future<void> main(List<String> args) async {
-  final int port =
-      int.tryParse(Platform.environment['PORT'] ?? '') ?? 3001;
+  final int port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 3001;
   final Directory dataDir = Directory('server/data');
   if (!dataDir.existsSync()) {
     dataDir.createSync(recursive: true);
@@ -24,7 +23,9 @@ Future<void> main(List<String> args) async {
   final _AuthStorage storage = _AuthStorage(
     usersFile: File('${dataDir.path}/users.json'),
     sessionsFile: File('${dataDir.path}/sessions.json'),
+    conversationsFile: File('${dataDir.path}/conversations.json'),
   );
+  final _WsHub wsHub = _WsHub();
 
   HttpServer server;
   try {
@@ -34,10 +35,7 @@ Future<void> main(List<String> args) async {
       v6Only: false,
     );
   } catch (_) {
-    server = await HttpServer.bind(
-      InternetAddress.anyIPv4,
-      port,
-    );
+    server = await HttpServer.bind(InternetAddress.anyIPv4, port);
   }
   stdout.writeln(
     'CalyxChat Auth Server listening on http://127.0.0.1:$port (and http://localhost:$port)',
@@ -53,14 +51,16 @@ Future<void> main(List<String> args) async {
     }
 
     try {
-      await _handleRequest(request, storage);
+      await _handleRequest(request, storage, wsHub);
     } catch (e, st) {
       stderr.writeln('Unhandled error: $e\n$st');
-      await _sendJson(
-        request.response,
-        HttpStatus.internalServerError,
-        <String, dynamic>{'error': 'Internal server error'},
-      );
+      try {
+        await _sendJson(
+          request.response,
+          HttpStatus.internalServerError,
+          <String, dynamic>{'error': 'Internal server error'},
+        );
+      } catch (_) {}
     }
   }
 }
@@ -75,9 +75,34 @@ void _setCorsHeaders(HttpResponse response) {
     );
 }
 
-Future<void> _handleRequest(HttpRequest request, _AuthStorage storage) async {
+Future<void> _handleRequest(
+  HttpRequest request,
+  _AuthStorage storage,
+  _WsHub wsHub,
+) async {
   final String path = request.uri.path;
   final String method = request.method.toUpperCase();
+
+  if (path == '/ws' && WebSocketTransformer.isUpgradeRequest(request)) {
+    final String? token = request.uri.queryParameters['token'];
+    final Map<String, dynamic>? user = token == null
+        ? null
+        : storage.findUserByToken(token);
+    if (user == null) {
+      request.response.statusCode = HttpStatus.unauthorized;
+      await request.response.close();
+      return;
+    }
+    final String userId = user['id'] as String;
+    final WebSocket socket = await WebSocketTransformer.upgrade(request);
+    wsHub.register(userId, socket);
+    socket.listen(
+      (_) {},
+      onDone: () => wsHub.unregister(userId, socket),
+      onError: (_) => wsHub.unregister(userId, socket),
+    );
+    return;
+  }
 
   if (method == 'GET' && path == '/api/health') {
     await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
@@ -90,9 +115,11 @@ Future<void> _handleRequest(HttpRequest request, _AuthStorage storage) async {
   if (method == 'POST' && path == '/api/auth/signup') {
     final Map<String, dynamic>? body = await _readJsonBody(request);
     if (body == null) {
-      await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
-        'error': 'Invalid JSON body',
-      });
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Invalid JSON body'},
+      );
       return;
     }
 
@@ -101,21 +128,27 @@ Future<void> _handleRequest(HttpRequest request, _AuthStorage storage) async {
     final String password = body['password'] as String? ?? '';
 
     if (name.length < 2) {
-      await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
-        'error': 'Name must be at least 2 characters',
-      });
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Name must be at least 2 characters'},
+      );
       return;
     }
     if (!_isValidEmail(email)) {
-      await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
-        'error': 'Please enter a valid email address',
-      });
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Please enter a valid email address'},
+      );
       return;
     }
     if (password.length < 6) {
-      await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
-        'error': 'Password must be at least 6 characters',
-      });
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Password must be at least 6 characters'},
+      );
       return;
     }
 
@@ -128,9 +161,10 @@ Future<void> _handleRequest(HttpRequest request, _AuthStorage storage) async {
 
     final String salt = _randomHex(16);
     final String passwordHash = _hashPassword(password, salt);
-    final String handleBase = name
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final String handleBase = name.toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9]'),
+      '',
+    );
     final String handle =
         '@${handleBase.isEmpty ? 'calyxuser' : handleBase}.${_randomHex(2)}';
 
@@ -157,9 +191,11 @@ Future<void> _handleRequest(HttpRequest request, _AuthStorage storage) async {
   if (method == 'POST' && path == '/api/auth/login') {
     final Map<String, dynamic>? body = await _readJsonBody(request);
     if (body == null) {
-      await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
-        'error': 'Invalid JSON body',
-      });
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Invalid JSON body'},
+      );
       return;
     }
 
@@ -233,6 +269,124 @@ Future<void> _handleRequest(HttpRequest request, _AuthStorage storage) async {
       'ok': true,
     });
     return;
+  }
+
+  // --- Authenticated User & Chat Endpoints ---
+  if (path.startsWith('/api/users') || path.startsWith('/api/chats')) {
+    final String? token = _extractBearerToken(request);
+    final Map<String, dynamic>? me = token == null
+        ? null
+        : storage.findUserByToken(token);
+    if (me == null) {
+      await _sendJson(
+        request.response,
+        HttpStatus.unauthorized,
+        <String, dynamic>{'error': 'Authentication required'},
+      );
+      return;
+    }
+    final String myId = me['id'] as String;
+
+    if (method == 'GET' && path == '/api/users') {
+      final String q = (request.uri.queryParameters['q'] ?? '')
+          .trim()
+          .toLowerCase();
+      final List<Map<String, dynamic>> users = storage
+          .searchUsers(q, excludeUserId: myId)
+          .map(_publicUser)
+          .toList();
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'users': users,
+      });
+      return;
+    }
+
+    if (method == 'GET' && path == '/api/chats') {
+      final List<Map<String, dynamic>> convs = storage.getConversationsForUser(
+        myId,
+      );
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'conversations': convs,
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/chats/start') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String peerId = (body?['peerId'] as String? ?? '').trim();
+      final Map<String, dynamic>? peer = storage.findUserById(peerId);
+      if (peer == null || peerId == myId) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Valid peer user not found'},
+        );
+        return;
+      }
+      final Map<String, dynamic> conv = storage.getOrCreateDm(myId, peerId);
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'conversation': storage.formatConversationForUser(conv, myId),
+      });
+      return;
+    }
+
+    final RegExp msgRoute = RegExp(r'^/api/chats/([^/]+)/messages$');
+    final RegExpMatch? match = msgRoute.firstMatch(path);
+    if (method == 'POST' && match != null) {
+      final String convId = Uri.decodeComponent(match.group(1)!);
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String text = (body?['text'] as String? ?? '').trim();
+      if (text.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Message text cannot be empty'},
+        );
+        return;
+      }
+
+      final Map<String, dynamic>? conv = storage.findConversationById(convId);
+      if (conv == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Conversation not found'},
+        );
+        return;
+      }
+
+      final List<String> participants = (conv['participants'] as List<dynamic>)
+          .cast<String>();
+      if (!participants.contains(myId)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.forbidden,
+          <String, dynamic>{'error': 'Not a participant in this chat'},
+        );
+        return;
+      }
+
+      final Map<String, dynamic> msg = storage.appendMessage(
+        convId: convId,
+        senderId: myId,
+        senderName: me['name'] as String,
+        text: text,
+      );
+
+      for (final String uid in participants) {
+        wsHub.sendToUser(uid, <String, dynamic>{
+          'type': 'new_message',
+          'conversationId': convId,
+          'conversation': storage.formatConversationForUser(conv, uid),
+          'message': msg,
+        });
+      }
+
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'message': msg,
+      });
+      return;
+    }
   }
 
   await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
@@ -312,16 +466,60 @@ bool _constantTimeEquals(String a, String b) {
   return diff == 0;
 }
 
+class _WsHub {
+  final Map<String, Set<WebSocket>> _clients = <String, Set<WebSocket>>{};
+
+  void register(String userId, WebSocket socket) {
+    _clients.putIfAbsent(userId, () => <WebSocket>{}).add(socket);
+  }
+
+  void unregister(String userId, WebSocket socket) {
+    final Set<WebSocket>? set = _clients[userId];
+    if (set == null) return;
+    set.remove(socket);
+    if (set.isEmpty) {
+      _clients.remove(userId);
+    }
+  }
+
+  void sendToUser(String userId, Map<String, dynamic> payload) {
+    final Set<WebSocket>? set = _clients[userId];
+    if (set == null || set.isEmpty) return;
+    final String encoded = jsonEncode(payload);
+    final List<WebSocket> dead = <WebSocket>[];
+    for (final WebSocket ws in set) {
+      try {
+        if (ws.readyState == WebSocket.open) {
+          ws.add(encoded);
+        } else {
+          dead.add(ws);
+        }
+      } catch (_) {
+        dead.add(ws);
+      }
+    }
+    for (final WebSocket ws in dead) {
+      unregister(userId, ws);
+    }
+  }
+}
+
 class _AuthStorage {
-  _AuthStorage({required this.usersFile, required this.sessionsFile}) {
+  _AuthStorage({
+    required this.usersFile,
+    required this.sessionsFile,
+    required this.conversationsFile,
+  }) {
     _load();
   }
 
   final File usersFile;
   final File sessionsFile;
+  final File conversationsFile;
 
   final List<Map<String, dynamic>> _users = <Map<String, dynamic>>[];
   final Map<String, String> _sessions = <String, String>{};
+  final List<Map<String, dynamic>> _conversations = <Map<String, dynamic>>[];
 
   void _load() {
     if (usersFile.existsSync()) {
@@ -344,6 +542,16 @@ class _AuthStorage {
         });
       }
     }
+    if (conversationsFile.existsSync()) {
+      final dynamic decoded = jsonDecode(conversationsFile.readAsStringSync());
+      if (decoded is List) {
+        for (final dynamic item in decoded) {
+          if (item is Map<String, dynamic>) {
+            _conversations.add(item);
+          }
+        }
+      }
+    }
   }
 
   void _persistUsers() {
@@ -355,6 +563,12 @@ class _AuthStorage {
   void _persistSessions() {
     sessionsFile.writeAsStringSync(
       const JsonEncoder.withIndent('  ').convert(_sessions),
+    );
+  }
+
+  void _persistConversations() {
+    conversationsFile.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert(_conversations),
     );
   }
 
@@ -370,6 +584,22 @@ class _AuthStorage {
       if (u['id'] == id) return u;
     }
     return null;
+  }
+
+  List<Map<String, dynamic>> searchUsers(
+    String query, {
+    required String excludeUserId,
+  }) {
+    return _users.where((Map<String, dynamic> u) {
+      if (u['id'] == excludeUserId) return false;
+      if (query.isEmpty) return true;
+      final String name = (u['name'] as String? ?? '').toLowerCase();
+      final String email = (u['email'] as String? ?? '').toLowerCase();
+      final String handle = (u['handle'] as String? ?? '').toLowerCase();
+      return name.contains(query) ||
+          email.contains(query) ||
+          handle.contains(query);
+    }).toList();
   }
 
   void saveUser(Map<String, dynamic> user) {
@@ -395,25 +625,177 @@ class _AuthStorage {
       _persistSessions();
     }
   }
+
+  String _dmIdFor(String a, String b) {
+    final List<String> pair = <String>[a, b]..sort();
+    return 'dm_${pair[0]}_${pair[1]}';
+  }
+
+  Map<String, dynamic>? findConversationById(String convId) {
+    for (final Map<String, dynamic> c in _conversations) {
+      if (c['id'] == convId) return c;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> getOrCreateDm(String userA, String userB) {
+    final String convId = _dmIdFor(userA, userB);
+    final Map<String, dynamic>? existing = findConversationById(convId);
+    if (existing != null) return existing;
+
+    final List<String> sorted = <String>[userA, userB]..sort();
+    final Map<String, dynamic> created = <String, dynamic>{
+      'id': convId,
+      'participants': sorted,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      'messages': <Map<String, dynamic>>[],
+    };
+    _conversations.insert(0, created);
+    _persistConversations();
+    return created;
+  }
+
+  Map<String, dynamic> appendMessage({
+    required String convId,
+    required String senderId,
+    required String senderName,
+    required String text,
+  }) {
+    final Map<String, dynamic> conv = findConversationById(convId)!;
+    final DateTime now = DateTime.now().toUtc();
+    final DateTime localNow = DateTime.now();
+    final int hour12 = localNow.hour == 0
+        ? 12
+        : (localNow.hour > 12 ? localNow.hour - 12 : localNow.hour);
+    final String amPm = localNow.hour >= 12 ? 'PM' : 'AM';
+    final String minute = localNow.minute.toString().padLeft(2, '0');
+
+    final Map<String, dynamic> msg = <String, dynamic>{
+      'id': 'msg_${_randomHex(8)}',
+      'conversationId': convId,
+      'senderId': senderId,
+      'senderName': senderName,
+      'text': text,
+      'timestamp': '$hour12:$minute $amPm',
+      'createdAt': now.toIso8601String(),
+    };
+
+    final List<dynamic> msgs = conv['messages'] as List<dynamic>;
+    msgs.add(msg);
+    conv['updatedAt'] = now.toIso8601String();
+    _conversations.remove(conv);
+    _conversations.insert(0, conv);
+    _persistConversations();
+    return msg;
+  }
+
+  List<Map<String, dynamic>> getConversationsForUser(String userId) {
+    final List<Map<String, dynamic>> mine = _conversations.where((c) {
+      final List<dynamic> p = c['participants'] as List<dynamic>;
+      return p.contains(userId);
+    }).toList();
+    return mine.map((c) => formatConversationForUser(c, userId)).toList();
+  }
+
+  Map<String, dynamic> formatConversationForUser(
+    Map<String, dynamic> conv,
+    String forUserId,
+  ) {
+    final List<String> participants = (conv['participants'] as List<dynamic>)
+        .cast<String>();
+    final String peerId = participants.firstWhere(
+      (String id) => id != forUserId,
+      orElse: () => forUserId,
+    );
+    final Map<String, dynamic>? peer = findUserById(peerId);
+    return <String, dynamic>{
+      'id': conv['id'],
+      'updatedAt': conv['updatedAt'],
+      'peer': peer == null
+          ? <String, dynamic>{
+              'id': peerId,
+              'name': 'Calyx User',
+              'email': '',
+              'handle': '@calyx.user',
+              'createdAt': '',
+            }
+          : _publicUser(peer),
+      'messages': conv['messages'],
+    };
+  }
 }
 
 /// Pure-Dart SHA-256 implementation (FIPS 180-4) so the server needs no packages.
 List<int> _sha256Bytes(List<int> input) {
   const List<int> k = <int>[
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
-    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    0x428a2f98,
+    0x71374491,
+    0xb5c0fbcf,
+    0xe9b5dba5,
+    0x3956c25b,
+    0x59f111f1,
+    0x923f82a4,
+    0xab1c5ed5,
+    0xd807aa98,
+    0x12835b01,
+    0x243185be,
+    0x550c7dc3,
+    0x72be5d74,
+    0x80deb1fe,
+    0x9bdc06a7,
+    0xc19bf174,
+    0xe49b69c1,
+    0xefbe4786,
+    0x0fc19dc6,
+    0x240ca1cc,
+    0x2de92c6f,
+    0x4a7484aa,
+    0x5cb0a9dc,
+    0x76f988da,
+    0x983e5152,
+    0xa831c66d,
+    0xb00327c8,
+    0xbf597fc7,
+    0xc6e00bf3,
+    0xd5a79147,
+    0x06ca6351,
+    0x14292967,
+    0x27b70a85,
+    0x2e1b2138,
+    0x4d2c6dfc,
+    0x53380d13,
+    0x650a7354,
+    0x766a0abb,
+    0x81c2c92e,
+    0x92722c85,
+    0xa2bfe8a1,
+    0xa81a664b,
+    0xc24b8b70,
+    0xc76c51a3,
+    0xd192e819,
+    0xd6990624,
+    0xf40e3585,
+    0x106aa070,
+    0x19a4c116,
+    0x1e376c08,
+    0x2748774c,
+    0x34b0bcb5,
+    0x391c0cb3,
+    0x4ed8aa4a,
+    0x5b9cca4f,
+    0x682e6ff3,
+    0x748f82ee,
+    0x78a5636f,
+    0x84c87814,
+    0x8cc70208,
+    0x90befffa,
+    0xa4506ceb,
+    0xbef9a3f7,
+    0xc67178f2,
   ];
 
-  int rotr(int x, int n) => ((x & 0xffffffff) >>> n) | ((x << (32 - n)) & 0xffffffff);
+  int rotr(int x, int n) =>
+      ((x & 0xffffffff) >>> n) | ((x << (32 - n)) & 0xffffffff);
 
   final int bitLen = input.length * 8;
   final int padLen = ((input.length + 9 + 63) ~/ 64) * 64;
@@ -440,8 +822,10 @@ List<int> _sha256Bytes(List<int> input) {
       w[i] = blockView.getUint32(offset + i * 4, Endian.big);
     }
     for (int i = 16; i < 64; i++) {
-      final int s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-      final int s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      final int s0 =
+          rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      final int s1 =
+          rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
       w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 0xffffffff;
     }
 

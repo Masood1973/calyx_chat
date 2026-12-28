@@ -3,18 +3,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calyx_models.dart';
 import '../services/auth_service.dart';
+import '../services/chat_service.dart';
 
 enum AppSection { chats, calls, channels, files, settings }
 
 class CalyxStore extends ChangeNotifier {
-  CalyxStore({AuthService? authService})
-      : _authService = authService ?? AuthService() {
+  CalyxStore({AuthService? authService, ChatService? chatService})
+    : _authService = authService ?? AuthService(),
+      _chatService = chatService ?? ChatService() {
     _seedInitialData();
   }
 
   static const String _tokenStorageKey = 'calyx_auth_token';
 
   final AuthService _authService;
+  final ChatService _chatService;
 
   ThemeMode _themeMode = ThemeMode.dark;
   bool _hasCompletedOnboarding = false;
@@ -137,6 +140,7 @@ class CalyxStore extends ChangeNotifier {
         _authToken = savedToken;
         _currentUser = user;
         _hasCompletedOnboarding = true;
+        await _syncChatsAndConnectWs();
       }
     } catch (_) {
       // Token invalid or server offline; stay on welcome/login screen
@@ -171,6 +175,7 @@ class CalyxStore extends ChangeNotifier {
       _hasCompletedOnboarding = true;
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_tokenStorageKey, result.token);
+      await _syncChatsAndConnectWs();
       return true;
     } on AuthException catch (e) {
       _authError = e.message;
@@ -184,10 +189,7 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
-  Future<bool> login({
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> login({required String email, required String password}) async {
     _isAuthLoading = true;
     _authError = null;
     notifyListeners();
@@ -201,6 +203,7 @@ class CalyxStore extends ChangeNotifier {
       _hasCompletedOnboarding = true;
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_tokenStorageKey, result.token);
+      await _syncChatsAndConnectWs();
       return true;
     } on AuthException catch (e) {
       _authError = e.message;
@@ -219,6 +222,7 @@ class CalyxStore extends ChangeNotifier {
     _isAuthLoading = true;
     notifyListeners();
     try {
+      _chatService.disconnectWebSocket();
       if (token != null) {
         await _authService.logout(token);
       }
@@ -232,14 +236,141 @@ class CalyxStore extends ChangeNotifier {
       _authError = null;
       _hasCompletedOnboarding = false;
       _activeSection = AppSection.chats;
+      _conversations.removeWhere((Conversation c) => c.id.startsWith('dm_'));
+      _selectedConversationId = _conversations.first.id;
       _isAuthLoading = false;
       notifyListeners();
     }
   }
 
+  Future<List<UserAccount>> searchRegisteredUsers(String query) async {
+    final String? token = _authToken;
+    if (token == null) return <UserAccount>[];
+    return _chatService.searchUsers(token, query: query);
+  }
+
+  Future<void> startChatWithUser(UserAccount peer) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    final ServerConversation sc = await _chatService.startConversation(
+      token,
+      peer.id,
+    );
+    _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
+    _selectedConversationId = sc.id;
+    _activeSection = AppSection.chats;
+    notifyListeners();
+  }
+
+  Future<void> _syncChatsAndConnectWs() async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final List<ServerConversation> serverConvs = await _chatService
+          .fetchConversations(token);
+      _conversations.removeWhere((Conversation c) => c.id.startsWith('dm_'));
+      for (final ServerConversation sc in serverConvs.reversed) {
+        _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
+      }
+      if (serverConvs.isNotEmpty &&
+          !_selectedConversationId.startsWith('dm_')) {
+        _selectedConversationId = serverConvs.first.id;
+      }
+    } catch (_) {
+      // Keep working offline with seeded threads if server call fails
+    }
+
+    _chatService.connectWebSocket(
+      token,
+      onNewMessage: (ServerConversation conv, ServerMessage msg) {
+        final bool isFromOther = msg.senderId != _currentUser?.id;
+        final bool isViewing =
+            _selectedConversationId == conv.id &&
+            _activeSection == AppSection.chats;
+        _upsertServerConversation(
+          conv,
+          moveToTop: true,
+          incrementUnread: isFromOther && !isViewing,
+        );
+        notifyListeners();
+      },
+    );
+  }
+
+  void _upsertServerConversation(
+    ServerConversation sc, {
+    bool moveToTop = true,
+    bool incrementUnread = false,
+  }) {
+    final Conversation mapped = _mapServerConversation(sc);
+    final int idx = _conversations.indexWhere((c) => c.id == mapped.id);
+    if (idx != -1) {
+      final int prevUnread = _conversations[idx].unreadCount;
+      final Conversation updated = mapped.copyWith(
+        unreadCount: incrementUnread ? prevUnread + 1 : prevUnread,
+      );
+      if (moveToTop) {
+        _conversations.removeAt(idx);
+        _conversations.insert(0, updated);
+      } else {
+        _conversations[idx] = updated;
+      }
+    } else {
+      _conversations.insert(
+        0,
+        mapped.copyWith(unreadCount: incrementUnread ? 1 : 0),
+      );
+    }
+  }
+
+  Conversation _mapServerConversation(ServerConversation sc) {
+    const List<String> avatars = <String>[
+      'assets/avatars/elena.jpg',
+      'assets/avatars/david.jpg',
+      'assets/avatars/maya.jpg',
+      'assets/avatars/lucas.jpg',
+    ];
+    final String avatar = avatars[sc.peer.id.hashCode.abs() % avatars.length];
+    final Contact contact = Contact(
+      id: sc.peer.id,
+      name: sc.peer.name,
+      handle: sc.peer.handle,
+      phone: sc.peer.email,
+      bio: 'CalyxChat Member',
+      statusText: 'End-to-end encrypted direct chat',
+      avatarAsset: avatar,
+      isOnline: true,
+      isVerified: true,
+      lastActiveLabel: 'Active',
+    );
+
+    final List<ChatMessage> msgs = sc.messages.map((ServerMessage m) {
+      final bool isMe = m.senderId == _currentUser?.id;
+      return ChatMessage(
+        id: m.id,
+        senderName: isMe ? 'You' : m.senderName,
+        senderAvatar: isMe ? 'assets/avatars/you.jpg' : avatar,
+        text: m.text,
+        timestamp: m.timestamp,
+        isMe: isMe,
+        isRead: _security.readReceipts,
+      );
+    }).toList();
+
+    final String lastTime = msgs.isNotEmpty ? msgs.last.timestamp : 'New';
+    return Conversation(
+      id: sc.id,
+      contact: contact,
+      messages: msgs,
+      lastTime: lastTime,
+      previewOverride: msgs.isEmpty ? 'Start a secure conversation' : null,
+    );
+  }
+
   @override
   void dispose() {
     _authService.dispose();
+    _chatService.dispose();
     super.dispose();
   }
 
@@ -347,6 +478,22 @@ class CalyxStore extends ChangeNotifier {
       unreadCount: 0,
     );
     notifyListeners();
+
+    if (conversationId.startsWith('dm_') && _authToken != null) {
+      _chatService
+          .sendMessage(_authToken!, conversationId: conversationId, text: clean)
+          .catchError(
+            (_) => ServerMessage(
+              id: msg.id,
+              conversationId: conversationId,
+              senderId: _currentUser?.id ?? '',
+              senderName: _currentUser?.name ?? 'You',
+              text: clean,
+              timestamp: msg.timestamp,
+              createdAt: '',
+            ),
+          );
+    }
   }
 
   void sendVoiceNote(String conversationId, {String? customTranscript}) {
