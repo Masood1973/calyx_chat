@@ -1125,6 +1125,21 @@ class CalyxStore extends ChangeNotifier {
     _updateContact(contactId, (c) => c.copyWith(blocked: !c.blocked));
   }
 
+  void deleteContact(String contactId) {
+    _contacts.removeWhere((Contact c) => c.id == contactId);
+    final List<String> removedConvIds = _conversations
+        .where((Conversation conv) => conv.contact.id == contactId)
+        .map((Conversation conv) => conv.id)
+        .toList();
+    _conversations.removeWhere(
+      (Conversation conv) => conv.contact.id == contactId,
+    );
+    if (removedConvIds.contains(_selectedConversationId)) {
+      _selectedConversationId = '';
+    }
+    notifyListeners();
+  }
+
   void _updateContact(String contactId, Contact Function(Contact) transform) {
     _contacts = _contacts
         .map((c) => c.id == contactId ? transform(c) : c)

@@ -460,6 +460,63 @@ class ContactInfoScreen extends StatelessWidget {
                         );
                       },
                     ),
+                    if (!liveContact.isGroup) ...<Widget>[
+                      Divider(height: 1, color: c.cardBorder),
+                      ListTile(
+                        dense: true,
+                        title: Text(
+                          'Delete Contact',
+                          style: TextStyle(
+                            color: c.danger,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                          color: c.danger,
+                        ),
+                        onTap: () async {
+                          final bool? ok = await showDialog<bool>(
+                            context: context,
+                            builder: (BuildContext ctx) => AlertDialog(
+                              backgroundColor: c.surface,
+                              title: Text(
+                                'Delete ${liveContact.name}?',
+                                style: TextStyle(color: c.textPrimary),
+                              ),
+                              content: Text(
+                                'This will remove this contact and its chat from your list.',
+                                style: TextStyle(color: c.textSecondary),
+                              ),
+                              actions: <Widget>[
+                                TextButton(
+                                  onPressed: () => Navigator.of(ctx).pop(false),
+                                  child: const Text('Cancel'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.of(ctx).pop(true),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.redAccent,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  child: const Text('Delete'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok == true) {
+                            store.deleteContact(liveContact.id);
+                            if (!embedded &&
+                                context.mounted &&
+                                Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
+                          }
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),

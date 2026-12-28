@@ -281,6 +281,15 @@ class _MobileChatsList extends StatelessWidget {
                 tooltip: 'Switch Light / Dark theme',
               ),
               IconButton(
+                onPressed: () => _showContactsManagerDialog(context, store),
+                icon: Icon(
+                  Icons.contacts_outlined,
+                  color: c.textPrimary,
+                  size: 20,
+                ),
+                tooltip: 'Contacts & Blocked',
+              ),
+              IconButton(
                 onPressed: () => _showNewContactDialog(context, store),
                 icon: Icon(Icons.edit_square, color: c.textPrimary, size: 21),
                 tooltip: 'New Contact / Chat',
@@ -518,6 +527,15 @@ class _LeftDesktopSidebar extends StatelessWidget {
                     color: c.textSecondary,
                   ),
                   tooltip: 'Switch Light / Dark theme',
+                ),
+                IconButton(
+                  onPressed: () => _showContactsManagerDialog(context, store),
+                  icon: Icon(
+                    Icons.contacts_outlined,
+                    size: 19,
+                    color: c.textSecondary,
+                  ),
+                  tooltip: 'Contacts & Blocked',
                 ),
                 IconButton(
                   onPressed: () => _showNewContactDialog(context, store),
@@ -1575,6 +1593,196 @@ class _UserSearchDialogState extends State<_UserSearchDialog> {
           child: Text('Close', style: TextStyle(color: c.textSecondary)),
         ),
       ],
+    );
+  }
+}
+
+Future<void> _showContactsManagerDialog(
+  BuildContext context,
+  CalyxStore store,
+) async {
+  final CalyxColors c = context.calyx;
+  await showDialog<void>(
+    context: context,
+    builder: (BuildContext ctx) => AnimatedBuilder(
+      animation: store,
+      builder: (BuildContext _, Widget? __) {
+        final List<Contact> allContacts = store.contacts
+            .where((Contact ct) => !ct.isGroup)
+            .toList();
+        final List<Contact> blockedContacts = allContacts
+            .where((Contact ct) => ct.blocked)
+            .toList();
+        return DefaultTabController(
+          length: 2,
+          child: AlertDialog(
+            backgroundColor: c.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Row(
+              children: <Widget>[
+                Icon(Icons.contacts_rounded, color: c.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Contacts',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                    ),
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await _showNewContactDialog(context, store);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: c.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                  ),
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                  label: const Text('Add'),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 400,
+              height: 340,
+              child: Column(
+                children: <Widget>[
+                  TabBar(
+                    labelColor: c.accent,
+                    unselectedLabelColor: c.textSecondary,
+                    tabs: <Widget>[
+                      Tab(text: 'All (${allContacts.length})'),
+                      Tab(text: 'Blocked (${blockedContacts.length})'),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: TabBarView(
+                      children: <Widget>[
+                        _ContactsListPane(
+                          contacts: allContacts,
+                          emptyText: 'No contacts yet. Tap Add to start.',
+                          store: store,
+                          onOpenChat: (Contact ct) {
+                            store.selectContactById(ct.id);
+                            Navigator.of(ctx).pop();
+                          },
+                        ),
+                        _ContactsListPane(
+                          contacts: blockedContacts,
+                          emptyText: 'No blocked contacts.',
+                          store: store,
+                          onOpenChat: (Contact ct) {
+                            store.selectContactById(ct.id);
+                            Navigator.of(ctx).pop();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text('Close', style: TextStyle(color: c.textSecondary)),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _ContactsListPane extends StatelessWidget {
+  const _ContactsListPane({
+    required this.contacts,
+    required this.emptyText,
+    required this.store,
+    required this.onOpenChat,
+  });
+
+  final List<Contact> contacts;
+  final String emptyText;
+  final CalyxStore store;
+  final void Function(Contact contact) onOpenChat;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    if (contacts.isEmpty) {
+      return Center(
+        child: Text(
+          emptyText,
+          style: TextStyle(color: c.textSecondary, fontSize: 13),
+        ),
+      );
+    }
+    return ListView.separated(
+      itemCount: contacts.length,
+      separatorBuilder: (_, __) => Divider(height: 1, color: c.cardBorder),
+      itemBuilder: (BuildContext _, int i) {
+        final Contact ct = contacts[i];
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          leading: CalyxAvatar(contact: ct, radius: 18, showOnlineDot: true),
+          title: Text(
+            ct.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ct.blocked ? c.textMuted : c.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+          subtitle: Text(
+            ct.blocked ? '${ct.handle} · Blocked' : ct.handle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ct.blocked ? Colors.redAccent : c.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          onTap: () => onOpenChat(ct),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              IconButton(
+                onPressed: () => store.toggleBlockContact(ct.id),
+                icon: Icon(
+                  ct.blocked ? Icons.lock_open_rounded : Icons.block_rounded,
+                  size: 18,
+                  color: ct.blocked ? c.accent : Colors.orangeAccent,
+                ),
+                tooltip: ct.blocked ? 'Unblock Contact' : 'Block Contact',
+              ),
+              IconButton(
+                onPressed: () => store.deleteContact(ct.id),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 18,
+                  color: Colors.redAccent,
+                ),
+                tooltip: 'Delete Contact',
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
