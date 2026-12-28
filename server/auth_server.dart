@@ -26,12 +26,21 @@ Future<void> main(List<String> args) async {
     sessionsFile: File('${dataDir.path}/sessions.json'),
   );
 
-  final HttpServer server = await HttpServer.bind(
-    InternetAddress.anyIPv4,
-    port,
-  );
+  HttpServer server;
+  try {
+    server = await HttpServer.bind(
+      InternetAddress.anyIPv6,
+      port,
+      v6Only: false,
+    );
+  } catch (_) {
+    server = await HttpServer.bind(
+      InternetAddress.anyIPv4,
+      port,
+    );
+  }
   stdout.writeln(
-    'CalyxChat Auth Server listening on http://localhost:$port',
+    'CalyxChat Auth Server listening on http://127.0.0.1:$port (and http://localhost:$port)',
   );
 
   await for (final HttpRequest request in server) {
