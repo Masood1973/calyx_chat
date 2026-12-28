@@ -27,10 +27,14 @@ class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
+  final TextEditingController _otpController = TextEditingController();
 
   late AuthMode _mode;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  bool _useOtpLogin = false;
+  bool _sendingOtp = false;
+  String? _generatedOtpHint;
 
   @override
   void initState() {
@@ -46,14 +50,43 @@ class _AuthScreenState extends State<AuthScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
+    _otpController.dispose();
     super.dispose();
   }
 
   void _switchMode(AuthMode mode) {
     setState(() {
       _mode = mode;
+      _useOtpLogin = false;
+      _generatedOtpHint = null;
     });
     widget.store.clearAuthError();
+  }
+
+  Future<void> _requestOtp() async {
+    final String phone = _phoneController.text.trim();
+    final String digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.length < 7) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid mobile number first')),
+      );
+      return;
+    }
+    setState(() => _sendingOtp = true);
+    final String? code = await widget.store.requestOtp(phone);
+    if (!mounted) return;
+    setState(() {
+      _sendingOtp = false;
+      if (code != null && code.isNotEmpty) {
+        _generatedOtpHint = code;
+        _otpController.text = code;
+      }
+    });
+    if (code != null && code.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('OTP generated: $code (valid for 5 min)')),
+      );
+    }
   }
 
   Future<void> _submit() async {
@@ -66,6 +99,11 @@ class _AuthScreenState extends State<AuthScreen> {
         phone: _phoneController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text,
+      );
+    } else if (_useOtpLogin) {
+      ok = await widget.store.loginWithOtp(
+        phone: _phoneController.text.trim(),
+        otp: _otpController.text.trim(),
       );
     } else {
       ok = await widget.store.login(
@@ -332,6 +370,19 @@ class _AuthScreenState extends State<AuthScreen> {
                                         icon: Icons.phone_outlined,
                                         keyboardType: TextInputType.phone,
                                         textInputAction: TextInputAction.next,
+                                        suffixIcon: TextButton(
+                                          onPressed: (_sendingOtp || loading)
+                                              ? null
+                                              : _requestOtp,
+                                          child: Text(
+                                            _sendingOtp ? '...' : 'Send OTP',
+                                            style: TextStyle(
+                                              color: c.accent,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
                                         validator: (String? v) {
                                           final String digits = (v ?? '')
                                               .replaceAll(
@@ -344,6 +395,32 @@ class _AuthScreenState extends State<AuthScreen> {
                                           return null;
                                         },
                                       ),
+                                      if (_generatedOtpHint !=
+                                          null) ...<Widget>[
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: c.accent.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'OTP Generated: $_generatedOtpHint (valid 5 min)',
+                                            style: TextStyle(
+                                              color: c.accent,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                       if (isSignup) ...<Widget>[
                                         const SizedBox(height: 12),
                                         _buildField(
@@ -366,42 +443,87 @@ class _AuthScreenState extends State<AuthScreen> {
                                           },
                                         ),
                                       ],
-                                      const SizedBox(height: 12),
-                                      _buildField(
-                                        context,
-                                        controller: _passwordController,
-                                        label: 'Password',
-                                        hint: 'At least 6 characters',
-                                        icon: Icons.lock_outline_rounded,
-                                        obscureText: _obscurePassword,
-                                        textInputAction: isSignup
-                                            ? TextInputAction.next
-                                            : TextInputAction.done,
-                                        onFieldSubmitted: isSignup
-                                            ? null
-                                            : (_) => _submit(),
-                                        suffixIcon: IconButton(
-                                          icon: Icon(
-                                            _obscurePassword
-                                                ? Icons.visibility_outlined
-                                                : Icons.visibility_off_outlined,
-                                            size: 19,
-                                            color: c.textSecondary,
+                                      if (!isSignup) ...<Widget>[
+                                        const SizedBox(height: 6),
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton(
+                                            onPressed: loading
+                                                ? null
+                                                : () => setState(
+                                                    () => _useOtpLogin =
+                                                        !_useOtpLogin,
+                                                  ),
+                                            child: Text(
+                                              _useOtpLogin
+                                                  ? 'Log in with Password instead'
+                                                  : 'Log in with OTP instead',
+                                              style: TextStyle(
+                                                color: c.accent,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
                                           ),
-                                          onPressed: () {
-                                            setState(() {
-                                              _obscurePassword =
-                                                  !_obscurePassword;
-                                            });
+                                        ),
+                                      ],
+                                      if (!isSignup &&
+                                          _useOtpLogin) ...<Widget>[
+                                        _buildField(
+                                          context,
+                                          controller: _otpController,
+                                          label: '6-Digit OTP',
+                                          hint: 'Enter OTP code',
+                                          icon: Icons.sms_outlined,
+                                          keyboardType: TextInputType.number,
+                                          textInputAction: TextInputAction.done,
+                                          onFieldSubmitted: (_) => _submit(),
+                                          validator: (String? v) {
+                                            if ((v ?? '').trim().length < 4) {
+                                              return 'Enter the OTP code';
+                                            }
+                                            return null;
                                           },
                                         ),
-                                        validator: (String? v) {
-                                          if ((v ?? '').length < 6) {
-                                            return 'Password must be at least 6 characters';
-                                          }
-                                          return null;
-                                        },
-                                      ),
+                                      ] else ...<Widget>[
+                                        const SizedBox(height: 12),
+                                        _buildField(
+                                          context,
+                                          controller: _passwordController,
+                                          label: 'Password',
+                                          hint: 'At least 6 characters',
+                                          icon: Icons.lock_outline_rounded,
+                                          obscureText: _obscurePassword,
+                                          textInputAction: isSignup
+                                              ? TextInputAction.next
+                                              : TextInputAction.done,
+                                          onFieldSubmitted: isSignup
+                                              ? null
+                                              : (_) => _submit(),
+                                          suffixIcon: IconButton(
+                                            icon: Icon(
+                                              _obscurePassword
+                                                  ? Icons.visibility_outlined
+                                                  : Icons
+                                                        .visibility_off_outlined,
+                                              size: 19,
+                                              color: c.textSecondary,
+                                            ),
+                                            onPressed: () {
+                                              setState(() {
+                                                _obscurePassword =
+                                                    !_obscurePassword;
+                                              });
+                                            },
+                                          ),
+                                          validator: (String? v) {
+                                            if ((v ?? '').length < 6) {
+                                              return 'Password must be at least 6 characters';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ],
                                       if (isSignup) ...<Widget>[
                                         const SizedBox(height: 12),
                                         _buildField(

@@ -80,6 +80,33 @@ class AuthService {
     );
   }
 
+  Future<String> requestOtp(String phone) async {
+    final Map<String, dynamic> json = await _post(
+      '/api/auth/request-otp',
+      body: <String, dynamic>{'phone': phone.trim()},
+    );
+    return json['demoOtp'] as String? ?? '';
+  }
+
+  Future<AuthResult> verifyOtpLogin({
+    required String phone,
+    required String otp,
+  }) async {
+    final Map<String, dynamic> json = await _post(
+      '/api/auth/verify-otp',
+      body: <String, dynamic>{'phone': phone.trim(), 'otp': otp.trim()},
+    );
+    if (json['token'] == null || json['user'] == null) {
+      throw const AuthException(
+        'Mobile number verified, but no account found. Please Sign Up first.',
+      );
+    }
+    return AuthResult(
+      token: json['token'] as String,
+      user: UserAccount.fromJson(json['user'] as Map<String, dynamic>),
+    );
+  }
+
   Future<UserAccount> fetchMe(String token) async {
     final http.Response response;
     try {

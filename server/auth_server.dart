@@ -323,6 +323,68 @@ Future<void> _handleRequest(
     return;
   }
 
+  if (method == 'POST' && path == '/api/auth/request-otp') {
+    final Map<String, dynamic>? body = await _readJsonBody(request);
+    final String phone = _normalizePhone(body?['phone'] as String? ?? '');
+    if (phone.length < 7) {
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Please enter a valid mobile number'},
+      );
+      return;
+    }
+
+    final String code = storage.generateOtp(phone);
+    stdout.writeln('[OTP] $phone -> $code (valid 5 min)');
+    await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+      'ok': true,
+      'phone': phone,
+      'expiresInSeconds': 300,
+      'demoOtp': code,
+    });
+    return;
+  }
+
+  if (method == 'POST' && path == '/api/auth/verify-otp') {
+    final Map<String, dynamic>? body = await _readJsonBody(request);
+    final String phone = _normalizePhone(body?['phone'] as String? ?? '');
+    final String otp = (body?['otp'] as String? ?? '').trim();
+    if (phone.length < 7 || otp.length < 4) {
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Mobile number and OTP are required'},
+      );
+      return;
+    }
+
+    if (!storage.verifyOtp(phone, otp)) {
+      await _sendJson(
+        request.response,
+        HttpStatus.unauthorized,
+        <String, dynamic>{'error': 'Invalid or expired OTP code'},
+      );
+      return;
+    }
+
+    final Map<String, dynamic>? user = storage.findUserByPhone(phone);
+    if (user == null) {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'ok': true,
+        'verified': true,
+      });
+      return;
+    }
+
+    final String token = storage.createSession(user['id'] as String);
+    await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+      'token': token,
+      'user': _publicUser(user),
+    });
+    return;
+  }
+
   if (method == 'GET' && path == '/api/auth/me') {
     final String? token = _extractBearerToken(request);
     if (token == null) {
@@ -1231,8 +1293,34 @@ class _AuthStorage {
 
   final List<Map<String, dynamic>> _users = <Map<String, dynamic>>[];
   final Map<String, String> _sessions = <String, String>{};
+  final Map<String, Map<String, dynamic>> _otpCodes =
+      <String, Map<String, dynamic>>{};
   final List<Map<String, dynamic>> _conversations = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> _channels = <Map<String, dynamic>>[];
+
+  String generateOtp(String phone) {
+    final Random rng = Random.secure();
+    final String code = (100000 + rng.nextInt(900000)).toString();
+    _otpCodes[phone] = <String, dynamic>{
+      'code': code,
+      'expiresAt': DateTime.now().toUtc().add(const Duration(minutes: 5)),
+    };
+    return code;
+  }
+
+  bool verifyOtp(String phone, String otp) {
+    final Map<String, dynamic>? entry = _otpCodes[phone];
+    if (entry == null) return false;
+    final DateTime expiresAt = entry['expiresAt'] as DateTime;
+    if (DateTime.now().toUtc().isAfter(expiresAt)) {
+      _otpCodes.remove(phone);
+      return false;
+    }
+    if (entry['code'] != otp) return false;
+    _otpCodes.remove(phone);
+    return true;
+  }
+
   final Map<String, dynamic> _voiceLounge = <String, dynamic>{
     'id': 'lounge_main',
     'title': 'Live Voice Lounge',

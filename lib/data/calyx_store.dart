@@ -313,6 +313,53 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  Future<String?> requestOtp(String phone) async {
+    _authError = null;
+    notifyListeners();
+    try {
+      return await _authService.requestOtp(phone);
+    } on AuthException catch (e) {
+      _authError = e.message;
+      notifyListeners();
+      return null;
+    } catch (e) {
+      _authError = 'Failed to generate OTP: $e';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> loginWithOtp({
+    required String phone,
+    required String otp,
+  }) async {
+    _isAuthLoading = true;
+    _authError = null;
+    notifyListeners();
+    try {
+      final AuthResult result = await _authService.verifyOtpLogin(
+        phone: phone,
+        otp: otp,
+      );
+      _authToken = result.token;
+      _currentUser = result.user;
+      _hasCompletedOnboarding = true;
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenStorageKey, result.token);
+      await _syncChatsAndConnectWs();
+      return true;
+    } on AuthException catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (e) {
+      _authError = 'OTP login failed: $e';
+      return false;
+    } finally {
+      _isAuthLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> logout() async {
     final String? token = _authToken;
     _isAuthLoading = true;
