@@ -195,6 +195,7 @@ class ChatService {
   Timer? _pingTimer;
   Timer? _reconnectTimer;
   bool _manualDisconnect = false;
+  int _reconnectAttempts = 0;
   Set<String> lastOnlineUserIds = <String>{};
 
   Future<List<UserAccount>> searchUsers(
@@ -591,7 +592,10 @@ class ChatService {
 
     void scheduleReconnect() {
       if (_manualDisconnect || _reconnectTimer != null) return;
-      _reconnectTimer = Timer(const Duration(seconds: 3), () {
+      final int delaySeconds = (3 * (1 << _reconnectAttempts.clamp(0, 4)))
+          .clamp(3, 30);
+      _reconnectAttempts++;
+      _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
         _reconnectTimer = null;
         if (!_manualDisconnect) {
           connectWebSocket(
@@ -610,14 +614,27 @@ class ChatService {
     }
 
     try {
-      _channel = WebSocketChannel.connect(wsUri);
-      _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-        try {
-          _channel?.sink.add(jsonEncode(<String, dynamic>{'type': 'ping'}));
-        } catch (_) {}
-      });
-      _wsSub = _channel!.stream.listen(
+      final WebSocketChannel ch = WebSocketChannel.connect(wsUri);
+      _channel = ch;
+      ch.ready
+          .then((_) {
+            if (_manualDisconnect || _channel != ch) return;
+            _reconnectAttempts = 0;
+            _pingTimer?.cancel();
+            _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+              try {
+                _channel?.sink.add(
+                  jsonEncode(<String, dynamic>{'type': 'ping'}),
+                );
+              } catch (_) {}
+            });
+          })
+          .catchError((Object _) {
+            // Handled by stream onError/onDone
+          });
+      _wsSub = ch.stream.listen(
         (dynamic data) {
+          _reconnectAttempts = 0;
           if (data is! String) return;
           try {
             final Map<String, dynamic> event =
@@ -687,6 +704,7 @@ class ChatService {
           _pingTimer = null;
           scheduleReconnect();
         },
+        cancelOnError: true,
       );
     } catch (_) {
       scheduleReconnect();
@@ -713,6 +731,7 @@ class ChatService {
 
   void disconnectWebSocket() {
     _manualDisconnect = true;
+    _reconnectAttempts = 0;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _pingTimer?.cancel();
