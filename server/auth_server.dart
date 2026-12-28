@@ -330,10 +330,41 @@ Future<void> _handleRequest(
     return;
   }
 
+  if (method == 'GET' && path.startsWith('/api/uploads/')) {
+    final String fileName = Uri.decodeComponent(
+      path.substring('/api/uploads/'.length),
+    );
+    if (fileName.isEmpty ||
+        fileName.contains('..') ||
+        fileName.contains('/') ||
+        fileName.contains('\\')) {
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Invalid file name'},
+      );
+      return;
+    }
+    final File uploadFile = File('server/data/uploads/$fileName');
+    if (!uploadFile.existsSync()) {
+      await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
+        'error': 'File not found',
+      });
+      return;
+    }
+    request.response.statusCode = HttpStatus.ok;
+    request.response.headers.contentType = _contentTypeFor(fileName);
+    request.response.headers.set('Content-Disposition', 'inline');
+    await request.response.addStream(uploadFile.openRead());
+    await request.response.close();
+    return;
+  }
+
   // --- Authenticated User, Chat & Channel Endpoints ---
   if (path.startsWith('/api/users') ||
       path.startsWith('/api/chats') ||
       path.startsWith('/api/channels') ||
+      path.startsWith('/api/uploads') ||
       path == '/api/webrtc/ice-servers') {
     final String? token = _extractBearerToken(request);
     final Map<String, dynamic>? me = token == null
@@ -587,13 +618,89 @@ Future<void> _handleRequest(
       return;
     }
 
+    if (method == 'POST' && path == '/api/uploads') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String rawName = (body?['fileName'] as String? ?? 'file.bin')
+          .trim();
+      final String mimeType =
+          (body?['mimeType'] as String? ?? 'application/octet-stream').trim();
+      final String dataBase64 = body?['dataBase64'] as String? ?? '';
+      if (dataBase64.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'File data is empty'},
+        );
+        return;
+      }
+
+      final List<int> bytes;
+      try {
+        bytes = base64Decode(dataBase64);
+      } catch (_) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Invalid base64 file data'},
+        );
+        return;
+      }
+
+      final Directory uploadDir = Directory('server/data/uploads');
+      if (!uploadDir.existsSync()) {
+        uploadDir.createSync(recursive: true);
+      }
+      final String safeName = rawName.replaceAll(
+        RegExp(r'[^a-zA-Z0-9._-]'),
+        '_',
+      );
+      final String storedName = '${_randomHex(6)}_$safeName';
+      final File outFile = File('${uploadDir.path}/$storedName');
+      outFile.writeAsBytesSync(bytes);
+
+      final String lower = rawName.toLowerCase();
+      final String kind;
+      if (mimeType.startsWith('image/') ||
+          lower.endsWith('.png') ||
+          lower.endsWith('.jpg') ||
+          lower.endsWith('.jpeg') ||
+          lower.endsWith('.gif') ||
+          lower.endsWith('.webp')) {
+        kind = 'image';
+      } else if (mimeType.startsWith('video/') ||
+          lower.endsWith('.mp4') ||
+          lower.endsWith('.mov') ||
+          lower.endsWith('.webm') ||
+          lower.endsWith('.mkv') ||
+          lower.endsWith('.avi')) {
+        kind = 'video';
+      } else {
+        kind = 'file';
+      }
+
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'url': '/api/uploads/${Uri.encodeComponent(storedName)}',
+        'fileName': rawName,
+        'fileSize': _formatFileSize(bytes.length),
+        'mimeType': mimeType,
+        'kind': kind,
+      });
+      return;
+    }
+
     final RegExp msgRoute = RegExp(r'^/api/chats/([^/]+)/messages$');
     final RegExpMatch? match = msgRoute.firstMatch(path);
     if (method == 'POST' && match != null) {
       final String convId = Uri.decodeComponent(match.group(1)!);
       final Map<String, dynamic>? body = await _readJsonBody(request);
       final String text = (body?['text'] as String? ?? '').trim();
-      if (text.isEmpty) {
+      final String type = (body?['type'] as String? ?? 'text').trim();
+      final String? fileName = body?['fileName'] as String?;
+      final String? fileSize = body?['fileSize'] as String?;
+      final String? fileUrl = body?['fileUrl'] as String?;
+      final String? mimeType = body?['mimeType'] as String?;
+
+      if (text.isEmpty && fileUrl == null) {
         await _sendJson(
           request.response,
           HttpStatus.badRequest,
@@ -628,6 +735,11 @@ Future<void> _handleRequest(
         senderId: myId,
         senderName: me['name'] as String,
         text: text,
+        type: type,
+        fileName: fileName,
+        fileSize: fileSize,
+        fileUrl: fileUrl,
+        mimeType: mimeType,
       );
 
       for (final String uid in participants) {
@@ -692,12 +804,27 @@ ContentType _contentTypeFor(String path) {
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
     return ContentType('image', 'jpeg');
   }
+  if (lower.endsWith('.gif')) return ContentType('image', 'gif');
+  if (lower.endsWith('.webp')) return ContentType('image', 'webp');
   if (lower.endsWith('.svg')) return ContentType('image', 'svg+xml');
+  if (lower.endsWith('.mp4')) return ContentType('video', 'mp4');
+  if (lower.endsWith('.webm')) return ContentType('video', 'webm');
+  if (lower.endsWith('.mov')) return ContentType('video', 'quicktime');
+  if (lower.endsWith('.pdf')) return ContentType('application', 'pdf');
+  if (lower.endsWith('.txt')) return ContentType.text;
   if (lower.endsWith('.wasm')) return ContentType('application', 'wasm');
   if (lower.endsWith('.ttf')) return ContentType('font', 'ttf');
   if (lower.endsWith('.otf')) return ContentType('font', 'otf');
   if (lower.endsWith('.woff2')) return ContentType('font', 'woff2');
   return ContentType.binary;
+}
+
+String _formatFileSize(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) {
+    return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  }
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
 Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
@@ -1144,6 +1271,11 @@ class _AuthStorage {
     required String senderId,
     required String senderName,
     required String text,
+    String type = 'text',
+    String? fileName,
+    String? fileSize,
+    String? fileUrl,
+    String? mimeType,
   }) {
     final Map<String, dynamic> conv = findConversationById(convId)!;
     final DateTime now = DateTime.now().toUtc();
@@ -1160,6 +1292,11 @@ class _AuthStorage {
       'senderId': senderId,
       'senderName': senderName,
       'text': text,
+      'type': type,
+      if (fileName != null) 'fileName': fileName,
+      if (fileSize != null) 'fileSize': fileSize,
+      if (fileUrl != null) 'fileUrl': fileUrl,
+      if (mimeType != null) 'mimeType': mimeType,
       'timestamp': '$hour12:$minute $amPm',
       'createdAt': now.toIso8601String(),
     };

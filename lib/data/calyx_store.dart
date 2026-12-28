@@ -581,6 +581,17 @@ class CalyxStore extends ChangeNotifier {
 
     final List<ChatMessage> msgs = sc.messages.map((ServerMessage m) {
       final bool isMe = m.senderId == _currentUser?.id;
+      final MessageType msgType = switch (m.type) {
+        'image' => MessageType.image,
+        'video' => MessageType.video,
+        'file' => MessageType.file,
+        _ => MessageType.text,
+      };
+      final String? resolvedUrl = m.fileUrl == null
+          ? null
+          : (m.fileUrl!.startsWith('http')
+                ? m.fileUrl
+                : '${_chatService.baseUrl}${m.fileUrl}');
       return ChatMessage(
         id: m.id,
         senderName: isMe ? 'You' : m.senderName,
@@ -589,6 +600,11 @@ class CalyxStore extends ChangeNotifier {
         timestamp: m.timestamp,
         isMe: isMe,
         isRead: _security.readReceipts,
+        type: msgType,
+        fileName: m.fileName,
+        fileSize: m.fileSize,
+        fileUrl: resolvedUrl,
+        mimeType: m.mimeType,
       );
     }).toList();
 
@@ -729,6 +745,32 @@ class CalyxStore extends ChangeNotifier {
             ),
           );
     }
+  }
+
+  Future<void> sendFileAttachment(
+    String conversationId, {
+    required String fileName,
+    required List<int> bytes,
+    String mimeType = 'application/octet-stream',
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    final UploadedFileResult uploaded = await _chatService.uploadFile(
+      token,
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
+    );
+    await _chatService.sendMessage(
+      token,
+      conversationId: conversationId,
+      text: '',
+      type: uploaded.kind,
+      fileName: uploaded.fileName,
+      fileSize: uploaded.fileSize,
+      fileUrl: uploaded.url,
+      mimeType: uploaded.mimeType,
+    );
   }
 
   void sendVoiceNote(String conversationId, {String? customTranscript}) {

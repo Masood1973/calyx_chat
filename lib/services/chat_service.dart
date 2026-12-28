@@ -16,6 +16,11 @@ class ServerMessage {
     required this.text,
     required this.timestamp,
     required this.createdAt,
+    this.type = 'text',
+    this.fileName,
+    this.fileSize,
+    this.fileUrl,
+    this.mimeType,
   });
 
   factory ServerMessage.fromJson(Map<String, dynamic> json) {
@@ -27,6 +32,11 @@ class ServerMessage {
       text: json['text'] as String? ?? '',
       timestamp: json['timestamp'] as String? ?? 'Now',
       createdAt: json['createdAt'] as String? ?? '',
+      type: json['type'] as String? ?? 'text',
+      fileName: json['fileName'] as String?,
+      fileSize: json['fileSize'] as String?,
+      fileUrl: json['fileUrl'] as String?,
+      mimeType: json['mimeType'] as String?,
     );
   }
 
@@ -37,6 +47,27 @@ class ServerMessage {
   final String text;
   final String timestamp;
   final String createdAt;
+  final String type;
+  final String? fileName;
+  final String? fileSize;
+  final String? fileUrl;
+  final String? mimeType;
+}
+
+class UploadedFileResult {
+  const UploadedFileResult({
+    required this.url,
+    required this.fileName,
+    required this.fileSize,
+    required this.mimeType,
+    required this.kind,
+  });
+
+  final String url;
+  final String fileName;
+  final String fileSize;
+  final String mimeType;
+  final String kind;
 }
 
 class ServerConversation {
@@ -212,10 +243,51 @@ class ChatService {
     );
   }
 
+  Future<UploadedFileResult> uploadFile(
+    String token, {
+    required String fileName,
+    required List<int> bytes,
+    String mimeType = 'application/octet-stream',
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/uploads'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'fileName': fileName,
+            'mimeType': mimeType,
+            'dataBase64': base64Encode(bytes),
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(json['error'] as String? ?? 'Failed to upload file');
+    }
+    final String relUrl = json['url'] as String? ?? '';
+    return UploadedFileResult(
+      url: relUrl.startsWith('http') ? relUrl : '$baseUrl$relUrl',
+      fileName: json['fileName'] as String? ?? fileName,
+      fileSize: json['fileSize'] as String? ?? '',
+      mimeType: json['mimeType'] as String? ?? mimeType,
+      kind: json['kind'] as String? ?? 'file',
+    );
+  }
+
   Future<ServerMessage> sendMessage(
     String token, {
     required String conversationId,
     required String text,
+    String type = 'text',
+    String? fileName,
+    String? fileSize,
+    String? fileUrl,
+    String? mimeType,
   }) async {
     final http.Response res = await _client
         .post(
@@ -227,7 +299,14 @@ class ChatService {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
           },
-          body: jsonEncode(<String, dynamic>{'text': text}),
+          body: jsonEncode(<String, dynamic>{
+            'text': text,
+            'type': type,
+            if (fileName != null) 'fileName': fileName,
+            if (fileSize != null) 'fileSize': fileSize,
+            if (fileUrl != null) 'fileUrl': fileUrl,
+            if (mimeType != null) 'mimeType': mimeType,
+          }),
         )
         .timeout(const Duration(seconds: 8));
     if (res.statusCode < 200 || res.statusCode >= 300) {

@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
@@ -73,6 +76,108 @@ class _ChatDetailViewState extends State<ChatDetailView> {
     widget.store.sendTextMessage(widget.conversation.id, text);
     _composer.clear();
     _scrollToBottom();
+  }
+
+  Future<void> _pickAndSendAttachment() async {
+    if (!widget.store.isAuthenticated ||
+        !widget.conversation.id.startsWith('dm_')) {
+      widget.store.sendSampleAttachment(widget.conversation.id);
+      _scrollToBottom();
+      return;
+    }
+
+    final CalyxColors c = context.calyx;
+    final FileType? chosen = await showModalBottomSheet<FileType>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                ListTile(
+                  leading: Icon(Icons.photo_library_rounded, color: c.accent),
+                  title: Text(
+                    'Photo or Video Clip',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'JPG, PNG, GIF, MP4, MOV, WebM',
+                    style: TextStyle(color: c.textSecondary, fontSize: 12),
+                  ),
+                  onTap: () => Navigator.of(ctx).pop(FileType.media),
+                ),
+                ListTile(
+                  leading: Icon(Icons.description_rounded, color: c.accent),
+                  title: Text(
+                    'Document / File',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'PDF, DOCX, ZIP, TXT, or any file',
+                    style: TextStyle(color: c.textSecondary, fontSize: 12),
+                  ),
+                  onTap: () => Navigator.of(ctx).pop(FileType.any),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (chosen == null) return;
+
+    final FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: chosen,
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+
+    final PlatformFile file = result.files.first;
+    final Uint8List? bytes = file.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not read selected file')),
+        );
+      }
+      return;
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Sending ${file.name}...'),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    }
+
+    try {
+      await widget.store.sendFileAttachment(
+        widget.conversation.id,
+        fileName: file.name,
+        bytes: bytes,
+      );
+      _scrollToBottom();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Failed to send file: $e')));
+      }
+    }
   }
 
   void _scrollToBottom() {
@@ -374,12 +479,9 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                   tooltip: 'Send transcribed voice note',
                 ),
                 IconButton(
-                  onPressed: () {
-                    widget.store.sendSampleAttachment(widget.conversation.id);
-                    _scrollToBottom();
-                  },
+                  onPressed: _pickAndSendAttachment,
                   icon: Icon(Icons.attach_file_rounded, color: c.textSecondary),
-                  tooltip: 'Share file or photo',
+                  tooltip: 'Send photo, video, or document',
                 ),
                 Expanded(
                   child: TextField(
@@ -454,6 +556,7 @@ class _MessageRow extends StatelessWidget {
         bubble = VoiceNoteBubble(message: message);
       case MessageType.file:
       case MessageType.image:
+      case MessageType.video:
         bubble = _MediaAttachmentBubble(message: message);
       case MessageType.text:
         bubble = Container(
@@ -536,93 +639,237 @@ class _MediaAttachmentBubble extends StatelessWidget {
 
   final ChatMessage message;
 
+  void _openPreview(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final String? url = message.fileUrl;
+    if (message.type == MessageType.image && url != null) {
+      showDialog<void>(
+        context: context,
+        builder: (BuildContext ctx) {
+          return Dialog(
+            backgroundColor: Colors.black,
+            insetPadding: const EdgeInsets.all(16),
+            child: Stack(
+              children: <Widget>[
+                InteractiveViewer(
+                  child: Image.network(url, fit: BoxFit.contain),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton.filled(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      return;
+    }
+
+    if (url != null) {
+      Clipboard.setData(ClipboardData(text: url));
+      showDialog<void>(
+        context: context,
+        builder: (BuildContext ctx) {
+          return AlertDialog(
+            backgroundColor: c.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            title: Text(
+              message.fileName ?? 'Attachment',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Direct link copied to clipboard. Open in browser to view or download:',
+                  style: TextStyle(color: c.textSecondary, fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                SelectableText(
+                  url,
+                  style: TextStyle(color: c.accent, fontSize: 12.5),
+                ),
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Saved ${message.fileName ?? 'attachment'}')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
     final bool isMe = message.isMe;
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 290),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: isMe ? c.outgoingBubble : c.incomingBubble,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: c.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (message.mediaAsset != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.asset(
-                message.mediaAsset!,
-                width: double.infinity,
-                height: 148,
-                fit: BoxFit.cover,
-              ),
-            ),
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: c.accent.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.insert_drive_file_rounded,
-                  color: isMe ? Colors.white : c.accent,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      message.fileName ?? message.text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isMe ? Colors.white : c.textPrimary,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
+    final IconData typeIcon = switch (message.type) {
+      MessageType.image => Icons.image_rounded,
+      MessageType.video => Icons.videocam_rounded,
+      _ => Icons.insert_drive_file_rounded,
+    };
+
+    return InkWell(
+      onTap: () => _openPreview(context),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 290),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: isMe ? c.outgoingBubble : c.incomingBubble,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: c.cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (message.type == MessageType.image && message.fileUrl != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  message.fileUrl!,
+                  width: double.infinity,
+                  height: 170,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    height: 120,
+                    color: c.surfaceElevated,
+                    child: Center(
+                      child: Icon(
+                        Icons.broken_image_rounded,
+                        color: c.textMuted,
                       ),
                     ),
-                    Text(
-                      '${message.fileSize ?? '1.2 MB'} · ${message.timestamp}',
-                      style: TextStyle(
-                        color: isMe
-                            ? Colors.white.withValues(alpha: 0.72)
-                            : c.textSecondary,
-                        fontSize: 11,
+                  ),
+                ),
+              )
+            else if (message.type == MessageType.video)
+              Container(
+                width: double.infinity,
+                height: 120,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    Icon(
+                      Icons.play_circle_fill_rounded,
+                      color: Colors.white.withValues(alpha: 0.92),
+                      size: 48,
+                    ),
+                    Positioned(
+                      left: 10,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'Video Clip',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-              IconButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Saved ${message.fileName ?? 'attachment'}',
-                      ),
-                    ),
-                  );
-                },
-                icon: Icon(
-                  Icons.download_rounded,
-                  size: 19,
-                  color: isMe ? Colors.white : c.accent,
+              )
+            else if (message.mediaAsset != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(
+                  message.mediaAsset!,
+                  width: double.infinity,
+                  height: 148,
+                  fit: BoxFit.cover,
                 ),
               ),
-            ],
-          ),
-        ],
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: c.accent.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    typeIcon,
+                    color: isMe ? Colors.white : c.accent,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        message.fileName ?? message.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isMe ? Colors.white : c.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        '${message.fileSize ?? '1.2 MB'} · ${message.timestamp}',
+                        style: TextStyle(
+                          color: isMe
+                              ? Colors.white.withValues(alpha: 0.72)
+                              : c.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => _openPreview(context),
+                  icon: Icon(
+                    Icons.download_rounded,
+                    size: 19,
+                    color: isMe ? Colors.white : c.accent,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-enum MessageType { text, voiceNote, file, image }
+enum MessageType { text, voiceNote, file, image, video }
 
 @immutable
 class Contact {
@@ -88,6 +88,8 @@ class ChatMessage {
     this.fileName,
     this.fileSize,
     this.mediaAsset,
+    this.fileUrl,
+    this.mimeType,
   });
 
   final String id;
@@ -105,6 +107,8 @@ class ChatMessage {
   final String? fileName;
   final String? fileSize;
   final String? mediaAsset;
+  final String? fileUrl;
+  final String? mimeType;
 }
 
 @immutable
@@ -136,6 +140,8 @@ class Conversation {
         return 'Shared ${last.fileName ?? 'a file'}';
       case MessageType.image:
         return last.text.isNotEmpty ? last.text : 'Attached photo';
+      case MessageType.video:
+        return 'Shared video · ${last.fileName ?? 'clip'}';
       case MessageType.text:
         return last.text;
     }
