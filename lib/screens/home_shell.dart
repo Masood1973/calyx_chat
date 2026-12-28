@@ -1379,8 +1379,8 @@ class _UserSearchDialogState extends State<_UserSearchDialog> {
                           ),
                           onTap: () async {
                             await widget.store.startChatWithUser(u);
-                            if (ctx.mounted) {
-                              Navigator.of(ctx).pop();
+                            if (mounted) {
+                              Navigator.of(context).pop();
                             }
                           },
                         );
@@ -1392,7 +1392,7 @@ class _UserSearchDialogState extends State<_UserSearchDialog> {
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
+          onPressed: () => Navigator.of(context).pop(),
           child: Text('Close', style: TextStyle(color: c.textSecondary)),
         ),
       ],
