@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/calyx_store.dart';
@@ -28,17 +30,46 @@ class ChatDetailView extends StatefulWidget {
 class _ChatDetailViewState extends State<ChatDetailView> {
   final TextEditingController _composer = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  Timer? _typingTimer;
+  bool _sentTypingTrue = false;
 
   @override
   void dispose() {
+    _typingTimer?.cancel();
+    if (_sentTypingTrue) {
+      widget.store.sendTyping(widget.conversation.id, false);
+    }
     _composer.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
+  void _onComposerChanged(String val) {
+    final bool hasText = val.trim().isNotEmpty;
+    if (hasText && !_sentTypingTrue) {
+      _sentTypingTrue = true;
+      widget.store.sendTyping(widget.conversation.id, true);
+    }
+    _typingTimer?.cancel();
+    if (hasText) {
+      _typingTimer = Timer(const Duration(seconds: 2), () {
+        _sentTypingTrue = false;
+        widget.store.sendTyping(widget.conversation.id, false);
+      });
+    } else if (_sentTypingTrue) {
+      _sentTypingTrue = false;
+      widget.store.sendTyping(widget.conversation.id, false);
+    }
+  }
+
   void _send() {
     final String text = _composer.text.trim();
     if (text.isEmpty) return;
+    _typingTimer?.cancel();
+    if (_sentTypingTrue) {
+      _sentTypingTrue = false;
+      widget.store.sendTyping(widget.conversation.id, false);
+    }
     widget.store.sendTextMessage(widget.conversation.id, text);
     _composer.clear();
     _scrollToBottom();
@@ -154,17 +185,28 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                                 ],
                               ),
                               Text(
-                                contact.isOnline
-                                    ? 'Online · ${contact.lastActiveLabel}'
-                                    : contact.lastActiveLabel,
+                                widget.store.isTypingIn(widget.conversation.id)
+                                    ? 'typing...'
+                                    : (contact.isOnline
+                                          ? 'Online'
+                                          : contact.lastActiveLabel),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: contact.isOnline
+                                  color:
+                                      (widget.store.isTypingIn(
+                                            widget.conversation.id,
+                                          ) ||
+                                          contact.isOnline)
                                       ? c.accent
                                       : c.textSecondary,
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight:
+                                      widget.store.isTypingIn(
+                                        widget.conversation.id,
+                                      )
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
                                 ),
                               ),
                             ],
@@ -342,6 +384,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                   child: TextField(
                     controller: _composer,
                     textInputAction: TextInputAction.send,
+                    onChanged: _onComposerChanged,
                     onSubmitted: (_) => _send(),
                     style: TextStyle(color: c.textPrimary, fontSize: 14.5),
                     decoration: InputDecoration(

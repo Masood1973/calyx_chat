@@ -97,10 +97,46 @@ Future<void> _handleRequest(
     final String userId = user['id'] as String;
     final WebSocket socket = await WebSocketTransformer.upgrade(request);
     wsHub.register(userId, socket);
+    wsHub.broadcastPresence();
     socket.listen(
-      (_) {},
-      onDone: () => wsHub.unregister(userId, socket),
-      onError: (_) => wsHub.unregister(userId, socket),
+      (dynamic data) {
+        if (data is! String) return;
+        try {
+          final Map<String, dynamic> event =
+              jsonDecode(data) as Map<String, dynamic>;
+          if (event['type'] == 'typing') {
+            final String convId = event['conversationId'] as String? ?? '';
+            final bool isTyping = event['isTyping'] as bool? ?? false;
+            final Map<String, dynamic>? conv = storage.findConversationById(
+              convId,
+            );
+            if (conv != null) {
+              final List<String> participants =
+                  (conv['participants'] as List<dynamic>).cast<String>();
+              if (participants.contains(userId)) {
+                for (final String uid in participants) {
+                  if (uid != userId) {
+                    wsHub.sendToUser(uid, <String, dynamic>{
+                      'type': 'typing',
+                      'conversationId': convId,
+                      'userId': userId,
+                      'isTyping': isTyping,
+                    });
+                  }
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      },
+      onDone: () {
+        wsHub.unregister(userId, socket);
+        wsHub.broadcastPresence();
+      },
+      onError: (_) {
+        wsHub.unregister(userId, socket);
+        wsHub.broadcastPresence();
+      },
     );
     return;
   }
@@ -713,6 +749,15 @@ class _WsHub {
     for (final String uid in userIds) {
       sendToUser(uid, payload);
     }
+  }
+
+  List<String> get onlineUserIds => _clients.keys.toList();
+
+  void broadcastPresence() {
+    broadcast(<String, dynamic>{
+      'type': 'presence',
+      'onlineUserIds': onlineUserIds,
+    });
   }
 }
 

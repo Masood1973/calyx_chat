@@ -564,6 +564,52 @@ class _CenterMainPane extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (store.activeSection) {
       case AppSection.chats:
+        if (store.conversations.isEmpty) {
+          final CalyxColors c = context.calyx;
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    Icons.forum_outlined,
+                    size: 52,
+                    color: c.accent.withValues(alpha: 0.7),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'No conversations yet',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Start a real encrypted chat with another registered user.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 18),
+                  ElevatedButton.icon(
+                    onPressed: () => _showNewContactDialog(context, store),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: c.accent,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('Start Real Chat'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         return ChatDetailView(
           store: store,
           conversation: store.selectedConversation,

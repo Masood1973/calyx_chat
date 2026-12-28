@@ -26,6 +26,8 @@ class CalyxStore extends ChangeNotifier {
   String? _authError;
   String? _authToken;
   UserAccount? _currentUser;
+  Set<String> _onlineUserIds = <String>{};
+  final Map<String, bool> _typingConversations = <String, bool>{};
 
   AppSection _activeSection = AppSection.chats;
   String _selectedConversationId = 'conv_elena';
@@ -51,6 +53,15 @@ class CalyxStore extends ChangeNotifier {
   String? get authToken => _authToken;
   UserAccount? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null && _authToken != null;
+  bool isUserOnline(String userId) => _onlineUserIds.contains(userId);
+  bool isTypingIn(String conversationId) =>
+      _typingConversations[conversationId] ?? false;
+
+  void sendTyping(String conversationId, bool isTyping) {
+    if (_authToken != null && conversationId.startsWith('dm_')) {
+      _chatService.sendTyping(conversationId, isTyping);
+    }
+  }
 
   AppSection get activeSection => _activeSection;
   String get selectedConversationId => _selectedConversationId;
@@ -74,6 +85,22 @@ class CalyxStore extends ChangeNotifier {
   int get blockedContactsCount => _contacts.where((c) => c.blocked).length;
 
   Conversation get selectedConversation {
+    if (_conversations.isEmpty) {
+      return const Conversation(
+        id: 'empty',
+        contact: Contact(
+          id: 'empty',
+          name: 'CalyxChat',
+          handle: '@calyx',
+          phone: '',
+          bio: 'End-to-end encrypted messaging',
+          statusText: 'Select or start a chat',
+          avatarAsset: 'assets/avatars/elena.jpg',
+        ),
+        messages: <ChatMessage>[],
+        lastTime: '',
+      );
+    }
     return _conversations.firstWhere(
       (c) => c.id == _selectedConversationId,
       orElse: () => _conversations.first,
@@ -234,9 +261,11 @@ class CalyxStore extends ChangeNotifier {
       _authToken = null;
       _currentUser = null;
       _authError = null;
+      _onlineUserIds = <String>{};
+      _typingConversations.clear();
       _hasCompletedOnboarding = false;
       _activeSection = AppSection.chats;
-      _conversations.removeWhere((Conversation c) => c.id.startsWith('dm_'));
+      _seedInitialData();
       _selectedConversationId = _conversations.first.id;
       _isAuthLoading = false;
       notifyListeners();
@@ -268,13 +297,15 @@ class CalyxStore extends ChangeNotifier {
     try {
       final List<ServerConversation> serverConvs = await _chatService
           .fetchConversations(token);
-      _conversations.removeWhere((Conversation c) => c.id.startsWith('dm_'));
+      // Hide seeded demo threads once authenticated
+      _conversations.clear();
       for (final ServerConversation sc in serverConvs.reversed) {
         _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
       }
-      if (serverConvs.isNotEmpty &&
-          !_selectedConversationId.startsWith('dm_')) {
+      if (serverConvs.isNotEmpty) {
         _selectedConversationId = serverConvs.first.id;
+      } else {
+        _selectedConversationId = '';
       }
 
       final List<ServerChannel> serverChannels = await _chatService
@@ -293,6 +324,7 @@ class CalyxStore extends ChangeNotifier {
         final bool isViewing =
             _selectedConversationId == conv.id &&
             _activeSection == AppSection.chats;
+        _typingConversations[conv.id] = false;
         _upsertServerConversation(
           conv,
           moveToTop: true,
@@ -303,6 +335,26 @@ class CalyxStore extends ChangeNotifier {
       onChannelUpdated: (ServerChannel ch) {
         _upsertServerChannel(ch);
         notifyListeners();
+      },
+      onPresenceUpdated: (Set<String> onlineIds) {
+        _onlineUserIds = onlineIds;
+        for (int i = 0; i < _conversations.length; i++) {
+          final Conversation c = _conversations[i];
+          if (c.id.startsWith('dm_')) {
+            _conversations[i] = c.copyWith(
+              contact: c.contact.copyWith(
+                isOnline: onlineIds.contains(c.contact.id),
+              ),
+            );
+          }
+        }
+        notifyListeners();
+      },
+      onTypingUpdated: (String convId, String userId, bool isTyping) {
+        if (userId != _currentUser?.id) {
+          _typingConversations[convId] = isTyping;
+          notifyListeners();
+        }
       },
     );
   }
@@ -421,6 +473,7 @@ class CalyxStore extends ChangeNotifier {
       'assets/avatars/sasha.jpg',
     ];
     final String avatar = avatars[sc.peer.id.hashCode.abs() % avatars.length];
+    final bool peerOnline = _onlineUserIds.contains(sc.peer.id);
     final Contact contact = Contact(
       id: sc.peer.id,
       name: sc.peer.name,
@@ -429,9 +482,9 @@ class CalyxStore extends ChangeNotifier {
       bio: 'CalyxChat Member',
       statusText: 'End-to-end encrypted direct chat',
       avatarAsset: avatar,
-      isOnline: true,
+      isOnline: peerOnline,
       isVerified: true,
-      lastActiveLabel: 'Active',
+      lastActiveLabel: peerOnline ? 'Online' : 'Offline',
     );
 
     final List<ChatMessage> msgs = sc.messages.map((ServerMessage m) {

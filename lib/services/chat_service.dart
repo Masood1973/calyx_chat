@@ -349,6 +349,9 @@ class ChatService {
     )
     onNewMessage,
     void Function(ServerChannel channel)? onChannelUpdated,
+    void Function(Set<String> onlineUserIds)? onPresenceUpdated,
+    void Function(String conversationId, String userId, bool isTyping)?
+    onTypingUpdated,
   }) {
     disconnectWebSocket();
     final String wsBase = baseUrl
@@ -382,11 +385,32 @@ class ChatService {
                 event['channel'] as Map<String, dynamic>,
               );
               onChannelUpdated(ch);
+            } else if (type == 'presence' && onPresenceUpdated != null) {
+              final List<dynamic> ids =
+                  event['onlineUserIds'] as List<dynamic>? ?? <dynamic>[];
+              onPresenceUpdated(ids.whereType<String>().toSet());
+            } else if (type == 'typing' && onTypingUpdated != null) {
+              final String convId = event['conversationId'] as String? ?? '';
+              final String uid = event['userId'] as String? ?? '';
+              final bool isTyping = event['isTyping'] as bool? ?? false;
+              onTypingUpdated(convId, uid, isTyping);
             }
           } catch (_) {}
         },
         onError: (_) {},
         onDone: () {},
+      );
+    } catch (_) {}
+  }
+
+  void sendTyping(String conversationId, bool isTyping) {
+    try {
+      _channel?.sink.add(
+        jsonEncode(<String, dynamic>{
+          'type': 'typing',
+          'conversationId': conversationId,
+          'isTyping': isTyping,
+        }),
       );
     } catch (_) {}
   }
