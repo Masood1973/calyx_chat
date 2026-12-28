@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/calyx_models.dart';
 import '../services/auth_service.dart';
 import '../services/chat_service.dart';
+import '../services/sound_service.dart';
 
 enum AppSection { chats, calls, channels, files, settings }
 
@@ -85,6 +86,7 @@ class CalyxStore extends ChangeNotifier {
   }
 
   void clearIncomingCall({bool accepted = false}) {
+    SoundService.instance.stopRingtone();
     final IncomingCall? call = _incomingCall;
     if (call != null) {
       if (accepted) {
@@ -96,6 +98,7 @@ class CalyxStore extends ChangeNotifier {
   }
 
   void rejectIncomingCall() {
+    SoundService.instance.stopRingtone();
     final IncomingCall? call = _incomingCall;
     if (call == null) return;
     sendCallSignal(<String, dynamic>{
@@ -487,6 +490,9 @@ class CalyxStore extends ChangeNotifier {
         if (msg.senderId.isNotEmpty) {
           _applyPresence(_onlineUserIds, notify: false);
         }
+        if (isFromOther && _notificationsEnabled) {
+          SoundService.instance.playMessageReceived();
+        }
         notifyListeners();
       },
       onChannelUpdated: (ServerChannel ch) {
@@ -586,9 +592,13 @@ class CalyxStore extends ChangeNotifier {
             isVideo: isVideo,
             offerSdp: sdp,
           );
+          if (_notificationsEnabled) {
+            SoundService.instance.startIncomingRingtone();
+          }
           notifyListeners();
         } else if (type == 'call_end' &&
             _incomingCall?.callId == signal['callId']) {
+          SoundService.instance.stopRingtone();
           final IncomingCall missed = _incomingCall!;
           logCall(
             missed.caller,
@@ -1018,6 +1028,9 @@ class CalyxStore extends ChangeNotifier {
       lastTime: msg.timestamp,
       unreadCount: 0,
     );
+    if (_notificationsEnabled) {
+      SoundService.instance.playMessageSent();
+    }
     notifyListeners();
 
     if (conversationId.startsWith('dm_') && _authToken != null) {

@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
+import '../services/sound_service.dart';
 import '../services/webrtc_service.dart';
 import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
@@ -68,6 +69,11 @@ class _CallScreenState extends State<CallScreen> {
         incomingOffer: widget.incomingCall?.offerSdp,
       )..addListener(_onRtcChanged);
       _rtc!.start();
+      if (widget.incomingCall == null) {
+        SoundService.instance.startOutgoingRingtone();
+      } else {
+        SoundService.instance.stopRingtone();
+      }
     } else {
       _elapsedSeconds = _mode == CallMode.groupVideo
           ? 514
@@ -88,8 +94,12 @@ class _CallScreenState extends State<CallScreen> {
   void _onRtcChanged() {
     if (!mounted || _rtc == null) return;
     if (_rtc!.state == WebRtcCallState.connected && _timer == null) {
+      SoundService.instance.stopRingtone();
       _startTimer();
+    } else if (_rtc!.state == WebRtcCallState.error) {
+      SoundService.instance.stopRingtone();
     } else if (_rtc!.state == WebRtcCallState.ended && !_closing) {
+      SoundService.instance.stopRingtone();
       _closing = true;
       final String msg = _rtc!.statusMessage ?? 'Call ended';
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -116,12 +126,14 @@ class _CallScreenState extends State<CallScreen> {
   void _endCall() {
     if (_closing) return;
     _closing = true;
+    SoundService.instance.stopRingtone();
     _rtc?.hangUp();
     Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
+    SoundService.instance.stopRingtone();
     _timer?.cancel();
     _rtc?.removeListener(_onRtcChanged);
     _rtc?.dispose();
