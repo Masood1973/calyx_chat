@@ -40,6 +40,7 @@ class ChatDetailView extends StatefulWidget {
 
 class _ChatDetailViewState extends State<ChatDetailView> {
   final TextEditingController _composer = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final AudioRecorder _recorder = AudioRecorder();
   Timer? _typingTimer;
@@ -47,6 +48,13 @@ class _ChatDetailViewState extends State<ChatDetailView> {
   bool _sentTypingTrue = false;
   bool _isRecording = false;
   int _recordSeconds = 0;
+
+  ChatMessage? _replyingTo;
+  ChatMessage? _editingMessage;
+  bool _isSearching = false;
+  String _searchQuery = '';
+  bool _showEmojiBar = false;
+  bool _viewOnceMode = false;
 
   @override
   void dispose() {
@@ -57,6 +65,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
     }
     _recorder.dispose();
     _composer.dispose();
+    _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -185,71 +194,395 @@ class _ChatDetailViewState extends State<ChatDetailView> {
       _sentTypingTrue = false;
       widget.store.sendTyping(widget.conversation.id, false);
     }
-    widget.store.sendTextMessage(widget.conversation.id, text);
+    if (_editingMessage != null) {
+      widget.store.editMessage(
+        widget.conversation.id,
+        _editingMessage!.id,
+        text,
+      );
+      setState(() => _editingMessage = null);
+    } else if (_replyingTo != null) {
+      widget.store.sendReplyMessage(
+        widget.conversation.id,
+        text,
+        replyTo: _replyingTo!,
+      );
+      setState(() => _replyingTo = null);
+    } else {
+      widget.store.sendTextMessage(widget.conversation.id, text);
+    }
     _composer.clear();
     _scrollToBottom();
   }
 
-  Future<void> _pickAndSendAttachment() async {
+  Future<void> _showLocationDialog() async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController ctrl = TextEditingController(
+      text: 'Current Location (Live Share · 15 min)',
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Share Location', style: TextStyle(color: c.textPrimary)),
+        content: TextField(
+          controller: ctrl,
+          style: TextStyle(color: c.textPrimary),
+          decoration: const InputDecoration(labelText: 'Location / Address'),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final String loc = ctrl.text.trim();
+              if (loc.isNotEmpty) {
+                widget.store.sendLocationMessage(widget.conversation.id, loc);
+                _scrollToBottom();
+              }
+              Navigator.of(ctx).pop();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.accent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Share'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+  }
+
+  Future<void> _showShareContactDialog() async {
+    final CalyxColors c = context.calyx;
+    final List<Contact> contacts = widget.store.contacts;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Share Contact', style: TextStyle(color: c.textPrimary)),
+        content: SizedBox(
+          width: 340,
+          height: 260,
+          child: contacts.isEmpty
+              ? Center(
+                  child: Text(
+                    'No contacts available to share.',
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: contacts.length,
+                  itemBuilder: (BuildContext _, int i) {
+                    final Contact ct = contacts[i];
+                    return ListTile(
+                      leading: CalyxAvatar(contact: ct, radius: 18),
+                      title: Text(
+                        ct.name,
+                        style: TextStyle(color: c.textPrimary),
+                      ),
+                      subtitle: Text(
+                        ct.handle,
+                        style: TextStyle(color: c.textSecondary, fontSize: 12),
+                      ),
+                      onTap: () {
+                        widget.store.sendContactCardMessage(
+                          widget.conversation.id,
+                          ct,
+                        );
+                        _scrollToBottom();
+                        Navigator.of(ctx).pop();
+                      },
+                    );
+                  },
+                ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showCreatePollDialog() async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController qCtrl = TextEditingController();
+    final TextEditingController opt1Ctrl = TextEditingController();
+    final TextEditingController opt2Ctrl = TextEditingController();
+    final TextEditingController opt3Ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Create Poll', style: TextStyle(color: c.textPrimary)),
+        content: SizedBox(
+          width: 340,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: qCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(labelText: 'Question'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: opt1Ctrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(labelText: 'Option 1'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: opt2Ctrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(labelText: 'Option 2'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: opt3Ctrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(
+                  labelText: 'Option 3 (optional)',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final String q = qCtrl.text.trim();
+              final List<String> opts = <String>[
+                opt1Ctrl.text.trim(),
+                opt2Ctrl.text.trim(),
+                opt3Ctrl.text.trim(),
+              ].where((s) => s.isNotEmpty).toList();
+              if (q.isNotEmpty && opts.length >= 2) {
+                widget.store.sendPollMessage(widget.conversation.id, q, opts);
+                _scrollToBottom();
+                Navigator.of(ctx).pop();
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.accent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Send Poll'),
+          ),
+        ],
+      ),
+    );
+    qCtrl.dispose();
+    opt1Ctrl.dispose();
+    opt2Ctrl.dispose();
+    opt3Ctrl.dispose();
+  }
+
+  Future<void> _showCreateEventDialog() async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController titleCtrl = TextEditingController();
+    final TextEditingController timeCtrl = TextEditingController(
+      text: 'Tomorrow · 5:00 PM',
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Create Event', style: TextStyle(color: c.textPrimary)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              controller: titleCtrl,
+              style: TextStyle(color: c.textPrimary),
+              decoration: const InputDecoration(labelText: 'Event Title'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: timeCtrl,
+              style: TextStyle(color: c.textPrimary),
+              decoration: const InputDecoration(labelText: 'Date & Time'),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final String t = titleCtrl.text.trim();
+              final String dt = timeCtrl.text.trim();
+              if (t.isNotEmpty) {
+                widget.store.sendEventMessage(
+                  widget.conversation.id,
+                  t,
+                  dt.isNotEmpty ? dt : 'Upcoming',
+                );
+                _scrollToBottom();
+                Navigator.of(ctx).pop();
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.accent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Create Event'),
+          ),
+        ],
+      ),
+    );
+    titleCtrl.dispose();
+    timeCtrl.dispose();
+  }
+
+  Future<void> _pickAndSendAttachment({FileType? directType}) async {
+    FileType? chosen = directType;
+
+    if (chosen == null) {
+      final CalyxColors c = context.calyx;
+      final String? action = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: c.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (BuildContext ctx) {
+          return StatefulBuilder(
+            builder: (BuildContext bCtx, StateSetter setSheetState) {
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Text(
+                            'Share in Chat',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const Spacer(),
+                          FilterChip(
+                            label: const Text('View Once'),
+                            selected: _viewOnceMode,
+                            onSelected: (bool v) {
+                              setSheetState(() {});
+                              setState(() => _viewOnceMode = v);
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      GridView.count(
+                        crossAxisCount: 4,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 8,
+                        children: <Widget>[
+                          _AttachTile(
+                            icon: Icons.photo_library_rounded,
+                            label: 'Gallery',
+                            color: Colors.purpleAccent,
+                            onTap: () => Navigator.of(ctx).pop('gallery'),
+                          ),
+                          _AttachTile(
+                            icon: Icons.camera_alt_rounded,
+                            label: 'Camera',
+                            color: Colors.pinkAccent,
+                            onTap: () => Navigator.of(ctx).pop('camera'),
+                          ),
+                          _AttachTile(
+                            icon: Icons.description_rounded,
+                            label: 'Document',
+                            color: Colors.blueAccent,
+                            onTap: () => Navigator.of(ctx).pop('document'),
+                          ),
+                          _AttachTile(
+                            icon: Icons.audiotrack_rounded,
+                            label: 'Audio',
+                            color: Colors.orangeAccent,
+                            onTap: () => Navigator.of(ctx).pop('audio'),
+                          ),
+                          _AttachTile(
+                            icon: Icons.location_on_rounded,
+                            label: 'Location',
+                            color: Colors.green,
+                            onTap: () => Navigator.of(ctx).pop('location'),
+                          ),
+                          _AttachTile(
+                            icon: Icons.person_pin_rounded,
+                            label: 'Contact',
+                            color: Colors.teal,
+                            onTap: () => Navigator.of(ctx).pop('contact'),
+                          ),
+                          _AttachTile(
+                            icon: Icons.poll_rounded,
+                            label: 'Poll',
+                            color: c.accent,
+                            onTap: () => Navigator.of(ctx).pop('poll'),
+                          ),
+                          _AttachTile(
+                            icon: Icons.event_rounded,
+                            label: 'Event',
+                            color: Colors.indigoAccent,
+                            onTap: () => Navigator.of(ctx).pop('event'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      if (action == null || !mounted) return;
+      if (action == 'location') {
+        await _showLocationDialog();
+        return;
+      } else if (action == 'contact') {
+        await _showShareContactDialog();
+        return;
+      } else if (action == 'poll') {
+        await _showCreatePollDialog();
+        return;
+      } else if (action == 'event') {
+        await _showCreateEventDialog();
+        return;
+      } else if (action == 'gallery' || action == 'camera') {
+        chosen = FileType.media;
+      } else if (action == 'audio') {
+        chosen = FileType.audio;
+      } else {
+        chosen = FileType.any;
+      }
+    }
+
     if (!widget.store.isAuthenticated ||
         !widget.conversation.id.startsWith('dm_')) {
       widget.store.sendSampleAttachment(widget.conversation.id);
       _scrollToBottom();
       return;
     }
-
-    final CalyxColors c = context.calyx;
-    final FileType? chosen = await showModalBottomSheet<FileType>(
-      context: context,
-      backgroundColor: c.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (BuildContext ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                ListTile(
-                  leading: Icon(Icons.photo_library_rounded, color: c.accent),
-                  title: Text(
-                    'Photo or Video Clip',
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'JPG, PNG, GIF, MP4, MOV, WebM',
-                    style: TextStyle(color: c.textSecondary, fontSize: 12),
-                  ),
-                  onTap: () => Navigator.of(ctx).pop(FileType.media),
-                ),
-                ListTile(
-                  leading: Icon(Icons.description_rounded, color: c.accent),
-                  title: Text(
-                    'Document / File',
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'PDF, DOCX, ZIP, TXT, or any file',
-                    style: TextStyle(color: c.textSecondary, fontSize: 12),
-                  ),
-                  onTap: () => Navigator.of(ctx).pop(FileType.any),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (chosen == null) return;
 
     final FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: chosen,
@@ -498,82 +831,102 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                 icon: Icon(Icons.more_vert_rounded, color: c.textSecondary),
                 tooltip: 'Chat Options',
                 color: c.surface,
-                onSelected: (String value) async {
-                  if (value == 'clear') {
-                    final bool? confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (BuildContext ctx) => AlertDialog(
-                        backgroundColor: c.surface,
-                        title: Text(
-                          'Clear Chat Messages?',
-                          style: TextStyle(color: c.textPrimary),
-                        ),
-                        content: Text(
-                          'This will clear all messages in this chat window.',
-                          style: TextStyle(color: c.textSecondary),
-                        ),
-                        actions: <Widget>[
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancel'),
-                          ),
-                          ElevatedButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.redAccent,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('Clear'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true) {
-                      await widget.store.clearConversationMessages(
-                        widget.conversation.id,
-                      );
-                    }
-                  } else if (value == 'close') {
-                    widget.store.closeActiveConversation();
-                    if (widget.showBackButton && context.mounted) {
-                      Navigator.of(context).maybePop();
-                    }
-                  }
-                },
+                onSelected: (String value) => _handleHeaderMenu(context, value),
                 itemBuilder: (BuildContext ctx) => <PopupMenuEntry<String>>[
                   PopupMenuItem<String>(
+                    value: 'info',
+                    child: _MenuRow(
+                      icon: Icons.person_outline_rounded,
+                      label: contact.isGroup ? 'Group info' : 'View contact',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'search',
+                    child: _MenuRow(
+                      icon: Icons.search_rounded,
+                      label: 'Search',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'media',
+                    child: _MenuRow(
+                      icon: Icons.perm_media_outlined,
+                      label: 'Media, links, and docs',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'mute',
+                    child: _MenuRow(
+                      icon: contact.muted
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_off_outlined,
+                      label: contact.muted
+                          ? 'Unmute notifications'
+                          : 'Mute notifications',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'disappearing',
+                    child: _MenuRow(
+                      icon: Icons.timer_outlined,
+                      label: 'Disappearing messages',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'wallpaper',
+                    child: _MenuRow(
+                      icon: Icons.palette_outlined,
+                      label: 'Wallpaper & Theme',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'list',
+                    child: _MenuRow(
+                      icon: Icons.playlist_add_rounded,
+                      label: 'Add to list',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'export',
+                    child: _MenuRow(
+                      icon: Icons.ios_share_rounded,
+                      label: 'Export chat',
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'block',
+                    child: _MenuRow(
+                      icon: Icons.block_rounded,
+                      label: contact.blocked
+                          ? 'Unblock ${contact.name.split(' ').first}'
+                          : (contact.isGroup ? 'Exit group' : 'Block / Report'),
+                      color: Colors.redAccent,
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
                     value: 'clear',
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.delete_sweep_outlined,
-                          size: 18,
-                          color: c.textPrimary,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'Clear Messages',
-                          style: TextStyle(color: c.textPrimary),
-                        ),
-                      ],
+                    child: _MenuRow(
+                      icon: Icons.delete_sweep_outlined,
+                      label: 'Clear Messages',
+                      color: c.textPrimary,
                     ),
                   ),
                   if (!widget.showBackButton)
                     PopupMenuItem<String>(
                       value: 'close',
-                      child: Row(
-                        children: <Widget>[
-                          Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: c.textPrimary,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Close Chat Window',
-                            style: TextStyle(color: c.textPrimary),
-                          ),
-                        ],
+                      child: _MenuRow(
+                        icon: Icons.close_rounded,
+                        label: 'Close Chat Window',
+                        color: c.textPrimary,
                       ),
                     ),
                 ],
@@ -581,6 +934,42 @@ class _ChatDetailViewState extends State<ChatDetailView> {
             ],
           ),
         ),
+        // Inline Search Bar
+        if (_isSearching)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: c.surface,
+              border: Border(bottom: BorderSide(color: c.cardBorder)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    autofocus: true,
+                    onChanged: (String v) => setState(() => _searchQuery = v),
+                    style: TextStyle(color: c.textPrimary, fontSize: 13.5),
+                    decoration: const InputDecoration(
+                      hintText: 'Search messages in this chat...',
+                      isDense: true,
+                      prefixIcon: Icon(Icons.search_rounded, size: 18),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() {
+                      _isSearching = false;
+                      _searchQuery = '';
+                    });
+                  },
+                  icon: Icon(Icons.close_rounded, color: c.textSecondary),
+                ),
+              ],
+            ),
+          ),
         // E2E encrypted banner strip
         if (widget.store.security.e2eEncrypted)
           Container(
@@ -594,7 +983,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                   Icon(Icons.lock_rounded, size: 12, color: c.bannerText),
                   const SizedBox(width: 6),
                   Text(
-                    'End-to-End Encrypted · Disappearing: ${widget.store.security.disappearingMessages}',
+                    'End-to-End Encrypted · Disappearing: ${widget.conversation.disappearingTimer ?? widget.store.security.disappearingMessages}',
                     style: TextStyle(
                       color: c.bannerText,
                       fontSize: 11.5,
@@ -605,51 +994,283 @@ class _ChatDetailViewState extends State<ChatDetailView> {
               ),
             ),
           ),
-        // Messages stream
-        Expanded(
-          child: Container(
-            color: c.canvas,
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              itemCount: messages.length + 1,
-              itemBuilder: (BuildContext context, int index) {
-                if (index == 0) {
-                  return Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 14),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.surfaceElevated,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+        // Pinned message banner
+        if (widget.conversation.pinnedMessageId != null)
+          Builder(
+            builder: (BuildContext _) {
+              final ChatMessage? pinned = messages
+                  .where((m) => m.id == widget.conversation.pinnedMessageId)
+                  .firstOrNull;
+              if (pinned == null) return const SizedBox.shrink();
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  border: Border(bottom: BorderSide(color: c.cardBorder)),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.push_pin_rounded, size: 15, color: c.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
                       child: Text(
-                        'Today',
+                        'Pinned: ${pinned.text.isNotEmpty ? pinned.text : (pinned.fileName ?? 'Attachment')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 11.5,
+                          color: c.textPrimary,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                  );
-                }
+                    InkWell(
+                      onTap: () => widget.store.toggleMessagePin(
+                        widget.conversation.id,
+                        pinned.id,
+                      ),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: c.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        // Messages stream
+        Expanded(
+          child: Builder(
+            builder: (BuildContext context) {
+              final List<ChatMessage> visibleMessages =
+                  _searchQuery.trim().isEmpty
+                  ? messages
+                  : messages
+                        .where(
+                          (m) => m.text.toLowerCase().contains(
+                            _searchQuery.trim().toLowerCase(),
+                          ),
+                        )
+                        .toList();
+              final Color canvasColor =
+                  switch (widget.conversation.wallpaperId) {
+                    'mint' => c.accent.withValues(alpha: 0.08),
+                    'midnight' => const Color(0xFF0A141E),
+                    'sand' => const Color(
+                      0xFFF5EFE6,
+                    ).withValues(alpha: context.isDark ? 0.08 : 0.95),
+                    _ => c.canvas,
+                  };
+              final Color? themeBubbleColor =
+                  widget.conversation.themeColorValue != null
+                  ? Color(widget.conversation.themeColorValue!)
+                  : null;
+              return Container(
+                color: canvasColor,
+                child: ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  itemCount: visibleMessages.length + 1,
+                  itemBuilder: (BuildContext context, int index) {
+                    if (index == 0) {
+                      return Center(
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surfaceElevated,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            _searchQuery.trim().isNotEmpty
+                                ? '${visibleMessages.length} matching messages'
+                                : 'Today',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
 
-                final ChatMessage msg = messages[index - 1];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _MessageRow(message: msg),
-                );
-              },
-            ),
+                    final ChatMessage msg = visibleMessages[index - 1];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _MessageRow(
+                        message: msg,
+                        outgoingOverrideColor: themeBubbleColor,
+                        onSwipeReply: () {
+                          setState(() {
+                            _editingMessage = null;
+                            _replyingTo = msg;
+                          });
+                        },
+                        onLongPress: () => _showMessageActions(context, msg),
+                        onVotePoll: (String opt) => widget.store.votePoll(
+                          widget.conversation.id,
+                          msg.id,
+                          opt,
+                        ),
+                        onRsvpEvent: (String status) => widget.store.rsvpEvent(
+                          widget.conversation.id,
+                          msg.id,
+                          status,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
           ),
         ),
+        // Group @mention quick strip
+        if (contact.isGroup && _composer.text.endsWith('@'))
+          Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            color: c.surface,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: widget.store.contacts
+                  .where((ct) => !ct.isGroup)
+                  .take(6)
+                  .map(
+                    (Contact ct) => Padding(
+                      padding: const EdgeInsets.only(
+                        right: 8,
+                        top: 4,
+                        bottom: 4,
+                      ),
+                      child: ActionChip(
+                        label: Text('@${ct.name.split(' ').first}'),
+                        onPressed: () {
+                          final String next =
+                              '${_composer.text}${ct.name.split(' ').first} ';
+                          _composer.value = TextEditingValue(
+                            text: next,
+                            selection: TextSelection.collapsed(
+                              offset: next.length,
+                            ),
+                          );
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        // Quick Emoji & Sticker Strip
+        if (_showEmojiBar)
+          Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: c.surface,
+              border: Border(top: BorderSide(color: c.cardBorder)),
+            ),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children:
+                  const <String>[
+                    '👍',
+                    '❤️',
+                    '😂',
+                    '😮',
+                    '😢',
+                    '🙏',
+                    '🔥',
+                    '🎉',
+                    '👏',
+                    '💯',
+                    '🌿',
+                    '✨',
+                  ].map((String e) {
+                    return IconButton(
+                      onPressed: () {
+                        final String next = '${_composer.text}$e';
+                        _composer.value = TextEditingValue(
+                          text: next,
+                          selection: TextSelection.collapsed(
+                            offset: next.length,
+                          ),
+                        );
+                      },
+                      icon: Text(e, style: const TextStyle(fontSize: 20)),
+                    );
+                  }).toList(),
+            ),
+          ),
+        // Reply / Edit Banner
+        if (_replyingTo != null || _editingMessage != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: c.surfaceElevated,
+              border: Border(top: BorderSide(color: c.cardBorder)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  _editingMessage != null
+                      ? Icons.edit_rounded
+                      : Icons.reply_rounded,
+                  size: 16,
+                  color: c.accent,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        _editingMessage != null
+                            ? 'Editing message'
+                            : 'Replying to ${_replyingTo!.senderName}',
+                        style: TextStyle(
+                          color: c.accent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        (_editingMessage ?? _replyingTo!).text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: c.textSecondary, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => setState(() {
+                    _replyingTo = null;
+                    _editingMessage = null;
+                    _composer.clear();
+                  }),
+                  icon: Icon(Icons.close_rounded, size: 17, color: c.textMuted),
+                ),
+              ],
+            ),
+          ),
         // Bottom message composer bar
         Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          padding: const EdgeInsets.fromLTRB(8, 8, 12, 10),
           decoration: BoxDecoration(
             color: c.surface,
             border: Border(top: BorderSide(color: c.cardBorder)),
@@ -704,9 +1325,15 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                 : Row(
                     children: <Widget>[
                       IconButton(
-                        onPressed: _startRecording,
-                        icon: Icon(Icons.mic_none_rounded, color: c.accent),
-                        tooltip: 'Record voice note',
+                        onPressed: () =>
+                            setState(() => _showEmojiBar = !_showEmojiBar),
+                        icon: Icon(
+                          _showEmojiBar
+                              ? Icons.keyboard_rounded
+                              : Icons.emoji_emotions_outlined,
+                          color: c.textSecondary,
+                        ),
+                        tooltip: 'Emoji & Stickers',
                       ),
                       IconButton(
                         onPressed: _pickAndSendAttachment,
@@ -714,21 +1341,34 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                           Icons.attach_file_rounded,
                           color: c.textSecondary,
                         ),
-                        tooltip: 'Send photo, video, or document',
+                        tooltip: 'Attachments, Polls, Events, Location',
+                      ),
+                      IconButton(
+                        onPressed: () =>
+                            _pickAndSendAttachment(directType: FileType.media),
+                        icon: Icon(
+                          Icons.camera_alt_outlined,
+                          color: c.textSecondary,
+                        ),
+                        tooltip: 'Camera / Media',
                       ),
                       Expanded(
                         child: TextField(
                           controller: _composer,
                           textInputAction: TextInputAction.send,
-                          onChanged: _onComposerChanged,
+                          onChanged: (String v) {
+                            _onComposerChanged(v);
+                            if (contact.isGroup) setState(() {});
+                          },
                           onSubmitted: (_) => _send(),
                           style: TextStyle(
                             color: c.textPrimary,
                             fontSize: 14.5,
                           ),
                           decoration: InputDecoration(
-                            hintText:
-                                'Type message to ${contact.name.split(' ').first}...',
+                            hintText: contact.isGroup
+                                ? 'Message ${contact.name} (type @ to mention)...'
+                                : 'Type message to ${contact.name.split(' ').first}...',
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 14,
@@ -752,7 +1392,11 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      IconButton(
+                        onPressed: _startRecording,
+                        icon: Icon(Icons.mic_none_rounded, color: c.accent),
+                        tooltip: 'Record voice note',
+                      ),
                       InkWell(
                         onTap: _send,
                         borderRadius: BorderRadius.circular(22),
@@ -777,17 +1421,705 @@ class _ChatDetailViewState extends State<ChatDetailView> {
       ],
     );
   }
+
+  Future<void> _handleHeaderMenu(BuildContext context, String value) async {
+    final CalyxColors c = context.calyx;
+    final Contact contact = widget.conversation.contact;
+    switch (value) {
+      case 'info':
+        _openContactInfo(context);
+      case 'search':
+        setState(() => _isSearching = !_isSearching);
+      case 'media':
+        await _showMediaLinksDocsDialog(context);
+      case 'mute':
+        if (contact.muted) {
+          widget.store.setConversationMute(
+            widget.conversation.id,
+            muted: false,
+          );
+        } else {
+          await _showMuteDialog(context);
+        }
+      case 'disappearing':
+        await _showDisappearingDialog(context);
+      case 'wallpaper':
+        await _showWallpaperThemeDialog(context);
+      case 'list':
+        await _showAddToListDialog(context);
+      case 'export':
+        final String text = widget.store.exportConversationText(
+          widget.conversation.id,
+        );
+        await Clipboard.setData(ClipboardData(text: text));
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chat exported to clipboard')),
+        );
+      case 'block':
+        widget.store.toggleBlockContact(contact.id);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              contact.blocked
+                  ? '${contact.name} unblocked'
+                  : (contact.isGroup
+                        ? 'Left group ${contact.name}'
+                        : '${contact.name} blocked'),
+            ),
+          ),
+        );
+      case 'clear':
+        final bool? confirmed = await showDialog<bool>(
+          context: context,
+          builder: (BuildContext ctx) => AlertDialog(
+            backgroundColor: c.surface,
+            title: Text(
+              'Clear Chat Messages?',
+              style: TextStyle(color: c.textPrimary),
+            ),
+            content: Text(
+              'This will clear all messages in this chat window.',
+              style: TextStyle(color: c.textSecondary),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Clear'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true) {
+          await widget.store.clearConversationMessages(widget.conversation.id);
+        }
+      case 'close':
+        widget.store.closeActiveConversation();
+        if (widget.showBackButton && context.mounted) {
+          Navigator.of(context).maybePop();
+        }
+    }
+  }
+
+  Future<void> _showMediaLinksDocsDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final List<ChatMessage> msgs = widget.conversation.messages;
+    final List<ChatMessage> media = msgs
+        .where(
+          (m) => m.type == MessageType.image || m.type == MessageType.video,
+        )
+        .toList();
+    final List<ChatMessage> docs = msgs
+        .where(
+          (m) => m.type == MessageType.file || m.type == MessageType.voiceNote,
+        )
+        .toList();
+    final List<ChatMessage> links = msgs
+        .where((m) => m.text.contains('http://') || m.text.contains('https://'))
+        .toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => DefaultTabController(
+        length: 3,
+        child: AlertDialog(
+          backgroundColor: c.surface,
+          title: Text(
+            'Media, Links & Docs',
+            style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+          ),
+          content: SizedBox(
+            width: 380,
+            height: 320,
+            child: Column(
+              children: <Widget>[
+                TabBar(
+                  labelColor: c.accent,
+                  unselectedLabelColor: c.textSecondary,
+                  tabs: <Widget>[
+                    Tab(text: 'Media (${media.length})'),
+                    Tab(text: 'Docs (${docs.length})'),
+                    Tab(text: 'Links (${links.length})'),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: TabBarView(
+                    children: <Widget>[
+                      _SharedListTab(items: media, emptyText: 'No media yet'),
+                      _SharedListTab(items: docs, emptyText: 'No docs yet'),
+                      _SharedListTab(items: links, emptyText: 'No links yet'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showMuteDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => SimpleDialog(
+        backgroundColor: c.surface,
+        title: Text(
+          'Mute Notifications',
+          style: TextStyle(color: c.textPrimary),
+        ),
+        children: <String>['8 Hours', '1 Week', 'Always'].map((String dur) {
+          return SimpleDialogOption(
+            onPressed: () {
+              widget.store.setConversationMute(
+                widget.conversation.id,
+                muted: true,
+                label: dur,
+              );
+              Navigator.of(ctx).pop();
+            },
+            child: Text(dur, style: TextStyle(color: c.textPrimary)),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Future<void> _showDisappearingDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => SimpleDialog(
+        backgroundColor: c.surface,
+        title: Text(
+          'Disappearing Messages',
+          style: TextStyle(color: c.textPrimary),
+        ),
+        children: <String>['Off', '24 Hours', '7 Days', '90 Days'].map((
+          String t,
+        ) {
+          return SimpleDialogOption(
+            onPressed: () {
+              widget.store.setConversationDisappearingTimer(
+                widget.conversation.id,
+                t,
+              );
+              Navigator.of(ctx).pop();
+            },
+            child: Text(t, style: TextStyle(color: c.textPrimary)),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Future<void> _showWallpaperThemeDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text(
+          'Wallpaper & Chat Theme',
+          style: TextStyle(color: c.textPrimary),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Wallpaper',
+              style: TextStyle(
+                color: c.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: <String>['default', 'mint', 'midnight', 'sand'].map((
+                String wp,
+              ) {
+                return ChoiceChip(
+                  label: Text(wp.toUpperCase()),
+                  selected:
+                      (widget.conversation.wallpaperId ?? 'default') == wp,
+                  onSelected: (_) {
+                    widget.store.setConversationWallpaper(
+                      widget.conversation.id,
+                      wp,
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Bubble Accent',
+              style: TextStyle(
+                color: c.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              children:
+                  const <int>[
+                    0xFF0E7C5B,
+                    0xFF1E6091,
+                    0xFF6B21A8,
+                    0xFFB45309,
+                  ].map((int col) {
+                    return InkWell(
+                      onTap: () {
+                        widget.store.setConversationTheme(
+                          widget.conversation.id,
+                          col,
+                        );
+                        Navigator.of(ctx).pop();
+                      },
+                      child: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: Color(col),
+                      ),
+                    );
+                  }).toList(),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddToListDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => SimpleDialog(
+        backgroundColor: c.surface,
+        title: Text('Add to List', style: TextStyle(color: c.textPrimary)),
+        children: <String>['Work', 'Family', 'Friends', 'VIP'].map((String l) {
+          return SimpleDialogOption(
+            onPressed: () {
+              widget.store.setContactCustomList(
+                widget.conversation.contact.id,
+                l,
+              );
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text('Added to $l list')));
+            },
+            child: Text(l, style: TextStyle(color: c.textPrimary)),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Future<void> _showMessageActions(
+    BuildContext context,
+    ChatMessage msg,
+  ) async {
+    final CalyxColors c = context.calyx;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: const <String>['👍', '❤️', '😂', '😮', '😢', '🙏']
+                      .map(
+                        (String emoji) => InkWell(
+                          onTap: () {
+                            widget.store.toggleMessageReaction(
+                              widget.conversation.id,
+                              msg.id,
+                              emoji,
+                            );
+                            Navigator.of(ctx).pop();
+                          },
+                          borderRadius: BorderRadius.circular(20),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 24),
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.reply_rounded, color: c.textPrimary),
+                  title: Text('Reply', style: TextStyle(color: c.textPrimary)),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    setState(() {
+                      _editingMessage = null;
+                      _replyingTo = msg;
+                    });
+                  },
+                ),
+                if (widget.conversation.contact.isGroup && !msg.isMe)
+                  ListTile(
+                    leading: Icon(
+                      Icons.reply_all_rounded,
+                      color: c.textPrimary,
+                    ),
+                    title: Text(
+                      'Reply Privately',
+                      style: TextStyle(color: c.textPrimary),
+                    ),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Private reply to ${msg.senderName} ready',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ListTile(
+                  leading: Icon(Icons.forward_rounded, color: c.textPrimary),
+                  title: Text(
+                    'Forward',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _showForwardDialog(context, msg);
+                  },
+                ),
+                if (msg.text.isNotEmpty)
+                  ListTile(
+                    leading: Icon(Icons.copy_rounded, color: c.textPrimary),
+                    title: Text('Copy', style: TextStyle(color: c.textPrimary)),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: msg.text));
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                ListTile(
+                  leading: Icon(Icons.push_pin_outlined, color: c.textPrimary),
+                  title: Text(
+                    msg.isPinned ? 'Unpin' : 'Pin',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  onTap: () {
+                    widget.store.toggleMessagePin(
+                      widget.conversation.id,
+                      msg.id,
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+                ListTile(
+                  leading: Icon(
+                    msg.isStarred
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    color: c.accent,
+                  ),
+                  title: Text(
+                    msg.isStarred ? 'Unstar' : 'Star',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  onTap: () {
+                    widget.store.toggleMessageStar(
+                      widget.conversation.id,
+                      msg.id,
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+                if (msg.isMe && msg.type == MessageType.text)
+                  ListTile(
+                    leading: Icon(Icons.edit_outlined, color: c.textPrimary),
+                    title: Text('Edit', style: TextStyle(color: c.textPrimary)),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      setState(() {
+                        _replyingTo = null;
+                        _editingMessage = msg;
+                        _composer.text = msg.text;
+                      });
+                    },
+                  ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.info_outline_rounded,
+                    color: Colors.blueAccent,
+                  ),
+                  title: Text('Info', style: TextStyle(color: c.textPrimary)),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _showMessageInfoDialog(context, msg);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: Colors.redAccent,
+                  ),
+                  title: const Text(
+                    'Delete',
+                    style: TextStyle(color: Colors.redAccent),
+                  ),
+                  onTap: () {
+                    widget.store.deleteMessage(
+                      widget.conversation.id,
+                      msg.id,
+                      forEveryone: msg.isMe,
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showForwardDialog(BuildContext context, ChatMessage msg) async {
+    final CalyxColors c = context.calyx;
+    final List<Conversation> targets = widget.store.conversations
+        .where((conv) => conv.id != widget.conversation.id)
+        .toList();
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Forward to...', style: TextStyle(color: c.textPrimary)),
+        content: SizedBox(
+          width: 320,
+          height: 220,
+          child: targets.isEmpty
+              ? Center(
+                  child: Text(
+                    'No other conversations available.',
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: targets.length,
+                  itemBuilder: (BuildContext _, int i) {
+                    final Conversation conv = targets[i];
+                    return ListTile(
+                      leading: CalyxAvatar(contact: conv.contact, radius: 18),
+                      title: Text(
+                        conv.contact.name,
+                        style: TextStyle(color: c.textPrimary),
+                      ),
+                      onTap: () {
+                        widget.store.forwardMessage(conv.id, msg);
+                        Navigator.of(ctx).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Forwarded to ${conv.contact.name}'),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showMessageInfoDialog(
+    BuildContext context,
+    ChatMessage msg,
+  ) async {
+    final CalyxColors c = context.calyx;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Message Info', style: TextStyle(color: c.textPrimary)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Delivered: ${msg.timestamp}',
+              style: TextStyle(color: c.textPrimary),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Read: ${msg.isRead ? msg.timestamp : 'Pending'}',
+              style: TextStyle(color: c.textSecondary),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 10),
+        Text(label, style: TextStyle(color: color)),
+      ],
+    );
+  }
+}
+
+class _AttachTile extends StatelessWidget {
+  const _AttachTile({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: color.withValues(alpha: 0.16),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(height: 6),
+          Text(label, style: TextStyle(color: c.textPrimary, fontSize: 11.5)),
+        ],
+      ),
+    );
+  }
+}
+
+class _SharedListTab extends StatelessWidget {
+  const _SharedListTab({required this.items, required this.emptyText});
+
+  final List<ChatMessage> items;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    if (items.isEmpty) {
+      return Center(
+        child: Text(emptyText, style: TextStyle(color: c.textSecondary)),
+      );
+    }
+    return ListView.builder(
+      itemCount: items.length,
+      itemBuilder: (BuildContext _, int i) {
+        final ChatMessage m = items[i];
+        return ListTile(
+          dense: true,
+          title: Text(
+            m.fileName ?? m.text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: c.textPrimary),
+          ),
+          subtitle: Text(
+            '${m.senderName} · ${m.timestamp}',
+            style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _MessageRow extends StatelessWidget {
-  const _MessageRow({required this.message});
+  const _MessageRow({
+    required this.message,
+    this.outgoingOverrideColor,
+    this.onSwipeReply,
+    this.onLongPress,
+    this.onVotePoll,
+    this.onRsvpEvent,
+  });
 
   final ChatMessage message;
+  final Color? outgoingOverrideColor;
+  final VoidCallback? onSwipeReply;
+  final VoidCallback? onLongPress;
+  final void Function(String option)? onVotePoll;
+  final void Function(String status)? onRsvpEvent;
 
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
     final bool isMe = message.isMe;
+    final Color bubbleColor = isMe
+        ? (outgoingOverrideColor ?? c.outgoingBubble)
+        : c.incomingBubble;
 
     Widget bubble;
     switch (message.type) {
@@ -797,12 +2129,191 @@ class _MessageRow extends StatelessWidget {
       case MessageType.image:
       case MessageType.video:
         bubble = _MediaAttachmentBubble(message: message);
+      case MessageType.poll:
+        bubble = Container(
+          constraints: const BoxConstraints(maxWidth: 340),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: bubbleColor,
+            borderRadius: BorderRadius.circular(16),
+            border: isMe ? null : Border.all(color: c.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '📊 ${message.text}',
+                style: TextStyle(
+                  color: isMe ? c.outgoingText : c.incomingText,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...message.pollOptions.map((String opt) {
+                final int votes = message.pollVotes[opt] ?? 0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: InkWell(
+                    onTap: () => onVotePoll?.call(opt),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              opt,
+                              style: TextStyle(
+                                color: isMe ? c.outgoingText : c.incomingText,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '$votes',
+                            style: TextStyle(
+                              color: isMe ? c.outgoingText : c.accent,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        );
+      case MessageType.event:
+        bubble = Container(
+          constraints: const BoxConstraints(maxWidth: 340),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: bubbleColor,
+            borderRadius: BorderRadius.circular(16),
+            border: isMe ? null : Border.all(color: c.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '📅 ${message.text}',
+                style: TextStyle(
+                  color: isMe ? c.outgoingText : c.incomingText,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                message.eventDateTime ?? '',
+                style: TextStyle(
+                  color: isMe
+                      ? c.outgoingText.withValues(alpha: 0.8)
+                      : c.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: <String>['Going', 'Maybe', "Can't Go"].map((
+                  String s,
+                ) {
+                  final bool selected = message.eventRsvpStatus == s;
+                  return ChoiceChip(
+                    label: Text(s, style: const TextStyle(fontSize: 11.5)),
+                    selected: selected,
+                    onSelected: (_) => onRsvpEvent?.call(s),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        );
+      case MessageType.location:
+        bubble = Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: bubbleColor,
+            borderRadius: BorderRadius.circular(16),
+            border: isMe ? null : Border.all(color: c.cardBorder),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.location_on_rounded, color: Colors.redAccent),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  message.locationLabel ?? message.text,
+                  style: TextStyle(
+                    color: isMe ? c.outgoingText : c.incomingText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      case MessageType.contactCard:
+        bubble = Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: bubbleColor,
+            borderRadius: BorderRadius.circular(16),
+            border: isMe ? null : Border.all(color: c.cardBorder),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const CircleAvatar(
+                radius: 16,
+                child: Icon(Icons.person_rounded, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    message.sharedContactName ?? message.text,
+                    style: TextStyle(
+                      color: isMe ? c.outgoingText : c.incomingText,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    message.sharedContactPhone ?? '',
+                    style: TextStyle(
+                      color: isMe
+                          ? c.outgoingText.withValues(alpha: 0.78)
+                          : c.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
       case MessageType.text:
         bubble = Container(
           constraints: const BoxConstraints(maxWidth: 380),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isMe ? c.outgoingBubble : c.incomingBubble,
+            color: bubbleColor,
             borderRadius: BorderRadius.only(
               topLeft: const Radius.circular(18),
               topRight: const Radius.circular(18),
@@ -814,6 +2325,43 @@ class _MessageRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
+              if (message.replyToText != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border(left: BorderSide(color: c.accent, width: 3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        message.replyToSender ?? '',
+                        style: TextStyle(
+                          color: c.accent,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                      Text(
+                        message.replyToText!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isMe
+                              ? c.outgoingText.withValues(alpha: 0.85)
+                              : c.textSecondary,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Text(
                 message.text,
                 style: TextStyle(
@@ -826,6 +2374,25 @@ class _MessageRow extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
+                  if (message.isStarred) ...<Widget>[
+                    Icon(
+                      Icons.star_rounded,
+                      size: 12,
+                      color: isMe ? Colors.amberAccent : c.accent,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  if (message.isEdited) ...<Widget>[
+                    Text(
+                      'Edited · ',
+                      style: TextStyle(
+                        color: isMe
+                            ? c.outgoingText.withValues(alpha: 0.7)
+                            : c.textMuted,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
                   Text(
                     message.timestamp,
                     style: TextStyle(
@@ -852,23 +2419,64 @@ class _MessageRow extends StatelessWidget {
         );
     }
 
-    return Row(
-      mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: <Widget>[
-        if (!isMe) ...<Widget>[
-          ClipOval(
-            child: Image.asset(
-              message.senderAvatar,
-              width: 28,
-              height: 28,
-              fit: BoxFit.cover,
-            ),
+    return GestureDetector(
+      onLongPress: onLongPress,
+      onHorizontalDragEnd: (DragEndDetails details) {
+        if ((details.primaryVelocity ?? 0) > 250) {
+          onSwipeReply?.call();
+        }
+      },
+      child: Column(
+        crossAxisAlignment: isMe
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: isMe
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              if (!isMe) ...<Widget>[
+                ClipOval(
+                  child: Image.asset(
+                    message.senderAvatar,
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(child: bubble),
+            ],
           ),
-          const SizedBox(width: 8),
+          if (message.reactions.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: 3, left: isMe ? 0 : 36),
+              child: Wrap(
+                spacing: 4,
+                children: message.reactions.entries.map((e) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: c.cardBorder),
+                    ),
+                    child: Text(
+                      '${e.key} ${e.value}',
+                      style: TextStyle(color: c.textPrimary, fontSize: 11),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
         ],
-        Flexible(child: bubble),
-      ],
+      ),
     );
   }
 }

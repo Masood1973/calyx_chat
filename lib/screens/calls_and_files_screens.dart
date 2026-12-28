@@ -6,18 +6,44 @@ import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
 import 'call_screen.dart';
 
-class CallsScreen extends StatelessWidget {
+class CallsScreen extends StatefulWidget {
   const CallsScreen({super.key, required this.store});
 
   final CalyxStore store;
 
   @override
+  State<CallsScreen> createState() => _CallsScreenState();
+}
+
+class _CallsScreenState extends State<CallsScreen> {
+  bool _isSearching = false;
+  String _searchQuery = '';
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
+    final CalyxStore store = widget.store;
     final Contact? primary = store.contacts.firstOrNull;
     final Contact? group =
         store.contacts.where((Contact item) => item.isGroup).firstOrNull ??
         primary;
+
+    final List<CallRecord> filteredRecords = _searchQuery.trim().isEmpty
+        ? store.callRecords
+        : store.callRecords
+              .where(
+                (r) => r.contact.name.toLowerCase().contains(
+                  _searchQuery.trim().toLowerCase(),
+                ),
+              )
+              .toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -35,7 +61,113 @@ class CallsScreen extends StatelessWidget {
             ),
             const Spacer(),
             const EncryptedBanner(text: 'HD Encrypted'),
+            const SizedBox(width: 4),
+            IconButton(
+              onPressed: () {
+                setState(() {
+                  _isSearching = !_isSearching;
+                  if (!_isSearching) {
+                    _searchQuery = '';
+                    _searchCtrl.clear();
+                  }
+                });
+              },
+              icon: Icon(Icons.search_rounded, color: c.textPrimary),
+              tooltip: 'Search call history',
+            ),
+            PopupMenuButton<String>(
+              icon: Icon(Icons.more_vert_rounded, color: c.textSecondary),
+              color: c.surface,
+              onSelected: (String value) {
+                if (value == 'clear') {
+                  store.clearCallLog();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Call log cleared')),
+                  );
+                } else if (value == 'scheduled') {
+                  _showScheduledCallsDialog(context);
+                } else if (value == 'settings') {
+                  _showCallSettingsDialog(context);
+                }
+              },
+              itemBuilder: (BuildContext ctx) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: 'scheduled',
+                  child: Text(
+                    'Scheduled calls (${store.scheduledCalls.length})',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'settings',
+                  child: Text(
+                    'Call settings',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem<String>(
+                  value: 'clear',
+                  child: Text(
+                    'Clear call log',
+                    style: TextStyle(color: Colors.redAccent),
+                  ),
+                ),
+              ],
+            ),
           ],
+        ),
+        if (_isSearching) ...<Widget>[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _searchCtrl,
+            autofocus: true,
+            onChanged: (String v) => setState(() => _searchQuery = v),
+            style: TextStyle(color: c.textPrimary),
+            decoration: const InputDecoration(
+              hintText: 'Search call history...',
+              prefixIcon: Icon(Icons.search_rounded, size: 18),
+              isDense: true,
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        // Quick Action Shortcuts (New Call, Schedule, Keypad, Favorites, Call Link)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: <Widget>[
+              _CallShortcutChip(
+                icon: Icons.add_call,
+                label: 'New Call',
+                onTap: () => _showNewCallPicker(context),
+              ),
+              const SizedBox(width: 10),
+              _CallShortcutChip(
+                icon: Icons.calendar_month_rounded,
+                label: 'Schedule',
+                onTap: () => _showScheduleCallDialog(context),
+              ),
+              const SizedBox(width: 10),
+              _CallShortcutChip(
+                icon: Icons.dialpad_rounded,
+                label: 'Keypad',
+                onTap: () => _showDialpadDialog(context),
+              ),
+              const SizedBox(width: 10),
+              _CallShortcutChip(
+                icon: Icons.star_rounded,
+                label: 'Favorites',
+                onTap: () => _showFavoritesDialog(context),
+              ),
+              const SizedBox(width: 10),
+              _CallShortcutChip(
+                icon: Icons.link_rounded,
+                label: 'Call Link',
+                onTap: () => _showCreateCallLinkDialog(context),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         // Quick launch hero cards for HD Voice & Video
@@ -70,9 +202,7 @@ class CallsScreen extends StatelessWidget {
                 icon: Icons.videocam_rounded,
                 title: 'HD Video Call',
                 subtitle: group != null
-                    ? (group.isGroup
-                          ? 'Design Sync (4)'
-                          : 'Video ${group.name}')
+                    ? (group.isGroup ? 'Group Video' : 'Video ${group.name}')
                     : 'No contacts yet',
                 highlighted: true,
                 onTap: group == null
@@ -110,83 +240,689 @@ class CallsScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        ...store.callRecords.map((CallRecord rec) {
-          return Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
+        if (filteredRecords.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: c.surface,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: c.cardBorder),
             ),
-            child: Row(
-              children: <Widget>[
-                CalyxAvatar(contact: rec.contact, radius: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        rec.contact.name,
-                        style: TextStyle(
-                          color: rec.isMissed ? c.danger : c.textPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14.5,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: <Widget>[
-                          Icon(
-                            rec.isMissed
-                                ? Icons.call_missed_rounded
-                                : (rec.isIncoming
-                                      ? Icons.call_received_rounded
-                                      : Icons.call_made_rounded),
-                            size: 13,
-                            color: rec.isMissed ? c.danger : c.accent,
+            child: Center(
+              child: Text(
+                'No calls yet.',
+                style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+              ),
+            ),
+          ),
+        ...filteredRecords.map((CallRecord rec) {
+          return InkWell(
+            onTap: () => _showCallInfoSheet(context, rec),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: c.cardBorder),
+              ),
+              child: Row(
+                children: <Widget>[
+                  CalyxAvatar(contact: rec.contact, radius: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          rec.contact.name,
+                          style: TextStyle(
+                            color: rec.isMissed ? c.danger : c.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14.5,
                           ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              '${rec.timeLabel} · ${rec.durationLabel}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 12,
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              rec.isMissed
+                                  ? Icons.call_missed_rounded
+                                  : (rec.isIncoming
+                                        ? Icons.call_received_rounded
+                                        : Icons.call_made_rounded),
+                              size: 13,
+                              color: rec.isMissed ? c.danger : c.accent,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                '${rec.timeLabel} · ${rec.durationLabel}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CallScreen(
-                          contact: rec.contact,
-                          initialMode: rec.isGroup
-                              ? CallMode.groupVideo
-                              : (rec.isVideo ? CallMode.video : CallMode.voice),
+                          ],
                         ),
-                      ),
-                    );
-                  },
-                  icon: Icon(
-                    rec.isVideo ? Icons.videocam_rounded : Icons.call_rounded,
-                    color: c.accent,
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  IconButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CallScreen(
+                            contact: rec.contact,
+                            store: store,
+                            initialMode: rec.isGroup
+                                ? CallMode.groupVideo
+                                : (rec.isVideo
+                                      ? CallMode.video
+                                      : CallMode.voice),
+                          ),
+                        ),
+                      );
+                    },
+                    icon: Icon(
+                      rec.isVideo ? Icons.videocam_rounded : Icons.call_rounded,
+                      color: c.accent,
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         }),
       ],
+    );
+  }
+
+  Future<void> _showNewCallPicker(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final List<Contact> contacts = widget.store.contacts;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('New Call', style: TextStyle(color: c.textPrimary)),
+        content: SizedBox(
+          width: 340,
+          height: 280,
+          child: contacts.isEmpty
+              ? Center(
+                  child: Text(
+                    'No contacts available.',
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: contacts.length,
+                  itemBuilder: (BuildContext _, int i) {
+                    final Contact ct = contacts[i];
+                    return ListTile(
+                      leading: CalyxAvatar(contact: ct, radius: 18),
+                      title: Text(
+                        ct.name,
+                        style: TextStyle(color: c.textPrimary),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          IconButton(
+                            icon: Icon(Icons.call_rounded, color: c.accent),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              widget.store.logCall(ct, isVideo: false);
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => CallScreen(
+                                    contact: ct,
+                                    store: widget.store,
+                                    initialMode: CallMode.voice,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.videocam_rounded, color: c.accent),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              widget.store.logCall(ct, isVideo: true);
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => CallScreen(
+                                    contact: ct,
+                                    store: widget.store,
+                                    initialMode: CallMode.video,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showScheduleCallDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController titleCtrl = TextEditingController(
+      text: 'Sync Call',
+    );
+    final TextEditingController timeCtrl = TextEditingController(
+      text: 'Tomorrow · 10:00 AM',
+    );
+    bool isVideo = true;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext bCtx, StateSetter setDState) => AlertDialog(
+          backgroundColor: c.surface,
+          title: Text('Schedule Call', style: TextStyle(color: c.textPrimary)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: titleCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(labelText: 'Call Title'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: timeCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(labelText: 'Date & Time'),
+              ),
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Video Call',
+                  style: TextStyle(color: c.textPrimary),
+                ),
+                value: isVideo,
+                onChanged: (bool v) => setDState(() => isVideo = v),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                widget.store.scheduleCall(
+                  title: titleCtrl.text.trim().isEmpty
+                      ? 'Scheduled Call'
+                      : titleCtrl.text.trim(),
+                  contactName:
+                      widget.store.contacts.firstOrNull?.name ?? 'Team',
+                  dateTimeLabel: timeCtrl.text.trim(),
+                  isVideo: isVideo,
+                );
+                Navigator.of(ctx).pop();
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(const SnackBar(content: Text('Call scheduled')));
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: c.accent,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Schedule'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleCtrl.dispose();
+    timeCtrl.dispose();
+  }
+
+  Future<void> _showScheduledCallsDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final List<ScheduledCall> items = widget.store.scheduledCalls;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Scheduled Calls', style: TextStyle(color: c.textPrimary)),
+        content: SizedBox(
+          width: 340,
+          height: 240,
+          child: items.isEmpty
+              ? Center(
+                  child: Text(
+                    'No scheduled calls yet.',
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: items.length,
+                  itemBuilder: (BuildContext _, int i) {
+                    final ScheduledCall sc = items[i];
+                    return ListTile(
+                      leading: Icon(
+                        sc.isVideo
+                            ? Icons.videocam_rounded
+                            : Icons.call_rounded,
+                        color: c.accent,
+                      ),
+                      title: Text(
+                        sc.title,
+                        style: TextStyle(color: c.textPrimary),
+                      ),
+                      subtitle: Text(
+                        '${sc.contactName} · ${sc.dateTimeLabel}',
+                        style: TextStyle(color: c.textSecondary, fontSize: 12),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDialpadDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController numCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Keypad Dialer', style: TextStyle(color: c.textPrimary)),
+        content: TextField(
+          controller: numCtrl,
+          keyboardType: TextInputType.phone,
+          autofocus: true,
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 20,
+            letterSpacing: 1.2,
+          ),
+          decoration: const InputDecoration(
+            hintText: '+1 555 0199',
+            prefixIcon: Icon(Icons.dialpad_rounded),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              final String num = numCtrl.text.trim();
+              if (num.isEmpty) return;
+              final Contact temp = Contact(
+                id: 'dial_$num',
+                name: num,
+                handle: num,
+                phone: num,
+                bio: 'Direct Dial',
+                statusText: 'Voice Call',
+                avatarAsset: 'assets/avatars/elena.jpg',
+              );
+              Navigator.of(ctx).pop();
+              widget.store.logCall(temp, isVideo: false);
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CallScreen(
+                    contact: temp,
+                    store: widget.store,
+                    initialMode: CallMode.voice,
+                  ),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.accent,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.call_rounded, size: 18),
+            label: const Text('Call'),
+          ),
+        ],
+      ),
+    );
+    numCtrl.dispose();
+  }
+
+  Future<void> _showFavoritesDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AnimatedBuilder(
+        animation: widget.store,
+        builder: (BuildContext _, Widget? __) {
+          final List<Contact> contacts = widget.store.contacts;
+          return AlertDialog(
+            backgroundColor: c.surface,
+            title: Text(
+              'Favorite Contacts',
+              style: TextStyle(color: c.textPrimary),
+            ),
+            content: SizedBox(
+              width: 340,
+              height: 260,
+              child: contacts.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No contacts available.',
+                        style: TextStyle(color: c.textSecondary),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: contacts.length,
+                      itemBuilder: (BuildContext _, int i) {
+                        final Contact ct = contacts[i];
+                        return ListTile(
+                          leading: CalyxAvatar(contact: ct, radius: 18),
+                          title: Text(
+                            ct.name,
+                            style: TextStyle(color: c.textPrimary),
+                          ),
+                          trailing: IconButton(
+                            icon: Icon(
+                              ct.isFavorite
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              color: ct.isFavorite ? Colors.amber : c.textMuted,
+                            ),
+                            onPressed: () =>
+                                widget.store.toggleFavoriteContact(ct.id),
+                          ),
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            widget.store.logCall(ct, isVideo: false);
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => CallScreen(
+                                  contact: ct,
+                                  store: widget.store,
+                                  initialMode: CallMode.voice,
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showCreateCallLinkDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    bool isVideo = true;
+    bool waitingRoom = true;
+    CallLinkInfo? created;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext bCtx, StateSetter setDState) => AlertDialog(
+          backgroundColor: c.surface,
+          title: Text(
+            'Create Call Link',
+            style: TextStyle(color: c.textPrimary),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Video Call Link',
+                  style: TextStyle(color: c.textPrimary),
+                ),
+                value: isVideo,
+                onChanged: (bool v) => setDState(() => isVideo = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Waiting Room (Require approval)',
+                  style: TextStyle(color: c.textPrimary, fontSize: 13.5),
+                ),
+                value: waitingRoom,
+                onChanged: (bool v) => setDState(() => waitingRoom = v),
+              ),
+              if (created != null) ...<Widget>[
+                const SizedBox(height: 10),
+                SelectableText(
+                  created!.url,
+                  style: TextStyle(
+                    color: c.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Close'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final CallLinkInfo link = widget.store.createCallLink(
+                  isVideo: isVideo,
+                  waitingRoom: waitingRoom,
+                );
+                setDState(() => created = link);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: c.accent,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Generate Link'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCallSettingsDialog(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AnimatedBuilder(
+        animation: widget.store,
+        builder: (BuildContext _, Widget? __) => AlertDialog(
+          backgroundColor: c.surface,
+          title: Text('Call Settings', style: TextStyle(color: c.textPrimary)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Silence Unknown Callers',
+                  style: TextStyle(color: c.textPrimary),
+                ),
+                value: widget.store.silenceUnknownCallers,
+                onChanged: (_) => widget.store.toggleSilenceUnknownCallers(),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Protect IP Address in Calls',
+                  style: TextStyle(color: c.textPrimary),
+                ),
+                value: widget.store.protectCallIp,
+                onChanged: (_) => widget.store.toggleProtectCallIp(),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCallInfoSheet(BuildContext context, CallRecord rec) async {
+    final CalyxColors c = context.calyx;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: CalyxAvatar(contact: rec.contact, radius: 22),
+              title: Text(
+                rec.contact.name,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                '${rec.timeLabel} · ${rec.durationLabel}',
+                style: TextStyle(color: c.textSecondary),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: Icon(Icons.call_rounded, color: c.accent),
+              title: Text('Voice Call', style: TextStyle(color: c.textPrimary)),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CallScreen(
+                      contact: rec.contact,
+                      store: widget.store,
+                      initialMode: CallMode.voice,
+                    ),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.videocam_rounded, color: c.accent),
+              title: Text('Video Call', style: TextStyle(color: c.textPrimary)),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CallScreen(
+                      contact: rec.contact,
+                      store: widget.store,
+                      initialMode: CallMode.video,
+                    ),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.chat_bubble_outline, color: c.textPrimary),
+              title: Text('Message', style: TextStyle(color: c.textPrimary)),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                widget.store.selectContactById(rec.contact.id);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.redAccent,
+              ),
+              title: const Text(
+                'Delete Entry',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+              onTap: () {
+                widget.store.deleteCallRecord(rec.id);
+                Navigator.of(ctx).pop();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CallShortcutChip extends StatelessWidget {
+  const _CallShortcutChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: c.cardBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(icon, size: 16, color: c.accent),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

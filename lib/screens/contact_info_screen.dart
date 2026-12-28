@@ -260,6 +260,120 @@ class ContactInfoScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
+              if (liveContact.isGroup) ...<Widget>[
+                Builder(
+                  builder: (BuildContext context) {
+                    final Conversation? groupConv = store.conversations
+                        .where((conv) => conv.contact.id == liveContact.id)
+                        .firstOrNull;
+                    final bool onlyAdmins =
+                        groupConv?.onlyAdminsCanSend ?? false;
+                    final bool approveNew =
+                        groupConv?.approveNewMembers ?? false;
+                    final String inviteUrl =
+                        groupConv?.inviteLink ??
+                        'https://calyx.chat/invite/${liveContact.id}';
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'GROUP ADMIN & PERMISSIONS',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              'Only Admins Can Send',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            value: onlyAdmins,
+                            activeThumbColor: c.accent,
+                            onChanged: (bool val) {
+                              if (groupConv != null) {
+                                store.updateGroupSettings(
+                                  groupConv.id,
+                                  onlyAdminsCanSend: val,
+                                );
+                              }
+                            },
+                          ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              'Approve New Members',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            value: approveNew,
+                            activeThumbColor: c.accent,
+                            onChanged: (bool val) {
+                              if (groupConv != null) {
+                                store.updateGroupSettings(
+                                  groupConv.id,
+                                  approveNewMembers: val,
+                                );
+                              }
+                            },
+                          ),
+                          Divider(height: 1, color: c.cardBorder),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.link_rounded, color: c.accent),
+                            title: Text(
+                              'Invite via Link',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              inviteUrl,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                            onTap: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Invite link copied: $inviteUrl',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
               // Share / Block / Report card
               Container(
                 width: double.infinity,
@@ -299,9 +413,11 @@ class ContactInfoScreen extends StatelessWidget {
                     ListTile(
                       dense: true,
                       title: Text(
-                        liveContact.blocked
-                            ? 'Unblock Contact'
-                            : 'Block Contact',
+                        liveContact.isGroup
+                            ? 'Exit Group'
+                            : (liveContact.blocked
+                                  ? 'Unblock Contact'
+                                  : 'Block Contact'),
                         style: TextStyle(
                           color: c.danger,
                           fontSize: 14.5,
@@ -313,9 +429,11 @@ class ContactInfoScreen extends StatelessWidget {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              liveContact.blocked
-                                  ? '${liveContact.name} unblocked'
-                                  : '${liveContact.name} blocked',
+                              liveContact.isGroup
+                                  ? 'Exited ${liveContact.name}'
+                                  : (liveContact.blocked
+                                        ? '${liveContact.name} unblocked'
+                                        : '${liveContact.name} blocked'),
                             ),
                           ),
                         );
@@ -325,7 +443,7 @@ class ContactInfoScreen extends StatelessWidget {
                     ListTile(
                       dense: true,
                       title: Text(
-                        'Report Contact',
+                        liveContact.isGroup ? 'Report Group' : 'Report Contact',
                         style: TextStyle(
                           color: c.danger,
                           fontSize: 14.5,

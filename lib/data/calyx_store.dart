@@ -64,6 +64,10 @@ class CalyxStore extends ChangeNotifier {
   late VoiceLounge _voiceLounge;
   late List<CallRecord> _callRecords;
   late List<SharedMediaItem> _sharedMedia;
+  final List<ScheduledCall> _scheduledCalls = <ScheduledCall>[];
+  final List<CallLinkInfo> _callLinks = <CallLinkInfo>[];
+  bool _silenceUnknownCallers = false;
+  bool _protectCallIp = true;
 
   ThemeMode get themeMode => _themeMode;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
@@ -125,6 +129,12 @@ class CalyxStore extends ChangeNotifier {
   VoiceLounge get voiceLounge => _voiceLounge;
   List<CallRecord> get callRecords => List.unmodifiable(_callRecords);
   List<SharedMediaItem> get sharedMedia => List.unmodifiable(_sharedMedia);
+  List<ScheduledCall> get scheduledCalls => List.unmodifiable(_scheduledCalls);
+  List<CallLinkInfo> get callLinks => List.unmodifiable(_callLinks);
+  bool get silenceUnknownCallers => _silenceUnknownCallers;
+  bool get protectCallIp => _protectCallIp;
+  List<Contact> get favoriteContacts =>
+      _contacts.where((c) => c.isFavorite).toList();
 
   int get totalUnreadChats =>
       _conversations.fold<int>(0, (sum, c) => sum + c.unreadCount);
@@ -1237,6 +1247,463 @@ class CalyxStore extends ChangeNotifier {
         isGroup: isGroup,
       ),
     );
+    notifyListeners();
+  }
+
+  void clearCallLog() {
+    _callRecords.clear();
+    notifyListeners();
+  }
+
+  void deleteCallRecord(String callId) {
+    _callRecords.removeWhere((CallRecord r) => r.id == callId);
+    notifyListeners();
+  }
+
+  void scheduleCall({
+    required String title,
+    required String contactName,
+    required String dateTimeLabel,
+    bool isVideo = true,
+  }) {
+    _scheduledCalls.insert(
+      0,
+      ScheduledCall(
+        id: 'sched_${DateTime.now().microsecondsSinceEpoch}',
+        title: title,
+        contactName: contactName,
+        dateTimeLabel: dateTimeLabel,
+        isVideo: isVideo,
+      ),
+    );
+    notifyListeners();
+  }
+
+  CallLinkInfo createCallLink({
+    required bool isVideo,
+    required bool waitingRoom,
+  }) {
+    final String code = DateTime.now().millisecondsSinceEpoch
+        .toRadixString(36)
+        .toUpperCase();
+    final CallLinkInfo link = CallLinkInfo(
+      url: 'https://calyx.chat/call/$code',
+      isVideo: isVideo,
+      waitingRoom: waitingRoom,
+      createdAt: _formattedNow(),
+    );
+    _callLinks.insert(0, link);
+    notifyListeners();
+    return link;
+  }
+
+  void toggleSilenceUnknownCallers() {
+    _silenceUnknownCallers = !_silenceUnknownCallers;
+    notifyListeners();
+  }
+
+  void toggleProtectCallIp() {
+    _protectCallIp = !_protectCallIp;
+    notifyListeners();
+  }
+
+  void toggleFavoriteContact(String contactId) {
+    _contacts = _contacts
+        .map(
+          (c) => c.id == contactId ? c.copyWith(isFavorite: !c.isFavorite) : c,
+        )
+        .toList();
+    notifyListeners();
+  }
+
+  void setContactCustomList(String contactId, String listName) {
+    _contacts = _contacts
+        .map((c) => c.id == contactId ? c.copyWith(customList: listName) : c)
+        .toList();
+    _conversations = _conversations
+        .map(
+          (conv) => conv.contact.id == contactId
+              ? conv.copyWith(
+                  contact: conv.contact.copyWith(customList: listName),
+                )
+              : conv,
+        )
+        .toList();
+    notifyListeners();
+  }
+
+  void setConversationMute(
+    String convId, {
+    required bool muted,
+    String? label,
+  }) {
+    final int idx = _conversations.indexWhere((c) => c.id == convId);
+    if (idx == -1) return;
+    final Conversation conv = _conversations[idx];
+    _conversations[idx] = conv.copyWith(
+      contact: conv.contact.copyWith(muted: muted),
+      muteLabel: muted ? (label ?? 'Always') : '',
+    );
+    notifyListeners();
+  }
+
+  void setConversationDisappearingTimer(String convId, String timerLabel) {
+    final int idx = _conversations.indexWhere((c) => c.id == convId);
+    if (idx == -1) return;
+    _conversations[idx] = _conversations[idx].copyWith(
+      disappearingTimer: timerLabel,
+    );
+    notifyListeners();
+  }
+
+  void setConversationWallpaper(String convId, String wallpaperId) {
+    final int idx = _conversations.indexWhere((c) => c.id == convId);
+    if (idx == -1) return;
+    _conversations[idx] = _conversations[idx].copyWith(
+      wallpaperId: wallpaperId,
+    );
+    notifyListeners();
+  }
+
+  void setConversationTheme(String convId, int colorValue) {
+    final int idx = _conversations.indexWhere((c) => c.id == convId);
+    if (idx == -1) return;
+    _conversations[idx] = _conversations[idx].copyWith(
+      themeColorValue: colorValue,
+    );
+    notifyListeners();
+  }
+
+  String exportConversationText(String convId) {
+    final Conversation? conv = _conversations
+        .where((c) => c.id == convId)
+        .firstOrNull;
+    if (conv == null) return '';
+    final StringBuffer buf = StringBuffer();
+    buf.writeln('CalyxChat Export — ${conv.contact.name}');
+    buf.writeln('----------------------------------------');
+    for (final ChatMessage m in conv.messages) {
+      buf.writeln('[${m.timestamp}] ${m.senderName}: ${m.text}');
+    }
+    return buf.toString();
+  }
+
+  void _appendLocalMessage(String conversationId, ChatMessage msg) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> updated = List<ChatMessage>.from(
+      _conversations[idx].messages,
+    )..add(msg);
+    _conversations[idx] = _conversations[idx].copyWith(
+      messages: updated,
+      lastTime: 'Just now',
+    );
+    notifyListeners();
+  }
+
+  void sendReplyMessage(
+    String conversationId,
+    String text, {
+    required ChatMessage replyTo,
+  }) {
+    final String clean = text.trim();
+    if (clean.isEmpty) return;
+    _appendLocalMessage(
+      conversationId,
+      ChatMessage(
+        id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+        senderName: 'You',
+        senderAvatar: 'assets/avatars/you.jpg',
+        text: clean,
+        timestamp: _formattedNow(),
+        isMe: true,
+        isRead: _security.readReceipts,
+        replyToId: replyTo.id,
+        replyToSender: replyTo.senderName,
+        replyToText: replyTo.text.isNotEmpty
+            ? replyTo.text
+            : (replyTo.fileName ?? 'Attachment'),
+      ),
+    );
+    if (_authToken != null && conversationId.startsWith('dm_')) {
+      _chatService
+          .sendMessage(
+            _authToken!,
+            conversationId: conversationId,
+            text: '↩️ ${replyTo.senderName}: "${replyTo.text}"\n$clean',
+          )
+          .catchError((_) => ServerMessage.fromJson(const <String, dynamic>{}));
+    }
+  }
+
+  void sendPollMessage(
+    String conversationId,
+    String question,
+    List<String> options,
+  ) {
+    final Map<String, int> initialVotes = <String, int>{
+      for (final String opt in options) opt: 0,
+    };
+    _appendLocalMessage(
+      conversationId,
+      ChatMessage(
+        id: 'poll_${DateTime.now().microsecondsSinceEpoch}',
+        senderName: 'You',
+        senderAvatar: 'assets/avatars/you.jpg',
+        text: question,
+        timestamp: _formattedNow(),
+        isMe: true,
+        type: MessageType.poll,
+        pollOptions: options,
+        pollVotes: initialVotes,
+      ),
+    );
+  }
+
+  void votePoll(String conversationId, String messageId, String option) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> msgs = _conversations[idx].messages.map((m) {
+      if (m.id != messageId) return m;
+      final Map<String, int> votes = Map<String, int>.from(m.pollVotes);
+      votes[option] = (votes[option] ?? 0) + 1;
+      return m.copyWith(pollVotes: votes);
+    }).toList();
+    _conversations[idx] = _conversations[idx].copyWith(messages: msgs);
+    notifyListeners();
+  }
+
+  void sendEventMessage(
+    String conversationId,
+    String title,
+    String dateTimeLabel,
+  ) {
+    _appendLocalMessage(
+      conversationId,
+      ChatMessage(
+        id: 'evt_${DateTime.now().microsecondsSinceEpoch}',
+        senderName: 'You',
+        senderAvatar: 'assets/avatars/you.jpg',
+        text: title,
+        timestamp: _formattedNow(),
+        isMe: true,
+        type: MessageType.event,
+        eventDateTime: dateTimeLabel,
+        eventRsvpStatus: 'Going',
+      ),
+    );
+  }
+
+  void rsvpEvent(String conversationId, String messageId, String status) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> msgs = _conversations[idx].messages.map((m) {
+      if (m.id != messageId) return m;
+      return m.copyWith(eventRsvpStatus: status);
+    }).toList();
+    _conversations[idx] = _conversations[idx].copyWith(messages: msgs);
+    notifyListeners();
+  }
+
+  void sendLocationMessage(String conversationId, String locationLabel) {
+    _appendLocalMessage(
+      conversationId,
+      ChatMessage(
+        id: 'loc_${DateTime.now().microsecondsSinceEpoch}',
+        senderName: 'You',
+        senderAvatar: 'assets/avatars/you.jpg',
+        text: locationLabel,
+        timestamp: _formattedNow(),
+        isMe: true,
+        type: MessageType.location,
+        locationLabel: locationLabel,
+      ),
+    );
+  }
+
+  void sendContactCardMessage(String conversationId, Contact contact) {
+    _appendLocalMessage(
+      conversationId,
+      ChatMessage(
+        id: 'card_${DateTime.now().microsecondsSinceEpoch}',
+        senderName: 'You',
+        senderAvatar: 'assets/avatars/you.jpg',
+        text: contact.name,
+        timestamp: _formattedNow(),
+        isMe: true,
+        type: MessageType.contactCard,
+        sharedContactName: contact.name,
+        sharedContactPhone: contact.phone.isNotEmpty
+            ? contact.phone
+            : contact.handle,
+      ),
+    );
+  }
+
+  void toggleMessageReaction(
+    String conversationId,
+    String messageId,
+    String emoji,
+  ) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> msgs = _conversations[idx].messages.map((m) {
+      if (m.id != messageId) return m;
+      final Map<String, int> rx = Map<String, int>.from(m.reactions);
+      if (rx.containsKey(emoji)) {
+        rx.remove(emoji);
+      } else {
+        rx[emoji] = 1;
+      }
+      return m.copyWith(reactions: rx);
+    }).toList();
+    _conversations[idx] = _conversations[idx].copyWith(messages: msgs);
+    notifyListeners();
+  }
+
+  void toggleMessageStar(String conversationId, String messageId) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> msgs = _conversations[idx].messages.map((m) {
+      return m.id == messageId ? m.copyWith(isStarred: !m.isStarred) : m;
+    }).toList();
+    _conversations[idx] = _conversations[idx].copyWith(messages: msgs);
+    notifyListeners();
+  }
+
+  void toggleMessagePin(String conversationId, String messageId) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final Conversation conv = _conversations[idx];
+    final bool unpinning = conv.pinnedMessageId == messageId;
+    final List<ChatMessage> msgs = conv.messages.map((m) {
+      if (m.id == messageId) return m.copyWith(isPinned: !unpinning);
+      return m.isPinned ? m.copyWith(isPinned: false) : m;
+    }).toList();
+    _conversations[idx] = conv.copyWith(
+      messages: msgs,
+      pinnedMessageId: unpinning ? null : messageId,
+      clearPinnedMessage: unpinning,
+    );
+    notifyListeners();
+  }
+
+  void editMessage(String conversationId, String messageId, String newText) {
+    final String clean = newText.trim();
+    if (clean.isEmpty) return;
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> msgs = _conversations[idx].messages.map((m) {
+      return m.id == messageId ? m.copyWith(text: clean, isEdited: true) : m;
+    }).toList();
+    _conversations[idx] = _conversations[idx].copyWith(messages: msgs);
+    notifyListeners();
+  }
+
+  void deleteMessage(
+    String conversationId,
+    String messageId, {
+    bool forEveryone = false,
+  }) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> msgs = List<ChatMessage>.from(
+      _conversations[idx].messages,
+    )..removeWhere((m) => m.id == messageId);
+    _conversations[idx] = _conversations[idx].copyWith(
+      messages: msgs,
+      clearPinnedMessage: _conversations[idx].pinnedMessageId == messageId,
+    );
+    notifyListeners();
+  }
+
+  void forwardMessage(String targetConversationId, ChatMessage source) {
+    _appendLocalMessage(
+      targetConversationId,
+      ChatMessage(
+        id: 'fwd_${DateTime.now().microsecondsSinceEpoch}',
+        senderName: 'You',
+        senderAvatar: 'assets/avatars/you.jpg',
+        text: source.text,
+        timestamp: _formattedNow(),
+        isMe: true,
+        type: source.type,
+        fileName: source.fileName,
+        fileSize: source.fileSize,
+        fileUrl: source.fileUrl,
+        mimeType: source.mimeType,
+      ),
+    );
+    if (_authToken != null &&
+        targetConversationId.startsWith('dm_') &&
+        source.text.isNotEmpty) {
+      _chatService
+          .sendMessage(
+            _authToken!,
+            conversationId: targetConversationId,
+            text: source.text,
+          )
+          .catchError((_) => ServerMessage.fromJson(const <String, dynamic>{}));
+    }
+  }
+
+  void updateGroupSettings(
+    String convId, {
+    String? description,
+    bool? onlyAdminsCanSend,
+    bool? approveNewMembers,
+  }) {
+    final int idx = _conversations.indexWhere((c) => c.id == convId);
+    if (idx == -1) return;
+    _conversations[idx] = _conversations[idx].copyWith(
+      groupDescription: description,
+      onlyAdminsCanSend: onlyAdminsCanSend,
+      approveNewMembers: approveNewMembers,
+    );
+    notifyListeners();
+  }
+
+  void createGroupConversation({
+    required String name,
+    required List<Contact> members,
+    String description = '',
+  }) {
+    final String id = 'grp_${DateTime.now().microsecondsSinceEpoch}';
+    final Contact groupContact = Contact(
+      id: id,
+      name: name,
+      handle: '@${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}',
+      phone: '${members.length + 1} members',
+      bio: description.isNotEmpty ? description : 'Encrypted Group Chat',
+      statusText: '${members.length + 1} members · E2E Encrypted',
+      avatarAsset: 'assets/avatars/elena.jpg',
+      isGroup: true,
+      groupMemberAvatars: members.map((m) => m.avatarAsset).toList(),
+      isOnline: true,
+    );
+    _contacts.insert(0, groupContact);
+    _conversations.insert(
+      0,
+      Conversation(
+        id: id,
+        contact: groupContact,
+        messages: <ChatMessage>[
+          ChatMessage(
+            id: 'grp_init_$id',
+            senderName: 'System',
+            senderAvatar: 'assets/avatars/elena.jpg',
+            text: 'Group "$name" created with End-to-End Encryption.',
+            timestamp: _formattedNow(),
+            isMe: false,
+          ),
+        ],
+        lastTime: 'Just now',
+        groupDescription: description,
+        inviteLink: 'https://calyx.chat/invite/$id',
+      ),
+    );
+    _selectedConversationId = id;
+    _activeSection = AppSection.chats;
     notifyListeners();
   }
 

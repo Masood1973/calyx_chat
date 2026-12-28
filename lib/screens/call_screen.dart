@@ -40,6 +40,11 @@ class _CallScreenState extends State<CallScreen> {
   Timer? _timer;
   WebRtcCallController? _rtc;
   bool _closing = false;
+  bool _handRaised = false;
+  bool _noiseSuppression = true;
+  bool _backgroundBlur = false;
+  bool _screenSharing = false;
+  String? _floatingReaction;
 
   bool get _isRealCall =>
       widget.store != null && widget.contact.id.startsWith('usr_');
@@ -548,14 +553,58 @@ class _CallScreenState extends State<CallScreen> {
                     ),
                   ),
                 ),
+                if (_floatingReaction != null ||
+                    _handRaised ||
+                    _screenSharing ||
+                    _backgroundBlur)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Wrap(
+                      spacing: 8,
+                      children: <Widget>[
+                        if (_floatingReaction != null)
+                          Chip(
+                            label: Text(
+                              _floatingReaction!,
+                              style: const TextStyle(fontSize: 20),
+                            ),
+                            backgroundColor: Colors.black54,
+                          ),
+                        if (_handRaised)
+                          const Chip(
+                            label: Text(
+                              '✋ Hand Raised',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: Color(0xCC0E7C5B),
+                          ),
+                        if (_screenSharing)
+                          const Chip(
+                            label: Text(
+                              '🖥️ Sharing Screen',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: Colors.black54,
+                          ),
+                        if (_backgroundBlur)
+                          const Chip(
+                            label: Text(
+                              '✨ Blur On',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: Colors.black54,
+                          ),
+                      ],
+                    ),
+                  ),
                 // Bottom frosted call bar
                 Container(
-                  margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
+                    horizontal: 14,
                     vertical: 14,
                   ),
-                  constraints: const BoxConstraints(maxWidth: 420),
+                  constraints: const BoxConstraints(maxWidth: 460),
                   decoration: BoxDecoration(
                     color: const Color(0xCC0D221C),
                     borderRadius: BorderRadius.circular(30),
@@ -599,6 +648,13 @@ class _CallScreenState extends State<CallScreen> {
                         tooltip: 'Switch to Audio Only',
                       ),
                       _CallActionCircle(
+                        icon: Icons.more_vert_rounded,
+                        active: false,
+                        darkOverlay: true,
+                        onTap: () => _showMoreInCallOptions(context),
+                        tooltip: 'More Options',
+                      ),
+                      _CallActionCircle(
                         icon: Icons.call_end_rounded,
                         isDestructive: true,
                         onTap: _endCall,
@@ -611,6 +667,128 @@ class _CallScreenState extends State<CallScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showMoreInCallOptions(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext bCtx, StateSetter setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: const <String>['👍', '❤️', '😂', '👏', '🔥']
+                      .map(
+                        (String emoji) => InkWell(
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            setState(() => _floatingReaction = emoji);
+                            Future<void>.delayed(
+                              const Duration(seconds: 3),
+                              () {
+                                if (mounted && _floatingReaction == emoji) {
+                                  setState(() => _floatingReaction = null);
+                                }
+                              },
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(20),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 24),
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  secondary: Icon(Icons.screen_share_rounded, color: c.accent),
+                  title: Text(
+                    'Share Screen',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  value: _screenSharing,
+                  onChanged: (bool v) {
+                    setSheetState(() {});
+                    setState(() => _screenSharing = v);
+                  },
+                ),
+                SwitchListTile(
+                  secondary: Icon(Icons.blur_on_rounded, color: c.accent),
+                  title: Text(
+                    'Effects & Background Blur',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  value: _backgroundBlur,
+                  onChanged: (bool v) {
+                    setSheetState(() {});
+                    setState(() => _backgroundBlur = v);
+                  },
+                ),
+                SwitchListTile(
+                  secondary: Icon(Icons.front_hand_rounded, color: c.accent),
+                  title: Text(
+                    'Raise Hand',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  value: _handRaised,
+                  onChanged: (bool v) {
+                    setSheetState(() {});
+                    setState(() => _handRaised = v);
+                  },
+                ),
+                SwitchListTile(
+                  secondary: Icon(Icons.noise_aware_rounded, color: c.accent),
+                  title: Text(
+                    'Noise Suppression',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  value: _noiseSuppression,
+                  onChanged: (bool v) {
+                    setSheetState(() {});
+                    setState(() => _noiseSuppression = v);
+                  },
+                ),
+                ListTile(
+                  leading: Icon(Icons.devices_rounded, color: c.accent),
+                  title: Text(
+                    'Call Transfer',
+                    style: TextStyle(color: c.textPrimary),
+                  ),
+                  subtitle: Text(
+                    'Move active call to another signed-in device',
+                    style: TextStyle(color: c.textSecondary, fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Call transfer ready — open CalyxChat on your target device to hand off',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
