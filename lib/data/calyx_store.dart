@@ -1359,7 +1359,7 @@ class CalyxStore extends ChangeNotifier {
       isJoined: false,
     );
 
-    _callRecords = const <CallRecord>[
+    _callRecords = <CallRecord>[
       CallRecord(
         id: 'cr1',
         contact: elena,
@@ -1396,7 +1396,7 @@ class CalyxStore extends ChangeNotifier {
       ),
     ];
 
-    _sharedMedia = const <SharedMediaItem>[
+    _sharedMedia = <SharedMediaItem>[
       SharedMediaItem(
         id: 'sm1',
         title: 'Botanical-Concept.jpg',
