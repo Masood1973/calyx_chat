@@ -54,6 +54,7 @@ class WebRtcCallController extends ChangeNotifier {
         localRenderer.srcObject = _localStream;
         _hasLocalVideo = _localStream!.getVideoTracks().isNotEmpty;
       }
+      await setSpeakerphoneOn(isVideo);
 
       _pc = await createPeerConnection(<String, dynamic>{
         'iceServers': <Map<String, dynamic>>[
@@ -267,6 +268,13 @@ class WebRtcCallController extends ChangeNotifier {
     for (final MediaStreamTrack t in _localStream!.getVideoTracks()) {
       t.enabled = enabled;
     }
+  }
+
+  Future<void> setSpeakerphoneOn(bool enabled) async {
+    if (kIsWeb) return;
+    try {
+      await Helper.setSpeakerphoneOn(enabled);
+    } catch (_) {}
   }
 
   void hangUp() {

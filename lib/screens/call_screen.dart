@@ -48,6 +48,7 @@ class _CallScreenState extends State<CallScreen> {
   void initState() {
     super.initState();
     _mode = widget.initialMode;
+    _speakerOn = _mode != CallMode.voice;
 
     if (_isRealCall) {
       _elapsedSeconds = 0;
@@ -308,11 +309,15 @@ class _CallScreenState extends State<CallScreen> {
                             _CallActionCircle(
                               icon: _speakerOn
                                   ? Icons.volume_up_rounded
-                                  : Icons.volume_off_rounded,
+                                  : Icons.hearing_rounded,
                               active: _speakerOn,
-                              onTap: () =>
-                                  setState(() => _speakerOn = !_speakerOn),
-                              tooltip: 'Speaker',
+                              onTap: () {
+                                setState(() => _speakerOn = !_speakerOn);
+                                _rtc?.setSpeakerphoneOn(_speakerOn);
+                              },
+                              tooltip: _speakerOn
+                                  ? 'Switch to Earpiece'
+                                  : 'Switch to Speaker',
                             ),
                             _CallActionCircle(
                               icon: Icons.call_end_rounded,
