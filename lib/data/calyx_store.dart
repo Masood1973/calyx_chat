@@ -327,8 +327,8 @@ class CalyxStore extends ChangeNotifier {
     const List<String> avatars = <String>[
       'assets/avatars/elena.jpg',
       'assets/avatars/david.jpg',
-      'assets/avatars/maya.jpg',
-      'assets/avatars/lucas.jpg',
+      'assets/avatars/marcus.jpg',
+      'assets/avatars/sasha.jpg',
     ];
     final String avatar = avatars[sc.peer.id.hashCode.abs() % avatars.length];
     final Contact contact = Contact(
