@@ -706,9 +706,19 @@ class CalyxStore extends ChangeNotifier {
     final Conversation mapped = _mapServerConversation(sc);
     final int idx = _conversations.indexWhere((c) => c.id == mapped.id);
     if (idx != -1) {
-      final int prevUnread = _conversations[idx].unreadCount;
+      final Conversation prev = _conversations[idx];
+      final int prevUnread = prev.unreadCount;
       final Conversation updated = mapped.copyWith(
         unreadCount: incrementUnread ? prevUnread + 1 : prevUnread,
+        disappearingTimer: prev.disappearingTimer,
+        wallpaperId: prev.wallpaperId,
+        themeColorValue: prev.themeColorValue,
+        pinnedMessageId: prev.pinnedMessageId,
+        muteLabel: prev.muteLabel,
+        groupDescription: prev.groupDescription,
+        onlyAdminsCanSend: prev.onlyAdminsCanSend,
+        approveNewMembers: prev.approveNewMembers,
+        inviteLink: prev.inviteLink,
       );
       if (moveToTop) {
         _conversations.removeAt(idx);
