@@ -17,13 +17,27 @@ class SoundService {
   Uint8List? _incomingRingWav;
   Uint8List? _outgoingRingWav;
 
+  /// Modern iOS "Rebound"-inspired crisp marimba/glassy 2-note message chime.
   Future<void> playMessageReceived() async {
     try {
-      _msgReceivedWav ??= _buildMultiToneWav(
-        segments: const <_ToneSegment>[
-          _ToneSegment(freq1: 880, durationMs: 95, volume: 0.25),
-          _ToneSegment(freq1: 1174.66, durationMs: 140, volume: 0.28),
+      _msgReceivedWav ??= _buildHarmonicWav(
+        notes: const <_HarmonicNote>[
+          _HarmonicNote(
+            startMs: 0,
+            durationMs: 260,
+            freq: 1174.66, // D6
+            volume: 0.30,
+            decayRate: 11.0,
+          ),
+          _HarmonicNote(
+            startMs: 95,
+            durationMs: 380,
+            freq: 1760.00, // A6
+            volume: 0.32,
+            decayRate: 8.5,
+          ),
         ],
+        totalMs: 480,
       );
       await _fxPlayer.stop();
       await _fxPlayer.setReleaseMode(ReleaseMode.stop);
@@ -31,12 +45,27 @@ class SoundService {
     } catch (_) {}
   }
 
+  /// Soft modern iOS-style marimba tap when sending a message.
   Future<void> playMessageSent() async {
     try {
-      _msgSentWav ??= _buildMultiToneWav(
-        segments: const <_ToneSegment>[
-          _ToneSegment(freq1: 660, durationMs: 65, volume: 0.16),
+      _msgSentWav ??= _buildHarmonicWav(
+        notes: const <_HarmonicNote>[
+          _HarmonicNote(
+            startMs: 0,
+            durationMs: 85,
+            freq: 880.00, // A5
+            volume: 0.16,
+            decayRate: 28.0,
+          ),
+          _HarmonicNote(
+            startMs: 28,
+            durationMs: 95,
+            freq: 1318.51, // E6
+            volume: 0.14,
+            decayRate: 26.0,
+          ),
         ],
+        totalMs: 130,
       );
       await _fxPlayer.stop();
       await _fxPlayer.setReleaseMode(ReleaseMode.stop);
@@ -44,34 +73,87 @@ class SoundService {
     } catch (_) {}
   }
 
+  /// Modern iOS "Reflection"-inspired warm marimba arpeggio ringtone.
   Future<void> startIncomingRingtone() async {
     try {
       if (_ringing) return;
       _ringing = true;
-      _incomingRingWav ??= _buildMultiToneWav(
-        segments: const <_ToneSegment>[
-          _ToneSegment(
-            freq1: 784,
-            freq2: 987.77,
-            durationMs: 220,
-            volume: 0.30,
-          ),
-          _ToneSegment(freq1: 0, durationMs: 70, volume: 0),
-          _ToneSegment(
-            freq1: 987.77,
-            freq2: 1174.66,
-            durationMs: 260,
-            volume: 0.32,
-          ),
-          _ToneSegment(freq1: 0, durationMs: 120, volume: 0),
-          _ToneSegment(
-            freq1: 784,
-            freq2: 987.77,
-            durationMs: 220,
+      _incomingRingWav ??= _buildHarmonicWav(
+        notes: const <_HarmonicNote>[
+          // Phrase 1
+          _HarmonicNote(
+            startMs: 0,
+            durationMs: 240,
+            freq: 587.33,
             volume: 0.28,
-          ),
-          _ToneSegment(freq1: 0, durationMs: 1300, volume: 0),
+            decayRate: 9.0,
+          ), // D5
+          _HarmonicNote(
+            startMs: 135,
+            durationMs: 240,
+            freq: 880.00,
+            volume: 0.30,
+            decayRate: 9.0,
+          ), // A5
+          _HarmonicNote(
+            startMs: 270,
+            durationMs: 260,
+            freq: 783.99,
+            volume: 0.28,
+            decayRate: 8.5,
+          ), // G5
+          _HarmonicNote(
+            startMs: 405,
+            durationMs: 360,
+            freq: 1174.66,
+            volume: 0.32,
+            decayRate: 7.0,
+          ), // D6
+          _HarmonicNote(
+            startMs: 560,
+            durationMs: 260,
+            freq: 880.00,
+            volume: 0.26,
+            decayRate: 9.0,
+          ), // A5
+          _HarmonicNote(
+            startMs: 700,
+            durationMs: 420,
+            freq: 1046.50,
+            volume: 0.30,
+            decayRate: 6.5,
+          ), // C6
+          // Phrase 2
+          _HarmonicNote(
+            startMs: 1180,
+            durationMs: 240,
+            freq: 587.33,
+            volume: 0.28,
+            decayRate: 9.0,
+          ), // D5
+          _HarmonicNote(
+            startMs: 1315,
+            durationMs: 240,
+            freq: 880.00,
+            volume: 0.30,
+            decayRate: 9.0,
+          ), // A5
+          _HarmonicNote(
+            startMs: 1450,
+            durationMs: 260,
+            freq: 1174.66,
+            volume: 0.30,
+            decayRate: 8.0,
+          ), // D6
+          _HarmonicNote(
+            startMs: 1585,
+            durationMs: 480,
+            freq: 1318.51,
+            volume: 0.32,
+            decayRate: 6.0,
+          ), // E6
         ],
+        totalMs: 2850,
       );
       await _ringPlayer.stop();
       await _ringPlayer.setReleaseMode(ReleaseMode.loop);
@@ -81,15 +163,24 @@ class SoundService {
     }
   }
 
+  /// Soft dual-tone outgoing ringback while waiting for the other person to answer.
   Future<void> startOutgoingRingtone() async {
     try {
       if (_ringing) return;
       _ringing = true;
-      _outgoingRingWav ??= _buildMultiToneWav(
-        segments: const <_ToneSegment>[
-          _ToneSegment(freq1: 440, freq2: 480, durationMs: 850, volume: 0.22),
-          _ToneSegment(freq1: 0, durationMs: 1750, volume: 0),
+      _outgoingRingWav ??= _buildHarmonicWav(
+        notes: const <_HarmonicNote>[
+          _HarmonicNote(
+            startMs: 0,
+            durationMs: 850,
+            freq: 440,
+            freq2: 480,
+            volume: 0.18,
+            decayRate: 0.4,
+            pureTone: true,
+          ),
         ],
+        totalMs: 2600,
       );
       await _ringPlayer.stop();
       await _ringPlayer.setReleaseMode(ReleaseMode.loop);
@@ -106,12 +197,50 @@ class SoundService {
     } catch (_) {}
   }
 
-  Uint8List _buildMultiToneWav({required List<_ToneSegment> segments}) {
+  Uint8List _buildHarmonicWav({
+    required List<_HarmonicNote> notes,
+    required int totalMs,
+  }) {
     const int sampleRate = 22050;
-    int totalSamples = 0;
-    for (final _ToneSegment s in segments) {
-      totalSamples += (sampleRate * s.durationMs) ~/ 1000;
+    final int totalSamples = (sampleRate * totalMs) ~/ 1000;
+    final Float64List mix = Float64List(totalSamples);
+
+    for (final _HarmonicNote n in notes) {
+      final int startSample = (sampleRate * n.startMs) ~/ 1000;
+      final int noteSamples = (sampleRate * n.durationMs) ~/ 1000;
+      final int attackSamples = math.min(noteSamples ~/ 8, 180);
+      final int releaseSamples = math.min(noteSamples ~/ 4, 300);
+
+      for (int i = 0; i < noteSamples; i++) {
+        final int idx = startSample + i;
+        if (idx >= totalSamples) break;
+        final double t = i / sampleRate;
+
+        double wave;
+        if (n.pureTone) {
+          wave = math.sin(2 * math.pi * n.freq * t);
+          if (n.freq2 > 0) {
+            wave = (wave + math.sin(2 * math.pi * n.freq2 * t)) * 0.5;
+          }
+        } else {
+          // Warm marimba/glassy chime overtones
+          wave =
+              0.72 * math.sin(2 * math.pi * n.freq * t) +
+              0.21 * math.sin(2 * math.pi * (n.freq * 2.0) * t) +
+              0.07 * math.sin(2 * math.pi * (n.freq * 3.0) * t);
+        }
+
+        double env = math.exp(-n.decayRate * t);
+        if (i < attackSamples) {
+          env *= i / attackSamples;
+        }
+        if (i > noteSamples - releaseSamples) {
+          env *= (noteSamples - i) / releaseSamples;
+        }
+        mix[idx] += wave * n.volume * env;
+      }
     }
+
     final int dataBytes = totalSamples * 2;
     final ByteData header = ByteData(44 + dataBytes);
 
@@ -130,45 +259,31 @@ class SoundService {
     header.setUint32(36, 0x64617461, Endian.big); // "data"
     header.setUint32(40, dataBytes, Endian.little);
 
-    int sampleIndex = 0;
-    for (final _ToneSegment seg in segments) {
-      final int count = (sampleRate * seg.durationMs) ~/ 1000;
-      final int fadeSamples = math.min(count ~/ 5, 220);
-      for (int i = 0; i < count; i++) {
-        double amp = 0;
-        if (seg.freq1 > 0 && seg.volume > 0) {
-          final double t = i / sampleRate;
-          double wave = math.sin(2 * math.pi * seg.freq1 * t);
-          if (seg.freq2 > 0) {
-            wave = (wave + math.sin(2 * math.pi * seg.freq2 * t)) * 0.5;
-          }
-          double env = 1.0;
-          if (i < fadeSamples) {
-            env = i / fadeSamples;
-          } else if (i > count - fadeSamples) {
-            env = (count - i) / fadeSamples;
-          }
-          amp = wave * seg.volume * env;
-        }
-        final int pcm = (amp * 32767).round().clamp(-32768, 32767);
-        header.setInt16(44 + sampleIndex * 2, pcm, Endian.little);
-        sampleIndex++;
-      }
+    for (int i = 0; i < totalSamples; i++) {
+      final double clamped = mix[i].clamp(-0.95, 0.95);
+      final int pcm = (clamped * 32767).round().clamp(-32768, 32767);
+      header.setInt16(44 + i * 2, pcm, Endian.little);
     }
     return header.buffer.asUint8List();
   }
 }
 
-class _ToneSegment {
-  const _ToneSegment({
-    required this.freq1,
-    this.freq2 = 0,
+class _HarmonicNote {
+  const _HarmonicNote({
+    required this.startMs,
     required this.durationMs,
+    required this.freq,
+    this.freq2 = 0,
     required this.volume,
+    required this.decayRate,
+    this.pureTone = false,
   });
 
-  final double freq1;
-  final double freq2;
+  final int startMs;
   final int durationMs;
+  final double freq;
+  final double freq2;
   final double volume;
+  final double decayRate;
+  final bool pureTone;
 }
