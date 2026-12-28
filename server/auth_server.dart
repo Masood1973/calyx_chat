@@ -418,7 +418,25 @@ Future<void> _handleRequest(
     }
     request.response.statusCode = HttpStatus.ok;
     request.response.headers.contentType = _contentTypeFor(fileName);
-    request.response.headers.set('Content-Disposition', 'inline');
+    final bool isDownload = request.uri.queryParameters['download'] == '1';
+    if (isDownload) {
+      final String requestedName = (request.uri.queryParameters['name'] ?? '')
+          .trim();
+      final String fallbackName = fileName.contains('_')
+          ? fileName.substring(fileName.indexOf('_') + 1)
+          : fileName;
+      final String downloadName =
+          (requestedName.isNotEmpty ? requestedName : fallbackName)
+              .replaceAll('"', '_')
+              .replaceAll('\r', '')
+              .replaceAll('\n', '');
+      request.response.headers.set(
+        'Content-Disposition',
+        'attachment; filename="$downloadName"',
+      );
+    } else {
+      request.response.headers.set('Content-Disposition', 'inline');
+    }
     await request.response.addStream(uploadFile.openRead());
     await request.response.close();
     return;
@@ -924,7 +942,36 @@ ContentType _contentTypeFor(String path) {
   if (lower.endsWith('.weba')) return ContentType('audio', 'webm');
   if (lower.endsWith('.mp3')) return ContentType('audio', 'mpeg');
   if (lower.endsWith('.pdf')) return ContentType('application', 'pdf');
-  if (lower.endsWith('.txt')) return ContentType.text;
+  if (lower.endsWith('.txt') ||
+      lower.endsWith('.md') ||
+      lower.endsWith('.log') ||
+      lower.endsWith('.yaml') ||
+      lower.endsWith('.yml')) {
+    return ContentType.text;
+  }
+  if (lower.endsWith('.csv'))
+    return ContentType('text', 'csv', charset: 'utf-8');
+  if (lower.endsWith('.xml'))
+    return ContentType('application', 'xml', charset: 'utf-8');
+  if (lower.endsWith('.zip')) return ContentType('application', 'zip');
+  if (lower.endsWith('.docx')) {
+    return ContentType(
+      'application',
+      'vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+  }
+  if (lower.endsWith('.xlsx')) {
+    return ContentType(
+      'application',
+      'vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  }
+  if (lower.endsWith('.pptx')) {
+    return ContentType(
+      'application',
+      'vnd.openxmlformats-officedocument.presentationml.presentation',
+    );
+  }
   if (lower.endsWith('.wasm')) return ContentType('application', 'wasm');
   if (lower.endsWith('.ttf')) return ContentType('font', 'ttf');
   if (lower.endsWith('.otf')) return ContentType('font', 'otf');

@@ -6,8 +6,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
 
+import '../utils/media_actions.dart';
 import '../utils/temp_path_stub.dart'
     if (dart.library.io) '../utils/temp_path_io.dart';
 
@@ -876,10 +878,43 @@ class _MediaAttachmentBubble extends StatelessWidget {
 
   final ChatMessage message;
 
+  Future<void> _download(BuildContext context) async {
+    final String? url = message.fileUrl;
+    if (url == null || url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved ${message.fileName ?? 'attachment'}')),
+      );
+      return;
+    }
+    final bool ok = await downloadFileUrl(url, fileName: message.fileName);
+    if (!context.mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Downloading ${message.fileName ?? 'file'}...'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } else {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Download link copied to clipboard')),
+      );
+    }
+  }
+
   void _openPreview(BuildContext context) {
     final CalyxColors c = context.calyx;
     final String? url = message.fileUrl;
-    if (message.type == MessageType.image && url != null) {
+    if (url == null || url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved ${message.fileName ?? 'attachment'}')),
+      );
+      return;
+    }
+
+    if (message.type == MessageType.image) {
       showDialog<void>(
         context: context,
         builder: (BuildContext ctx) {
@@ -889,14 +924,42 @@ class _MediaAttachmentBubble extends StatelessWidget {
             child: Stack(
               children: <Widget>[
                 InteractiveViewer(
-                  child: Image.network(url, fit: BoxFit.contain),
+                  child: Center(child: Image.network(url, fit: BoxFit.contain)),
                 ),
                 Positioned(
                   top: 8,
                   right: 8,
-                  child: IconButton.filled(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      IconButton.filled(
+                        onPressed: () =>
+                            downloadFileUrl(url, fileName: message.fileName),
+                        icon: const Icon(
+                          Icons.download_rounded,
+                          color: Colors.white,
+                        ),
+                        tooltip: 'Download Photo',
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filled(
+                        onPressed: () => openUrlInNewTab(url),
+                        icon: const Icon(
+                          Icons.open_in_new_rounded,
+                          color: Colors.white,
+                        ),
+                        tooltip: 'Open in New Tab',
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filled(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white,
+                        ),
+                        tooltip: 'Close',
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -907,54 +970,54 @@ class _MediaAttachmentBubble extends StatelessWidget {
       return;
     }
 
-    if (url != null) {
-      Clipboard.setData(ClipboardData(text: url));
+    if (message.type == MessageType.video) {
       showDialog<void>(
         context: context,
-        builder: (BuildContext ctx) {
-          return AlertDialog(
-            backgroundColor: c.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-            title: Text(
-              message.fileName ?? 'Attachment',
-              style: TextStyle(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Direct link copied to clipboard. Open in browser to view or download:',
-                  style: TextStyle(color: c.textSecondary, fontSize: 13),
-                ),
-                const SizedBox(height: 10),
-                SelectableText(
-                  url,
-                  style: TextStyle(color: c.accent, fontSize: 12.5),
-                ),
-              ],
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
+        builder: (BuildContext ctx) => _VideoPlayerDialog(
+          url: url,
+          fileName: message.fileName ?? 'Video Clip',
+          colors: c,
+          onMinimizeToPip: () {
+            Navigator.of(ctx).pop();
+            _showInAppPipOverlay(
+              context,
+              url: url,
+              title: message.fileName ?? 'Video Clip',
+            );
+          },
+        ),
       );
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Saved ${message.fileName ?? 'attachment'}')),
+    // Document / file preview
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => _DocumentViewerDialog(
+        url: url,
+        fileName: message.fileName ?? 'Document',
+        fileSize: message.fileSize ?? '',
+        colors: c,
+      ),
     );
+  }
+
+  void _showInAppPipOverlay(
+    BuildContext context, {
+    required String url,
+    required String title,
+  }) {
+    final OverlayState? overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (BuildContext ctx) => _FloatingPipPlayer(
+        url: url,
+        title: title,
+        onClose: () => entry.remove(),
+      ),
+    );
+    overlay.insert(entry);
   }
 
   @override
@@ -1030,7 +1093,7 @@ class _MediaAttachmentBubble extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Text(
-                          'Video Clip',
+                          'Play · PiP',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 11,
@@ -1096,16 +1159,493 @@ class _MediaAttachmentBubble extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => _openPreview(context),
+                  onPressed: () => _download(context),
                   icon: Icon(
                     Icons.download_rounded,
                     size: 19,
                     color: isMe ? Colors.white : c.accent,
                   ),
+                  tooltip: 'Download',
                 ),
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VideoPlayerDialog extends StatefulWidget {
+  const _VideoPlayerDialog({
+    required this.url,
+    required this.fileName,
+    required this.colors,
+    required this.onMinimizeToPip,
+  });
+
+  final String url;
+  final String fileName;
+  final CalyxColors colors;
+  final VoidCallback onMinimizeToPip;
+
+  @override
+  State<_VideoPlayerDialog> createState() => _VideoPlayerDialogState();
+}
+
+class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
+  late final String _viewId =
+      'calyx-video-${DateTime.now().microsecondsSinceEpoch}';
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = widget.colors;
+    return Dialog(
+      backgroundColor: c.surface,
+      insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 540),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(Icons.videocam_rounded, color: c.accent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.fileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () async {
+                      final bool nativePip = await requestVideoPictureInPicture(
+                        _viewId,
+                      );
+                      if (!nativePip && mounted) {
+                        widget.onMinimizeToPip();
+                      }
+                    },
+                    icon: Icon(
+                      Icons.picture_in_picture_alt_rounded,
+                      color: c.accent,
+                    ),
+                    tooltip: 'Picture-in-Picture',
+                  ),
+                  IconButton(
+                    onPressed: () =>
+                        downloadFileUrl(widget.url, fileName: widget.fileName),
+                    icon: Icon(Icons.download_rounded, color: c.textPrimary),
+                    tooltip: 'Download Video',
+                  ),
+                  IconButton(
+                    onPressed: () => openUrlInNewTab(widget.url),
+                    icon: Icon(Icons.open_in_new_rounded, color: c.textPrimary),
+                    tooltip: 'Open in New Tab',
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: c.textSecondary),
+                    tooltip: 'Close',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: buildWebVideoPlayer(url: widget.url, viewId: _viewId),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingPipPlayer extends StatefulWidget {
+  const _FloatingPipPlayer({
+    required this.url,
+    required this.title,
+    required this.onClose,
+  });
+
+  final String url;
+  final String title;
+  final VoidCallback onClose;
+
+  @override
+  State<_FloatingPipPlayer> createState() => _FloatingPipPlayerState();
+}
+
+class _FloatingPipPlayerState extends State<_FloatingPipPlayer> {
+  late final String _viewId =
+      'calyx-pip-${DateTime.now().microsecondsSinceEpoch}';
+  double _right = 20;
+  double _bottom = 86;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      right: _right,
+      bottom: _bottom,
+      child: Material(
+        elevation: 12,
+        borderRadius: BorderRadius.circular(14),
+        color: Colors.black,
+        child: GestureDetector(
+          onPanUpdate: (DragUpdateDetails details) {
+            setState(() {
+              _right = (_right - details.delta.dx).clamp(8.0, 800.0);
+              _bottom = (_bottom - details.delta.dy).clamp(16.0, 800.0);
+            });
+          },
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: Column(
+              children: <Widget>[
+                Container(
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF111B18),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(14),
+                    ),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.picture_in_picture_alt_rounded,
+                        color: Colors.white70,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: widget.onClose,
+                        child: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white70,
+                          size: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(14),
+                    ),
+                    child: buildWebVideoPlayer(
+                      url: widget.url,
+                      viewId: _viewId,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DocumentViewerDialog extends StatefulWidget {
+  const _DocumentViewerDialog({
+    required this.url,
+    required this.fileName,
+    required this.fileSize,
+    required this.colors,
+  });
+
+  final String url;
+  final String fileName;
+  final String fileSize;
+  final CalyxColors colors;
+
+  @override
+  State<_DocumentViewerDialog> createState() => _DocumentViewerDialogState();
+}
+
+class _DocumentViewerDialogState extends State<_DocumentViewerDialog> {
+  late final String _viewId =
+      'calyx-doc-${DateTime.now().microsecondsSinceEpoch}';
+  String? _textContent;
+  bool _loadingText = false;
+  String? _textError;
+
+  bool get _isTextFile {
+    final String lower = widget.fileName.toLowerCase();
+    return lower.endsWith('.txt') ||
+        lower.endsWith('.md') ||
+        lower.endsWith('.csv') ||
+        lower.endsWith('.json') ||
+        lower.endsWith('.log') ||
+        lower.endsWith('.xml') ||
+        lower.endsWith('.yaml') ||
+        lower.endsWith('.yml') ||
+        lower.endsWith('.dart') ||
+        lower.endsWith('.js') ||
+        lower.endsWith('.ts') ||
+        lower.endsWith('.py') ||
+        lower.endsWith('.html') ||
+        lower.endsWith('.css');
+  }
+
+  bool get _isPdfOrInlineDoc {
+    final String lower = widget.fileName.toLowerCase();
+    return lower.endsWith('.pdf') || lower.endsWith('.svg');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isTextFile) {
+      _loadText();
+    }
+  }
+
+  Future<void> _loadText() async {
+    setState(() {
+      _loadingText = true;
+      _textError = null;
+    });
+    try {
+      final http.Response res = await http
+          .get(Uri.parse(widget.url))
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        setState(() {
+          _textContent = res.body;
+          _loadingText = false;
+        });
+      } else {
+        setState(() {
+          _textError = 'Could not load document (${res.statusCode}).';
+          _loadingText = false;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _textError = 'Failed to load document preview.';
+        _loadingText = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = widget.colors;
+    return Dialog(
+      backgroundColor: c.surface,
+      insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 600),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(Icons.description_rounded, color: c.accent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          widget.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (widget.fileSize.isNotEmpty)
+                          Text(
+                            widget.fileSize,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (_textContent != null)
+                    IconButton(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: _textContent!));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Document text copied')),
+                        );
+                      },
+                      icon: Icon(Icons.copy_rounded, color: c.textPrimary),
+                      tooltip: 'Copy Text',
+                    ),
+                  IconButton(
+                    onPressed: () =>
+                        downloadFileUrl(widget.url, fileName: widget.fileName),
+                    icon: Icon(Icons.download_rounded, color: c.accent),
+                    tooltip: 'Download Document',
+                  ),
+                  IconButton(
+                    onPressed: () => openUrlInNewTab(widget.url),
+                    icon: Icon(Icons.open_in_new_rounded, color: c.textPrimary),
+                    tooltip: 'Open in New Tab',
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: c.textSecondary),
+                    tooltip: 'Close',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: _isTextFile
+                    ? Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: c.surfaceElevated,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: _loadingText
+                            ? const Center(child: CircularProgressIndicator())
+                            : _textError != null
+                            ? Center(
+                                child: Text(
+                                  _textError!,
+                                  style: TextStyle(color: c.textSecondary),
+                                ),
+                              )
+                            : SingleChildScrollView(
+                                child: SelectableText(
+                                  _textContent ?? '',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontFamily: 'monospace',
+                                    fontSize: 13,
+                                    height: 1.45,
+                                  ),
+                                ),
+                              ),
+                      )
+                    : (_isPdfOrInlineDoc && supportsBrowserMediaViews)
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: buildWebDocFrame(
+                          url: widget.url,
+                          viewId: _viewId,
+                        ),
+                      )
+                    : Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: c.surfaceElevated,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Icon(
+                              Icons.insert_drive_file_rounded,
+                              size: 56,
+                              color: c.accent,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              widget.fileName,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Preview is not available for this format in-app. Download or open it in a new tab.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              alignment: WrapAlignment.center,
+                              children: <Widget>[
+                                ElevatedButton.icon(
+                                  onPressed: () => downloadFileUrl(
+                                    widget.url,
+                                    fileName: widget.fileName,
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: c.accent,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.download_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Download'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => openUrlInNewTab(widget.url),
+                                  icon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Open in New Tab'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
