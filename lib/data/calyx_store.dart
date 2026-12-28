@@ -349,6 +349,7 @@ class CalyxStore extends ChangeNotifier {
       _contacts.clear();
       _callRecords.clear();
       _sharedMedia.clear();
+      _channels.clear();
 
       for (final ServerConversation sc in serverConvs.reversed) {
         _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
@@ -383,9 +384,7 @@ class CalyxStore extends ChangeNotifier {
 
       final List<ServerChannel> serverChannels = await _chatService
           .fetchChannels(token);
-      if (serverChannels.isNotEmpty) {
-        _channels = serverChannels.map(_mapServerChannel).toList();
-      }
+      _channels = serverChannels.map(_mapServerChannel).toList();
     } catch (_) {
       // Keep working offline with seeded threads if server call fails
     }

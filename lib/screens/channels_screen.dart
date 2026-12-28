@@ -34,7 +34,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     );
     final VoiceLounge lounge = widget.store.voiceLounge;
 
-    if (_openChannelId != null) {
+    if (_openChannelId != null && widget.store.channels.isNotEmpty) {
       final CommunityChannel active = widget.store.channels.firstWhere(
         (CommunityChannel ch) => ch.id == _openChannelId,
         orElse: () => widget.store.channels.first,

@@ -1167,62 +1167,27 @@ class _AuthStorage {
     }
     if (channelsFile.existsSync()) {
       final dynamic decoded = jsonDecode(channelsFile.readAsStringSync());
+      const Set<String> dummyIds = <String>{
+        'ch_general',
+        'ch_botany',
+        'ch_announcements',
+      };
+      bool stripped = false;
       if (decoded is List) {
         for (final dynamic item in decoded) {
           if (item is Map<String, dynamic>) {
+            if (dummyIds.contains(item['id'])) {
+              stripped = true;
+              continue;
+            }
             _channels.add(item);
           }
         }
       }
-    } else {
-      _seedDefaultChannels();
+      if (stripped) {
+        _persistChannels();
+      }
     }
-  }
-
-  void _seedDefaultChannels() {
-    _channels.addAll(<Map<String, dynamic>>[
-      <String, dynamic>{
-        'id': 'ch_general',
-        'slug': 'general-lounge',
-        'subtitle': 'Community Space',
-        'memberCountLabel': '1,240',
-        'lastSender': 'CalyxBot',
-        'lastMessage': 'Welcome to the live community lounge!',
-        'isAnnouncement': false,
-        'messages': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'id': 'chm_seed_1',
-            'channelId': 'ch_general',
-            'senderId': 'system',
-            'senderName': 'CalyxBot',
-            'text': 'Welcome to #general-lounge! Messages here sync live to all members.',
-            'timestamp': 'Now',
-            'createdAt': DateTime.now().toUtc().toIso8601String(),
-          },
-        ],
-      },
-      <String, dynamic>{
-        'id': 'ch_botany',
-        'slug': 'botany-tech-discussion',
-        'subtitle': 'Tech & Nature',
-        'memberCountLabel': '412',
-        'lastSender': 'Elena',
-        'lastMessage': 'Sharing our latest architecture notes.',
-        'isAnnouncement': false,
-        'messages': <Map<String, dynamic>>[],
-      },
-      <String, dynamic>{
-        'id': 'ch_announcements',
-        'slug': 'announcements',
-        'subtitle': 'Official Updates',
-        'memberCountLabel': '2,100',
-        'lastSender': 'Calyx Team',
-        'lastMessage': 'Real-time channels are now live!',
-        'isAnnouncement': true,
-        'messages': <Map<String, dynamic>>[],
-      },
-    ]);
-    _persistChannels();
   }
 
   void _persistUsers() {
