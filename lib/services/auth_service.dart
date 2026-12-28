@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/calyx_models.dart';
@@ -22,15 +23,21 @@ class AuthResult {
 }
 
 class AuthService {
-  AuthService({
-    String? baseUrl,
-    http.Client? client,
-  })  : baseUrl = baseUrl ??
-            const String.fromEnvironment(
-              'CALYX_API_URL',
-              defaultValue: 'http://127.0.0.1:3001',
-            ),
-        _client = client ?? http.Client();
+  AuthService({String? baseUrl, http.Client? client})
+    : baseUrl = baseUrl ?? _resolveDefaultBaseUrl(),
+      _client = client ?? http.Client();
+
+  static String _resolveDefaultBaseUrl() {
+    const String envUrl = String.fromEnvironment('CALYX_API_URL');
+    if (envUrl.isNotEmpty) return envUrl;
+    if (kIsWeb) {
+      final String host = Uri.base.host;
+      if (host.isNotEmpty && host != 'localhost') {
+        return 'http://$host:3001';
+      }
+    }
+    return 'http://127.0.0.1:3001';
+  }
 
   final String baseUrl;
   final http.Client _client;
@@ -60,10 +67,7 @@ class AuthService {
   }) async {
     final Map<String, dynamic> json = await _post(
       '/api/auth/login',
-      body: <String, dynamic>{
-        'email': email.trim(),
-        'password': password,
-      },
+      body: <String, dynamic>{'email': email.trim(), 'password': password},
     );
     return AuthResult(
       token: json['token'] as String,
@@ -149,7 +153,8 @@ class AuthService {
       return json;
     }
     throw AuthException(
-      json['error'] as String? ?? 'Authentication failed (${response.statusCode})',
+      json['error'] as String? ??
+          'Authentication failed (${response.statusCode})',
     );
   }
 
