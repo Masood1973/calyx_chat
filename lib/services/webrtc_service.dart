@@ -54,7 +54,12 @@ class WebRtcCallController extends ChangeNotifier {
         localRenderer.srcObject = _localStream;
         _hasLocalVideo = _localStream!.getVideoTracks().isNotEmpty;
       }
-      await setSpeakerphoneOn(isVideo);
+      await _applySmartAudioRoute();
+      if (!kIsWeb) {
+        navigator.mediaDevices.ondevicechange = (_) {
+          _applySmartAudioRoute();
+        };
+      }
 
       _pc = await createPeerConnection(<String, dynamic>{
         'iceServers': <Map<String, dynamic>>[
@@ -270,6 +275,34 @@ class WebRtcCallController extends ChangeNotifier {
     }
   }
 
+  Future<void> _applySmartAudioRoute() async {
+    if (kIsWeb || _disposed) return;
+    try {
+      final List<MediaDeviceInfo> devices = await Helper.enumerateDevices(
+        'audiooutput',
+      );
+      final bool hasHeadset = devices.any((MediaDeviceInfo d) {
+        final String label = d.label.toLowerCase();
+        final String id = d.deviceId.toLowerCase();
+        return label.contains('wired') ||
+            label.contains('headset') ||
+            label.contains('headphone') ||
+            label.contains('earphone') ||
+            label.contains('handsfree') ||
+            label.contains('bluetooth') ||
+            id.contains('wired') ||
+            id.contains('headset') ||
+            id.contains('bluetooth');
+      });
+      // When earphones/hands-free are plugged in, avoid forcing speakerphone
+      // so audio routes directly to the headset; otherwise speaker for video,
+      // earpiece for voice.
+      await setSpeakerphoneOn(hasHeadset ? false : isVideo);
+    } catch (_) {
+      await setSpeakerphoneOn(isVideo);
+    }
+  }
+
   Future<void> setSpeakerphoneOn(bool enabled) async {
     if (kIsWeb) return;
     try {
@@ -297,6 +330,9 @@ class WebRtcCallController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (!kIsWeb) {
+      navigator.mediaDevices.ondevicechange = null;
+    }
     _signalSub?.cancel();
     _localStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
     _localStream?.dispose();
