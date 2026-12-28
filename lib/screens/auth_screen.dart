@@ -59,6 +59,7 @@ class _AuthScreenState extends State<AuthScreen> {
       _mode = mode;
       _useOtpLogin = false;
       _generatedOtpHint = null;
+      _otpController.clear();
     });
     widget.store.clearAuthError();
   }
@@ -80,6 +81,9 @@ class _AuthScreenState extends State<AuthScreen> {
       if (code != null && code.isNotEmpty) {
         _generatedOtpHint = code;
         _otpController.text = code;
+        if (_mode == AuthMode.login) {
+          _useOtpLogin = true;
+        }
       }
     });
     if (code != null && code.isNotEmpty) {
@@ -420,6 +424,25 @@ class _AuthScreenState extends State<AuthScreen> {
                                             ),
                                           ),
                                         ),
+                                        if (isSignup) ...<Widget>[
+                                          const SizedBox(height: 12),
+                                          _buildField(
+                                            context,
+                                            controller: _otpController,
+                                            label: '6-Digit OTP',
+                                            hint: 'Enter OTP code',
+                                            icon: Icons.sms_outlined,
+                                            keyboardType: TextInputType.number,
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            validator: (String? v) {
+                                              if ((v ?? '').trim().length < 4) {
+                                                return 'Enter the OTP code';
+                                              }
+                                              return null;
+                                            },
+                                          ),
+                                        ],
                                       ],
                                       if (isSignup) ...<Widget>[
                                         const SizedBox(height: 12),
