@@ -110,39 +110,45 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             child: SafeArea(
-              child: Column(
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 16, 0),
-                    child: Row(
-                      children: <Widget>[
-                        IconButton(
-                          onPressed: loading
-                              ? null
-                              : () => Navigator.of(context).pop(),
-                          icon: Icon(
-                            Icons.arrow_back_rounded,
-                            color: c.textPrimary,
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 16, 0),
+                            child: Row(
+                              children: <Widget>[
+                                IconButton(
+                                  onPressed: loading
+                                      ? null
+                                      : () => Navigator.of(context).pop(),
+                                  icon: Icon(
+                                    Icons.arrow_back_rounded,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                                const Spacer(),
+                                ThemeTogglePill(
+                                  isDark: dark,
+                                  onToggle: widget.store.toggleThemeMode,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const Spacer(),
-                        ThemeTogglePill(
-                          isDark: dark,
-                          onToggle: widget.store.toggleThemeMode,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 16,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
-                          child: Container(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 16,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: Container(
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
                               color: c.surface,
@@ -426,11 +432,12 @@ class _AuthScreenState extends State<AuthScreen> {
                               ),
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
