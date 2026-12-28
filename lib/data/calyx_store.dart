@@ -350,6 +350,13 @@ class CalyxStore extends ChangeNotifier {
       _callRecords.clear();
       _sharedMedia.clear();
       _channels.clear();
+      _voiceLounge = const VoiceLounge(
+        id: 'lounge_main',
+        title: 'Live Voice Lounge',
+        speakers: <Contact>[],
+        listenerCount: 0,
+        isJoined: false,
+      );
 
       for (final ServerConversation sc in serverConvs.reversed) {
         _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
@@ -385,6 +392,10 @@ class CalyxStore extends ChangeNotifier {
       final List<ServerChannel> serverChannels = await _chatService
           .fetchChannels(token);
       _channels = serverChannels.map(_mapServerChannel).toList();
+
+      final ServerVoiceLounge serverLounge = await _chatService
+          .fetchVoiceLounge(token);
+      _applyServerVoiceLounge(serverLounge);
     } catch (_) {
       // Keep working offline with seeded threads if server call fails
     }
@@ -448,6 +459,10 @@ class CalyxStore extends ChangeNotifier {
           );
           notifyListeners();
         }
+      },
+      onVoiceLoungeUpdated: (ServerVoiceLounge lounge) {
+        _applyServerVoiceLounge(lounge);
+        notifyListeners();
       },
       onCallSignal: (Map<String, dynamic> signal) {
         final String? type = signal['type'] as String?;
@@ -1083,13 +1098,81 @@ class CalyxStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleVoiceLoungeJoin() {
-    final bool joining = !_voiceLounge.isJoined;
-    _voiceLounge = _voiceLounge.copyWith(
-      isJoined: joining,
-      listenerCount: _voiceLounge.listenerCount + (joining ? 1 : -1),
+  void _applyServerVoiceLounge(ServerVoiceLounge lounge) {
+    const List<String> avatars = <String>[
+      'assets/avatars/elena.jpg',
+      'assets/avatars/david.jpg',
+      'assets/avatars/marcus.jpg',
+      'assets/avatars/sasha.jpg',
+    ];
+    final List<Contact> speakers = lounge.participants.map((UserAccount u) {
+      final bool online =
+          u.id == _currentUser?.id || _onlineUserIds.contains(u.id);
+      return Contact(
+        id: u.id,
+        name: u.name,
+        handle: u.handle,
+        phone: u.email,
+        bio: u.bio.isNotEmpty ? u.bio : 'CalyxChat Member',
+        statusText: 'In Voice Lounge',
+        avatarAsset: avatars[u.id.hashCode.abs() % avatars.length],
+        isOnline: online,
+        isVerified: true,
+        lastActiveLabel: online ? 'Online' : 'Offline',
+      );
+    }).toList();
+    final bool joined =
+        _currentUser != null &&
+        lounge.participants.any((UserAccount u) => u.id == _currentUser!.id);
+    _voiceLounge = VoiceLounge(
+      id: lounge.id,
+      title: lounge.title,
+      speakers: speakers,
+      listenerCount: speakers.length,
+      isJoined: joined,
     );
-    notifyListeners();
+  }
+
+  Future<void> toggleVoiceLoungeJoin() async {
+    final String? token = _authToken;
+    final bool joining = !_voiceLounge.isJoined;
+    if (token == null) {
+      _voiceLounge = _voiceLounge.copyWith(
+        isJoined: joining,
+        listenerCount: (_voiceLounge.listenerCount + (joining ? 1 : -1)).clamp(
+          0,
+          9999,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    try {
+      final ServerVoiceLounge updated = joining
+          ? await _chatService.joinVoiceLounge(token)
+          : await _chatService.leaveVoiceLounge(token);
+      _applyServerVoiceLounge(updated);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> renameVoiceLounge(String title) async {
+    final String clean = title.trim();
+    if (clean.isEmpty) return;
+    final String? token = _authToken;
+    if (token == null) {
+      _voiceLounge = _voiceLounge.copyWith(title: clean);
+      notifyListeners();
+      return;
+    }
+    try {
+      final ServerVoiceLounge updated = await _chatService.renameVoiceLounge(
+        token,
+        clean,
+      );
+      _applyServerVoiceLounge(updated);
+      notifyListeners();
+    } catch (_) {}
   }
 
   void postChannelMessage(String channelId, String text) {

@@ -132,10 +132,13 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                       onTap: () => setState(() => _openChannelId = ch.id),
                     ),
                   ),
-              // Live Voice Lounge: Design Sync card matching reference
+              // Live Voice Lounge card
               _LiveVoiceLoungeCard(
                 lounge: lounge,
                 onToggleJoin: widget.store.toggleVoiceLoungeJoin,
+                onRename: widget.store.isAuthenticated
+                    ? () => _showRenameLoungeDialog(context, lounge.title)
+                    : null,
                 onOpenGroupCall: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -587,6 +590,60 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     slugCtrl.dispose();
     subtitleCtrl.dispose();
   }
+
+  Future<void> _showRenameLoungeDialog(
+    BuildContext context,
+    String currentTitle,
+  ) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController ctrl = TextEditingController(
+      text: currentTitle,
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          backgroundColor: c.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            'Rename Voice Lounge',
+            style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+          ),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            style: TextStyle(color: c.textPrimary),
+            decoration: const InputDecoration(
+              labelText: 'Lounge Name',
+              hintText: 'Live Voice Lounge',
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final String title = ctrl.text.trim();
+                if (title.isEmpty) return;
+                Navigator.of(ctx).pop();
+                await widget.store.renameVoiceLounge(title);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: c.accent,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+    ctrl.dispose();
+  }
 }
 
 class _ChannelTile extends StatelessWidget {
@@ -717,11 +774,13 @@ class _LiveVoiceLoungeCard extends StatelessWidget {
     required this.lounge,
     required this.onToggleJoin,
     required this.onOpenGroupCall,
+    this.onRename,
   });
 
   final VoiceLounge lounge;
   final VoidCallback onToggleJoin;
   final VoidCallback onOpenGroupCall;
+  final VoidCallback? onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -758,6 +817,20 @@ class _LiveVoiceLoungeCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onRename != null)
+                InkWell(
+                  onTap: onRename,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.edit_outlined,
+                      size: 16,
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 4),
               InkWell(
                 onTap: onOpenGroupCall,
                 borderRadius: BorderRadius.circular(12),
@@ -773,25 +846,42 @@ class _LiveVoiceLoungeCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: lounge.speakers.map((Contact sp) {
-              return Column(
-                children: <Widget>[
-                  CalyxAvatar(contact: sp, radius: 22, showRing: true),
-                  const SizedBox(height: 6),
-                  Text(
-                    sp.name.split(' ').first,
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
+          if (lounge.speakers.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+              decoration: BoxDecoration(
+                color: c.surface.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'No one in the lounge yet. Tap "+ Join Room" to start.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 14,
+              runSpacing: 10,
+              children: lounge.speakers.map((Contact sp) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    CalyxAvatar(contact: sp, radius: 22, showRing: true),
+                    const SizedBox(height: 6),
+                    Text(
+                      sp.name.split(' ').first,
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
-              );
-            }).toList(),
-          ),
+                  ],
+                );
+              }).toList(),
+            ),
           const SizedBox(height: 14),
           Row(
             children: <Widget>[
@@ -824,7 +914,7 @@ class _LiveVoiceLoungeCard extends StatelessWidget {
               Icon(Icons.headphones_rounded, size: 14, color: c.textSecondary),
               const SizedBox(width: 5),
               Text(
-                '${lounge.listenerCount} listening',
+                '${lounge.listenerCount} in lounge',
                 style: TextStyle(
                   color: c.textSecondary,
                   fontSize: 12,

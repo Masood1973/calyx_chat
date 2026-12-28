@@ -143,6 +143,31 @@ class ServerChannel {
   final List<ServerMessage> messages;
 }
 
+class ServerVoiceLounge {
+  const ServerVoiceLounge({
+    required this.id,
+    required this.title,
+    required this.participants,
+  });
+
+  factory ServerVoiceLounge.fromJson(Map<String, dynamic> json) {
+    final List<dynamic> raw =
+        json['participants'] as List<dynamic>? ?? <dynamic>[];
+    return ServerVoiceLounge(
+      id: json['id'] as String? ?? 'lounge_main',
+      title: json['title'] as String? ?? 'Live Voice Lounge',
+      participants: raw
+          .whereType<Map<String, dynamic>>()
+          .map(UserAccount.fromJson)
+          .toList(),
+    );
+  }
+
+  final String id;
+  final String title;
+  final List<UserAccount> participants;
+}
+
 class ChatService {
   ChatService({String? baseUrl, http.Client? client})
     : baseUrl = baseUrl ?? _resolveDefaultBaseUrl(),
@@ -448,6 +473,83 @@ class ChatService {
     return ServerChannel.fromJson(json['channel'] as Map<String, dynamic>);
   }
 
+  Future<ServerVoiceLounge> fetchVoiceLounge(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/voice-lounge'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to load voice lounge');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
+  Future<ServerVoiceLounge> joinVoiceLounge(String token) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/voice-lounge/join'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to join voice lounge');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
+  Future<ServerVoiceLounge> leaveVoiceLounge(String token) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/voice-lounge/leave'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to leave voice lounge');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
+  Future<ServerVoiceLounge> renameVoiceLounge(
+    String token,
+    String title,
+  ) async {
+    final http.Response res = await _client
+        .patch(
+          Uri.parse('$baseUrl/api/voice-lounge'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'title': title}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to rename voice lounge');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
   void connectWebSocket(
     String token, {
     required void Function(
@@ -461,6 +563,7 @@ class ChatService {
     onTypingUpdated,
     void Function(Map<String, dynamic> signal)? onCallSignal,
     void Function(String conversationId)? onChatCleared,
+    void Function(ServerVoiceLounge lounge)? onVoiceLoungeUpdated,
   }) {
     disconnectWebSocket();
     final String wsBase = baseUrl
@@ -508,6 +611,12 @@ class ChatService {
               if (convId.isNotEmpty) {
                 onChatCleared(convId);
               }
+            } else if (type == 'voice_lounge_updated' &&
+                onVoiceLoungeUpdated != null) {
+              final ServerVoiceLounge lounge = ServerVoiceLounge.fromJson(
+                event['lounge'] as Map<String, dynamic>,
+              );
+              onVoiceLoungeUpdated(lounge);
             } else if ((type == 'call_offer' ||
                     type == 'call_answer' ||
                     type == 'call_ice' ||

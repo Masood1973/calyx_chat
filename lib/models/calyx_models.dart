@@ -205,11 +205,16 @@ class VoiceLounge {
   final int listenerCount;
   final bool isJoined;
 
-  VoiceLounge copyWith({bool? isJoined, int? listenerCount}) {
+  VoiceLounge copyWith({
+    String? title,
+    List<Contact>? speakers,
+    bool? isJoined,
+    int? listenerCount,
+  }) {
     return VoiceLounge(
       id: id,
-      title: title,
-      speakers: speakers,
+      title: title ?? this.title,
+      speakers: speakers ?? this.speakers,
       listenerCount: listenerCount ?? this.listenerCount,
       isJoined: isJoined ?? this.isJoined,
     );

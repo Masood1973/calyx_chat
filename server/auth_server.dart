@@ -154,10 +154,22 @@ Future<void> _handleRequest(
       onDone: () {
         wsHub.unregister(userId, socket);
         wsHub.broadcastPresence();
+        if (storage.leaveVoiceLounge(userId)) {
+          wsHub.broadcast(<String, dynamic>{
+            'type': 'voice_lounge_updated',
+            'lounge': storage.getVoiceLounge(),
+          });
+        }
       },
       onError: (_) {
         wsHub.unregister(userId, socket);
         wsHub.broadcastPresence();
+        if (storage.leaveVoiceLounge(userId)) {
+          wsHub.broadcast(<String, dynamic>{
+            'type': 'voice_lounge_updated',
+            'lounge': storage.getVoiceLounge(),
+          });
+        }
       },
     );
     return;
@@ -446,6 +458,7 @@ Future<void> _handleRequest(
   if (path.startsWith('/api/users') ||
       path.startsWith('/api/chats') ||
       path.startsWith('/api/channels') ||
+      path.startsWith('/api/voice-lounge') ||
       path.startsWith('/api/uploads') ||
       path == '/api/webrtc/ice-servers') {
     final String? token = _extractBearerToken(request);
@@ -461,6 +474,60 @@ Future<void> _handleRequest(
       return;
     }
     final String myId = me['id'] as String;
+
+    if (method == 'GET' && path == '/api/voice-lounge') {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'lounge': storage.getVoiceLounge(),
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/voice-lounge/join') {
+      final Map<String, dynamic> lounge = storage.joinVoiceLounge(myId);
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'voice_lounge_updated',
+        'lounge': lounge,
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'lounge': lounge,
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/voice-lounge/leave') {
+      storage.leaveVoiceLounge(myId);
+      final Map<String, dynamic> lounge = storage.getVoiceLounge();
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'voice_lounge_updated',
+        'lounge': lounge,
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'lounge': lounge,
+      });
+      return;
+    }
+
+    if (method == 'PATCH' && path == '/api/voice-lounge') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String title = (body?['title'] as String? ?? '').trim();
+      if (title.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Lounge title cannot be empty'},
+        );
+        return;
+      }
+      final Map<String, dynamic> lounge = storage.renameVoiceLounge(title);
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'voice_lounge_updated',
+        'lounge': lounge,
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'lounge': lounge,
+      });
+      return;
+    }
 
     if (method == 'GET' && path == '/api/webrtc/ice-servers') {
       final List<Map<String, dynamic>> iceServers = <Map<String, dynamic>>[
@@ -1133,6 +1200,48 @@ class _AuthStorage {
   final Map<String, String> _sessions = <String, String>{};
   final List<Map<String, dynamic>> _conversations = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> _channels = <Map<String, dynamic>>[];
+  final Map<String, dynamic> _voiceLounge = <String, dynamic>{
+    'id': 'lounge_main',
+    'title': 'Live Voice Lounge',
+    'participantIds': <String>[],
+  };
+
+  Map<String, dynamic> getVoiceLounge() {
+    final List<String> ids = (_voiceLounge['participantIds'] as List<dynamic>)
+        .cast<String>();
+    final List<Map<String, dynamic>> participants = <Map<String, dynamic>>[];
+    for (final String uid in ids) {
+      final Map<String, dynamic>? u = findUserById(uid);
+      if (u != null) {
+        participants.add(_publicUser(u));
+      }
+    }
+    return <String, dynamic>{
+      'id': _voiceLounge['id'],
+      'title': _voiceLounge['title'],
+      'participants': participants,
+    };
+  }
+
+  Map<String, dynamic> joinVoiceLounge(String userId) {
+    final List<String> ids = (_voiceLounge['participantIds'] as List<dynamic>)
+        .cast<String>();
+    if (!ids.contains(userId)) {
+      ids.add(userId);
+    }
+    return getVoiceLounge();
+  }
+
+  bool leaveVoiceLounge(String userId) {
+    final List<String> ids = (_voiceLounge['participantIds'] as List<dynamic>)
+        .cast<String>();
+    return ids.remove(userId);
+  }
+
+  Map<String, dynamic> renameVoiceLounge(String title) {
+    _voiceLounge['title'] = title;
+    return getVoiceLounge();
+  }
 
   void _load() {
     if (usersFile.existsSync()) {
