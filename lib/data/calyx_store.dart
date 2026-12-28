@@ -490,7 +490,7 @@ class CalyxStore extends ChangeNotifier {
         if (msg.senderId.isNotEmpty) {
           _applyPresence(_onlineUserIds, notify: false);
         }
-        if (isFromOther && _notificationsEnabled) {
+        if (isFromOther) {
           SoundService.instance.playMessageReceived();
         }
         notifyListeners();
@@ -592,9 +592,7 @@ class CalyxStore extends ChangeNotifier {
             isVideo: isVideo,
             offerSdp: sdp,
           );
-          if (_notificationsEnabled) {
-            SoundService.instance.startIncomingRingtone();
-          }
+          SoundService.instance.startIncomingRingtone();
           notifyListeners();
         } else if (type == 'call_end' &&
             _incomingCall?.callId == signal['callId']) {
@@ -1028,9 +1026,7 @@ class CalyxStore extends ChangeNotifier {
       lastTime: msg.timestamp,
       unreadCount: 0,
     );
-    if (_notificationsEnabled) {
-      SoundService.instance.playMessageSent();
-    }
+    SoundService.instance.playMessageSent();
     notifyListeners();
 
     if (conversationId.startsWith('dm_') && _authToken != null) {
