@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Onboarding transitions into Mobile Chats list', (
+  testWidgets('Onboarding opens Sign Up AuthScreen on Get Started', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -11,16 +11,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(const CalyxChatApp());
+    await tester.pumpAndSettle();
     expect(find.text('Connect Naturally'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
 
     await tester.tap(find.text('Get Started'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Elena Vance'), findsOneWidget);
-    expect(find.text('Design Sync 🌱 (Group)'), findsOneWidget);
-    expect(find.text('David Chen'), findsOneWidget);
-    expect(find.text('Calyx Support'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.text('Create Account'), findsOneWidget);
   });
 
   testWidgets(

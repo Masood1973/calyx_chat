@@ -283,3 +283,31 @@ class SecuritySettings {
     );
   }
 }
+
+@immutable
+class UserAccount {
+  const UserAccount({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.handle,
+    required this.createdAt,
+  });
+
+  factory UserAccount.fromJson(Map<String, dynamic> json) {
+    return UserAccount(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? 'Calyx User',
+      email: json['email'] as String? ?? '',
+      handle: json['handle'] as String? ?? '@calyx.user',
+      createdAt: json['createdAt'] as String? ?? '',
+    );
+  }
+
+  final String id;
+  final String name;
+  final String email;
+  final String handle;
+  final String createdAt;
+}
+

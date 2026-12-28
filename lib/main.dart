@@ -28,6 +28,8 @@ class _CalyxChatAppState extends State<CalyxChatApp> {
     _store = CalyxStore();
     if (widget.initialSkipOnboarding) {
       _store.completeOnboarding();
+    } else {
+      _store.restoreSession();
     }
   }
 
@@ -42,6 +44,21 @@ class _CalyxChatAppState extends State<CalyxChatApp> {
     return AnimatedBuilder(
       animation: _store,
       builder: (BuildContext context, _) {
+        Widget home;
+        if (_store.isRestoringSession) {
+          home = const Scaffold(
+            key: ValueKey<String>('restoring'),
+            body: Center(child: CircularProgressIndicator()),
+          );
+        } else if (_store.hasCompletedOnboarding) {
+          home = HomeShell(key: const ValueKey<String>('home'), store: _store);
+        } else {
+          home = OnboardingScreen(
+            key: const ValueKey<String>('onboarding'),
+            store: _store,
+          );
+        }
+
         return MaterialApp(
           title: 'CalyxChat',
           debugShowCheckedModeBanner: false,
@@ -50,12 +67,7 @@ class _CalyxChatAppState extends State<CalyxChatApp> {
           darkTheme: CalyxTheme.build(Brightness.dark),
           home: AnimatedSwitcher(
             duration: const Duration(milliseconds: 300),
-            child: _store.hasCompletedOnboarding
-                ? HomeShell(key: const ValueKey<String>('home'), store: _store)
-                : OnboardingScreen(
-                    key: const ValueKey<String>('onboarding'),
-                    store: _store,
-                  ),
+            child: home,
           ),
         );
       },

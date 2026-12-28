@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/calyx_store.dart';
 import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
+import 'auth_screen.dart';
 
 class OnboardingScreen extends StatelessWidget {
   const OnboardingScreen({super.key, required this.store});
@@ -185,7 +186,16 @@ class OnboardingScreen extends StatelessWidget {
                           width: double.infinity,
                           height: 54,
                           child: ElevatedButton(
-                            onPressed: store.completeOnboarding,
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => AuthScreen(
+                                    store: store,
+                                    initialMode: AuthMode.signup,
+                                  ),
+                                ),
+                              );
+                            },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: c.accent,
                               foregroundColor: Colors.white,
@@ -214,7 +224,16 @@ class OnboardingScreen extends StatelessWidget {
                               ),
                             ),
                             TextButton(
-                              onPressed: store.completeOnboarding,
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => AuthScreen(
+                                      store: store,
+                                      initialMode: AuthMode.login,
+                                    ),
+                                  ),
+                                );
+                              },
                               style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,

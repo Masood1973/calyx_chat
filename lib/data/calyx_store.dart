@@ -1,16 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calyx_models.dart';
+import '../services/auth_service.dart';
 
 enum AppSection { chats, calls, channels, files, settings }
 
 class CalyxStore extends ChangeNotifier {
-  CalyxStore() {
+  CalyxStore({AuthService? authService})
+      : _authService = authService ?? AuthService() {
     _seedInitialData();
   }
 
+  static const String _tokenStorageKey = 'calyx_auth_token';
+
+  final AuthService _authService;
+
   ThemeMode _themeMode = ThemeMode.dark;
   bool _hasCompletedOnboarding = false;
+  bool _isRestoringSession = false;
+  bool _isAuthLoading = false;
+  String? _authError;
+  String? _authToken;
+  UserAccount? _currentUser;
+
   AppSection _activeSection = AppSection.chats;
   String _selectedConversationId = 'conv_elena';
   String _searchQuery = '';
@@ -29,6 +42,13 @@ class CalyxStore extends ChangeNotifier {
 
   ThemeMode get themeMode => _themeMode;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
+  bool get isRestoringSession => _isRestoringSession;
+  bool get isAuthLoading => _isAuthLoading;
+  String? get authError => _authError;
+  String? get authToken => _authToken;
+  UserAccount? get currentUser => _currentUser;
+  bool get isAuthenticated => _currentUser != null && _authToken != null;
+
   AppSection get activeSection => _activeSection;
   String get selectedConversationId => _selectedConversationId;
   String get searchQuery => _searchQuery;
@@ -97,6 +117,130 @@ class CalyxStore extends ChangeNotifier {
   void openOnboarding() {
     _hasCompletedOnboarding = false;
     notifyListeners();
+  }
+
+  void clearAuthError() {
+    if (_authError != null) {
+      _authError = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> restoreSession() async {
+    _isRestoringSession = true;
+    notifyListeners();
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? savedToken = prefs.getString(_tokenStorageKey);
+      if (savedToken != null && savedToken.isNotEmpty) {
+        final UserAccount user = await _authService.fetchMe(savedToken);
+        _authToken = savedToken;
+        _currentUser = user;
+        _hasCompletedOnboarding = true;
+      }
+    } catch (_) {
+      // Token invalid or server offline; stay on welcome/login screen
+      try {
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_tokenStorageKey);
+      } catch (_) {}
+      _authToken = null;
+      _currentUser = null;
+    } finally {
+      _isRestoringSession = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    _isAuthLoading = true;
+    _authError = null;
+    notifyListeners();
+    try {
+      final AuthResult result = await _authService.signUp(
+        name: name,
+        email: email,
+        password: password,
+      );
+      _authToken = result.token;
+      _currentUser = result.user;
+      _hasCompletedOnboarding = true;
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenStorageKey, result.token);
+      return true;
+    } on AuthException catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (e) {
+      _authError = 'Sign up failed: $e';
+      return false;
+    } finally {
+      _isAuthLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> login({
+    required String email,
+    required String password,
+  }) async {
+    _isAuthLoading = true;
+    _authError = null;
+    notifyListeners();
+    try {
+      final AuthResult result = await _authService.login(
+        email: email,
+        password: password,
+      );
+      _authToken = result.token;
+      _currentUser = result.user;
+      _hasCompletedOnboarding = true;
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenStorageKey, result.token);
+      return true;
+    } on AuthException catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (e) {
+      _authError = 'Login failed: $e';
+      return false;
+    } finally {
+      _isAuthLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> logout() async {
+    final String? token = _authToken;
+    _isAuthLoading = true;
+    notifyListeners();
+    try {
+      if (token != null) {
+        await _authService.logout(token);
+      }
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_tokenStorageKey);
+    } catch (_) {
+      // Always clear local session
+    } finally {
+      _authToken = null;
+      _currentUser = null;
+      _authError = null;
+      _hasCompletedOnboarding = false;
+      _activeSection = AppSection.chats;
+      _isAuthLoading = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _authService.dispose();
+    super.dispose();
   }
 
   void setSection(AppSection section) {

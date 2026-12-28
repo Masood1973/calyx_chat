@@ -68,7 +68,7 @@ class SettingsScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              'Your CalyxChat Account',
+                              store.currentUser?.name ?? 'Your CalyxChat Account',
                               style: TextStyle(
                                 color: c.textPrimary,
                                 fontWeight: FontWeight.w700,
@@ -77,7 +77,9 @@ class SettingsScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Synced · Android, iOS, Tablets, Desktop & Web',
+                              store.currentUser != null
+                                  ? '${store.currentUser!.handle} · ${store.currentUser!.email}'
+                                  : 'Synced · Android, iOS, Tablets, Desktop & Web',
                               style: TextStyle(
                                 color: c.textSecondary,
                                 fontSize: 12,
@@ -217,6 +219,31 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 const EncryptedShieldCard(),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: store.isAuthLoading ? null : store.logout,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFEF4444),
+                      side: BorderSide(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.45),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.logout_rounded, size: 19),
+                    label: const Text(
+                      'Log Out',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
