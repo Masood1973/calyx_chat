@@ -291,6 +291,19 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                const _SectionHeader(label: 'CONNECTION'),
+                _SectionCard(
+                  children: <Widget>[
+                    _SelectorRow(
+                      icon: Icons.dns_outlined,
+                      title: 'Server Address',
+                      subtitle: store.serverUrl,
+                      valueLabel: 'Change',
+                      onTap: () => _showServerUrlDialog(context, store),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 20),
                 const EncryptedShieldCard(),
                 const SizedBox(height: 20),
@@ -560,6 +573,48 @@ class _SelectorRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+Future<void> _showServerUrlDialog(
+  BuildContext context,
+  CalyxStore store,
+) async {
+  final TextEditingController ctrl = TextEditingController(
+    text: store.serverUrl,
+  );
+  final String? result = await showDialog<String>(
+    context: context,
+    builder: (BuildContext ctx) => AlertDialog(
+      title: const Text('Server Address'),
+      content: TextField(
+        controller: ctrl,
+        decoration: const InputDecoration(
+          labelText: 'PC IP or URL',
+          hintText: 'e.g. 10.193.123.207 or http://192.168.1.5:3001',
+        ),
+        keyboardType: TextInputType.url,
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+  if (result != null) {
+    await store.setServerUrl(result);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Server updated to ${store.serverUrl}')),
+      );
+    }
   }
 }
 

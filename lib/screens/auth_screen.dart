@@ -616,6 +616,28 @@ class _AuthScreenState extends State<AuthScreen> {
                                                 ),
                                         ),
                                       ),
+                                      const SizedBox(height: 10),
+                                      Center(
+                                        child: TextButton.icon(
+                                          onPressed: loading
+                                              ? null
+                                              : _showServerUrlDialog,
+                                          icon: Icon(
+                                            Icons.dns_outlined,
+                                            size: 15,
+                                            color: c.textSecondary,
+                                          ),
+                                          label: Text(
+                                            'Server: ${widget.store.serverUrl} (Change)',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: c.textSecondary,
+                                              fontSize: 11.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -634,6 +656,40 @@ class _AuthScreenState extends State<AuthScreen> {
         );
       },
     );
+  }
+
+  Future<void> _showServerUrlDialog() async {
+    final TextEditingController ctrl = TextEditingController(
+      text: widget.store.serverUrl,
+    );
+    final String? result = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Server Address'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            labelText: 'PC IP or URL',
+            hintText: 'e.g. 10.193.123.207 or http://192.168.1.5:3001',
+          ),
+          keyboardType: TextInputType.url,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (result != null) {
+      await widget.store.setServerUrl(result);
+    }
   }
 
   Widget _buildField(

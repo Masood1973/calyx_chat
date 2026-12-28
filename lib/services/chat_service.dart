@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../models/calyx_models.dart';
+import 'api_config.dart';
 
 class ServerMessage {
   const ServerMessage({
@@ -170,25 +171,11 @@ class ServerVoiceLounge {
 
 class ChatService {
   ChatService({String? baseUrl, http.Client? client})
-    : baseUrl = baseUrl ?? _resolveDefaultBaseUrl(),
+    : _explicitBaseUrl = baseUrl,
       _client = client ?? http.Client();
 
-  static String _resolveDefaultBaseUrl() {
-    const String envUrl = String.fromEnvironment('CALYX_API_URL');
-    if (envUrl.isNotEmpty) return envUrl;
-    if (kIsWeb) {
-      final String host = Uri.base.host;
-      if (host.isNotEmpty && Uri.base.port != 8080) {
-        return Uri.base.origin;
-      }
-      if (host.isNotEmpty && host != 'localhost') {
-        return 'http://$host:3001';
-      }
-    }
-    return 'http://127.0.0.1:3001';
-  }
-
-  final String baseUrl;
+  final String? _explicitBaseUrl;
+  String get baseUrl => _explicitBaseUrl ?? ApiConfig.baseUrl;
   final http.Client _client;
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _wsSub;

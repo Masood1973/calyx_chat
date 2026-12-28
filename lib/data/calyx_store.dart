@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calyx_models.dart';
+import '../services/api_config.dart';
 import '../services/auth_service.dart';
 import '../services/chat_service.dart';
 import '../services/sound_service.dart';
@@ -226,10 +227,23 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  String get serverUrl => ApiConfig.baseUrl;
+
+  Future<void> setServerUrl(String url) async {
+    await ApiConfig.setServerUrl(url);
+    _authError = null;
+    notifyListeners();
+    if (_authToken != null) {
+      await _syncChatsAndConnectWs();
+      notifyListeners();
+    }
+  }
+
   Future<void> restoreSession() async {
     _isRestoringSession = true;
     notifyListeners();
     try {
+      await ApiConfig.loadFromPrefs();
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final String? savedToken = prefs.getString(_tokenStorageKey);
       if (savedToken != null && savedToken.isNotEmpty) {
