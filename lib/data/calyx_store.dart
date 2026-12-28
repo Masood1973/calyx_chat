@@ -427,12 +427,16 @@ class CalyxStore extends ChangeNotifier {
         isJoined: false,
       );
 
+      _onlineUserIds = Set<String>.from(_chatService.lastOnlineUserIds);
       for (final ServerConversation sc in serverConvs.reversed) {
         _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
       }
       _selectedConversationId = '';
 
       final List<UserAccount> realUsers = await _chatService.searchUsers(token);
+      if (_chatService.lastOnlineUserIds.isNotEmpty) {
+        _onlineUserIds.addAll(_chatService.lastOnlineUserIds);
+      }
       for (final UserAccount u in realUsers) {
         final bool online = _onlineUserIds.contains(u.id);
         _contacts.add(
@@ -451,6 +455,7 @@ class CalyxStore extends ChangeNotifier {
           ),
         );
       }
+      _applyPresence(_onlineUserIds, notify: false);
 
       final List<ServerChannel> serverChannels = await _chatService
           .fetchChannels(token);
@@ -467,6 +472,9 @@ class CalyxStore extends ChangeNotifier {
       token,
       onNewMessage: (ServerConversation conv, ServerMessage msg) {
         final bool isFromOther = msg.senderId != _currentUser?.id;
+        if (msg.senderId.isNotEmpty) {
+          _onlineUserIds.add(msg.senderId);
+        }
         final bool isViewing =
             _selectedConversationId == conv.id &&
             _activeSection == AppSection.chats;
@@ -476,6 +484,9 @@ class CalyxStore extends ChangeNotifier {
           moveToTop: true,
           incrementUnread: isFromOther && !isViewing,
         );
+        if (msg.senderId.isNotEmpty) {
+          _applyPresence(_onlineUserIds, notify: false);
+        }
         notifyListeners();
       },
       onChannelUpdated: (ServerChannel ch) {
@@ -483,31 +494,14 @@ class CalyxStore extends ChangeNotifier {
         notifyListeners();
       },
       onPresenceUpdated: (Set<String> onlineIds) {
-        _onlineUserIds = onlineIds;
-        for (int i = 0; i < _conversations.length; i++) {
-          final Conversation c = _conversations[i];
-          if (c.id.startsWith('dm_')) {
-            final bool online = onlineIds.contains(c.contact.id);
-            _conversations[i] = c.copyWith(
-              contact: c.contact.copyWith(
-                isOnline: online,
-                lastActiveLabel: online ? 'Online' : 'Offline',
-              ),
-            );
-          }
-        }
-        for (int i = 0; i < _contacts.length; i++) {
-          final Contact ct = _contacts[i];
-          final bool online = onlineIds.contains(ct.id);
-          _contacts[i] = ct.copyWith(
-            isOnline: online,
-            lastActiveLabel: online ? 'Online' : 'Offline',
-          );
-        }
-        notifyListeners();
+        _applyPresence(onlineIds);
       },
       onTypingUpdated: (String convId, String userId, bool isTyping) {
         if (userId != _currentUser?.id) {
+          if (userId.isNotEmpty && isTyping) {
+            _onlineUserIds.add(userId);
+            _applyPresence(_onlineUserIds, notify: false);
+          }
           _typingConversations[convId] = isTyping;
           notifyListeners();
         }
@@ -1270,6 +1264,33 @@ class CalyxStore extends ChangeNotifier {
         )
         .toList();
     notifyListeners();
+  }
+
+  void _applyPresence(Set<String> onlineIds, {bool notify = true}) {
+    _onlineUserIds = Set<String>.from(onlineIds);
+    for (int i = 0; i < _conversations.length; i++) {
+      final Conversation c = _conversations[i];
+      if (c.id.startsWith('dm_')) {
+        final bool online = _onlineUserIds.contains(c.contact.id);
+        _conversations[i] = c.copyWith(
+          contact: c.contact.copyWith(
+            isOnline: online,
+            lastActiveLabel: online ? 'Online' : 'Offline',
+          ),
+        );
+      }
+    }
+    for (int i = 0; i < _contacts.length; i++) {
+      final Contact ct = _contacts[i];
+      final bool online = _onlineUserIds.contains(ct.id);
+      _contacts[i] = ct.copyWith(
+        isOnline: online,
+        lastActiveLabel: online ? 'Online' : 'Offline',
+      );
+    }
+    if (notify) {
+      notifyListeners();
+    }
   }
 
   void _applyServerVoiceLounge(ServerVoiceLounge lounge) {

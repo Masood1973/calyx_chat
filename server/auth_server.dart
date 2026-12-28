@@ -98,13 +98,24 @@ Future<void> _handleRequest(
     final WebSocket socket = await WebSocketTransformer.upgrade(request);
     wsHub.register(userId, socket);
     wsHub.broadcastPresence();
+    Future<void>.delayed(const Duration(milliseconds: 150), () {
+      wsHub.sendToUser(userId, <String, dynamic>{
+        'type': 'presence',
+        'onlineUserIds': wsHub.onlineUserIds,
+      });
+    });
     socket.listen(
       (dynamic data) {
         if (data is! String) return;
         try {
+          if (wsHub.markActive(userId)) {
+            wsHub.broadcastPresence();
+          }
           final Map<String, dynamic> event =
               jsonDecode(data) as Map<String, dynamic>;
-          if (event['type'] == 'typing') {
+          if (event['type'] == 'ping') {
+            wsHub.sendToUser(userId, <String, dynamic>{'type': 'pong'});
+          } else if (event['type'] == 'typing') {
             final String convId = event['conversationId'] as String? ?? '';
             final bool isTyping = event['isTyping'] as bool? ?? false;
             final Map<String, dynamic>? conv = storage.findConversationById(
@@ -563,6 +574,9 @@ Future<void> _handleRequest(
       return;
     }
     final String myId = me['id'] as String;
+    if (wsHub.markActive(myId)) {
+      wsHub.broadcastPresence();
+    }
 
     if (method == 'GET' && path == '/api/voice-lounge') {
       await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
@@ -823,6 +837,7 @@ Future<void> _handleRequest(
           .toList();
       await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
         'users': users,
+        'onlineUserIds': wsHub.onlineUserIds,
       });
       return;
     }
@@ -833,6 +848,7 @@ Future<void> _handleRequest(
       );
       await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
         'conversations': convs,
+        'onlineUserIds': wsHub.onlineUserIds,
       });
       return;
     }
@@ -1224,9 +1240,12 @@ bool _constantTimeEquals(String a, String b) {
 
 class _WsHub {
   final Map<String, Set<WebSocket>> _clients = <String, Set<WebSocket>>{};
+  final Map<String, DateTime> _lastActiveAt = <String, DateTime>{};
+  static const Duration _activityWindow = Duration(seconds: 90);
 
   void register(String userId, WebSocket socket) {
     _clients.putIfAbsent(userId, () => <WebSocket>{}).add(socket);
+    _lastActiveAt[userId] = DateTime.now().toUtc();
   }
 
   void unregister(String userId, WebSocket socket) {
@@ -1235,7 +1254,22 @@ class _WsHub {
     set.remove(socket);
     if (set.isEmpty) {
       _clients.remove(userId);
+      _lastActiveAt.remove(userId);
     }
+  }
+
+  bool _isActiveRecently(String userId, DateTime now) {
+    final DateTime? ts = _lastActiveAt[userId];
+    if (ts == null) return false;
+    return now.difference(ts) <= _activityWindow;
+  }
+
+  bool markActive(String userId) {
+    final DateTime now = DateTime.now().toUtc();
+    final bool wasOnline =
+        _clients.containsKey(userId) || _isActiveRecently(userId, now);
+    _lastActiveAt[userId] = now;
+    return !wasOnline;
   }
 
   void sendToUser(String userId, Map<String, dynamic> payload) {
@@ -1266,7 +1300,14 @@ class _WsHub {
     }
   }
 
-  List<String> get onlineUserIds => _clients.keys.toList();
+  List<String> get onlineUserIds {
+    final DateTime now = DateTime.now().toUtc();
+    _lastActiveAt.removeWhere(
+      (String uid, DateTime ts) =>
+          !_clients.containsKey(uid) && now.difference(ts) > _activityWindow,
+    );
+    return <String>{..._clients.keys, ..._lastActiveAt.keys}.toList();
+  }
 
   void broadcastPresence() {
     broadcast(<String, dynamic>{

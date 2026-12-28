@@ -192,6 +192,10 @@ class ChatService {
   final http.Client _client;
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _wsSub;
+  Timer? _pingTimer;
+  Timer? _reconnectTimer;
+  bool _manualDisconnect = false;
+  Set<String> lastOnlineUserIds = <String>{};
 
   Future<List<UserAccount>> searchUsers(
     String token, {
@@ -216,6 +220,10 @@ class ChatService {
     }
     final Map<String, dynamic> json =
         jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic>? onlineRaw = json['onlineUserIds'] as List<dynamic>?;
+    if (onlineRaw != null) {
+      lastOnlineUserIds = onlineRaw.whereType<String>().toSet();
+    }
     final List<dynamic> raw = json['users'] as List<dynamic>? ?? <dynamic>[];
     return raw
         .whereType<Map<String, dynamic>>()
@@ -238,6 +246,10 @@ class ChatService {
     }
     final Map<String, dynamic> json =
         jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic>? onlineRaw = json['onlineUserIds'] as List<dynamic>?;
+    if (onlineRaw != null) {
+      lastOnlineUserIds = onlineRaw.whereType<String>().toSet();
+    }
     final List<dynamic> raw =
         json['conversations'] as List<dynamic>? ?? <dynamic>[];
     return raw
@@ -570,14 +582,40 @@ class ChatService {
     void Function(UserAccount user)? onUserUpdated,
   }) {
     disconnectWebSocket();
+    _manualDisconnect = false;
     final String wsBase = baseUrl
         .replaceFirst('https://', 'wss://')
         .replaceFirst('http://', 'ws://');
     final Uri wsUri = Uri.parse('$wsBase/ws')
         .replace(queryParameters: <String, String>{'token': token});
 
+    void scheduleReconnect() {
+      if (_manualDisconnect || _reconnectTimer != null) return;
+      _reconnectTimer = Timer(const Duration(seconds: 3), () {
+        _reconnectTimer = null;
+        if (!_manualDisconnect) {
+          connectWebSocket(
+            token,
+            onNewMessage: onNewMessage,
+            onChannelUpdated: onChannelUpdated,
+            onPresenceUpdated: onPresenceUpdated,
+            onTypingUpdated: onTypingUpdated,
+            onCallSignal: onCallSignal,
+            onChatCleared: onChatCleared,
+            onVoiceLoungeUpdated: onVoiceLoungeUpdated,
+            onUserUpdated: onUserUpdated,
+          );
+        }
+      });
+    }
+
     try {
       _channel = WebSocketChannel.connect(wsUri);
+      _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+        try {
+          _channel?.sink.add(jsonEncode(<String, dynamic>{'type': 'ping'}));
+        } catch (_) {}
+      });
       _wsSub = _channel!.stream.listen(
         (dynamic data) {
           if (data is! String) return;
@@ -585,7 +623,9 @@ class ChatService {
             final Map<String, dynamic> event =
                 jsonDecode(data) as Map<String, dynamic>;
             final String? type = event['type'] as String?;
-            if (type == 'new_message') {
+            if (type == 'pong') {
+              return;
+            } else if (type == 'new_message') {
               final ServerConversation conv = ServerConversation.fromJson(
                 event['conversation'] as Map<String, dynamic>,
               );
@@ -604,7 +644,9 @@ class ChatService {
             } else if (type == 'presence' && onPresenceUpdated != null) {
               final List<dynamic> ids =
                   event['onlineUserIds'] as List<dynamic>? ?? <dynamic>[];
-              onPresenceUpdated(ids.whereType<String>().toSet());
+              final Set<String> parsed = ids.whereType<String>().toSet();
+              lastOnlineUserIds = parsed;
+              onPresenceUpdated(parsed);
             } else if (type == 'typing' && onTypingUpdated != null) {
               final String convId = event['conversationId'] as String? ?? '';
               final String uid = event['userId'] as String? ?? '';
@@ -635,10 +677,20 @@ class ChatService {
             }
           } catch (_) {}
         },
-        onError: (_) {},
-        onDone: () {},
+        onError: (_) {
+          _pingTimer?.cancel();
+          _pingTimer = null;
+          scheduleReconnect();
+        },
+        onDone: () {
+          _pingTimer?.cancel();
+          _pingTimer = null;
+          scheduleReconnect();
+        },
       );
-    } catch (_) {}
+    } catch (_) {
+      scheduleReconnect();
+    }
   }
 
   void sendTyping(String conversationId, bool isTyping) {
@@ -660,6 +712,11 @@ class ChatService {
   }
 
   void disconnectWebSocket() {
+    _manualDisconnect = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _pingTimer?.cancel();
+    _pingTimer = null;
     _wsSub?.cancel();
     _wsSub = null;
     _channel?.sink.close();
