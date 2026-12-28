@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,6 +8,21 @@ import '../services/auth_service.dart';
 import '../services/chat_service.dart';
 
 enum AppSection { chats, calls, channels, files, settings }
+
+@immutable
+class IncomingCall {
+  const IncomingCall({
+    required this.callId,
+    required this.caller,
+    required this.isVideo,
+    required this.offerSdp,
+  });
+
+  final String callId;
+  final Contact caller;
+  final bool isVideo;
+  final Map<String, dynamic> offerSdp;
+}
 
 class CalyxStore extends ChangeNotifier {
   CalyxStore({AuthService? authService, ChatService? chatService})
@@ -18,6 +35,8 @@ class CalyxStore extends ChangeNotifier {
 
   final AuthService _authService;
   final ChatService _chatService;
+  final StreamController<Map<String, dynamic>> _callSignalController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   ThemeMode _themeMode = ThemeMode.dark;
   bool _hasCompletedOnboarding = false;
@@ -28,6 +47,7 @@ class CalyxStore extends ChangeNotifier {
   UserAccount? _currentUser;
   Set<String> _onlineUserIds = <String>{};
   final Map<String, bool> _typingConversations = <String, bool>{};
+  IncomingCall? _incomingCall;
 
   AppSection _activeSection = AppSection.chats;
   String _selectedConversationId = 'conv_elena';
@@ -53,6 +73,33 @@ class CalyxStore extends ChangeNotifier {
   String? get authToken => _authToken;
   UserAccount? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null && _authToken != null;
+  IncomingCall? get incomingCall => _incomingCall;
+  Stream<Map<String, dynamic>> get callSignals => _callSignalController.stream;
+
+  void sendCallSignal(Map<String, dynamic> payload) {
+    _chatService.sendCallSignal(payload);
+  }
+
+  void clearIncomingCall() {
+    if (_incomingCall != null) {
+      _incomingCall = null;
+      notifyListeners();
+    }
+  }
+
+  void rejectIncomingCall() {
+    final IncomingCall? call = _incomingCall;
+    if (call == null) return;
+    sendCallSignal(<String, dynamic>{
+      'type': 'call_end',
+      'toUserId': call.caller.id,
+      'callId': call.callId,
+      'reason': 'rejected',
+    });
+    _incomingCall = null;
+    notifyListeners();
+  }
+
   bool isUserOnline(String userId) => _onlineUserIds.contains(userId);
   bool isTypingIn(String conversationId) =>
       _typingConversations[conversationId] ?? false;
