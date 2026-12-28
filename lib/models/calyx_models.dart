@@ -480,6 +480,7 @@ class UserAccount {
     required this.email,
     required this.handle,
     required this.createdAt,
+    this.phone = '',
     this.bio = '',
     this.avatarUrl = '',
   });
@@ -491,6 +492,7 @@ class UserAccount {
       email: json['email'] as String? ?? '',
       handle: json['handle'] as String? ?? '@calyx.user',
       createdAt: json['createdAt'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
       bio: json['bio'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String? ?? '',
     );
@@ -501,6 +503,7 @@ class UserAccount {
   final String email;
   final String handle;
   final String createdAt;
+  final String phone;
   final String bio;
   final String avatarUrl;
 }

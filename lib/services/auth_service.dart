@@ -47,6 +47,7 @@ class AuthService {
 
   Future<AuthResult> signUp({
     required String name,
+    required String phone,
     required String email,
     required String password,
   }) async {
@@ -54,6 +55,7 @@ class AuthService {
       '/api/auth/signup',
       body: <String, dynamic>{
         'name': name.trim(),
+        'phone': phone.trim(),
         'email': email.trim(),
         'password': password,
       },
@@ -65,12 +67,12 @@ class AuthService {
   }
 
   Future<AuthResult> login({
-    required String email,
+    required String phone,
     required String password,
   }) async {
     final Map<String, dynamic> json = await _post(
       '/api/auth/login',
-      body: <String, dynamic>{'email': email.trim(), 'password': password},
+      body: <String, dynamic>{'phone': phone.trim(), 'password': password},
     );
     return AuthResult(
       token: json['token'] as String,

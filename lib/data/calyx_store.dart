@@ -252,6 +252,7 @@ class CalyxStore extends ChangeNotifier {
 
   Future<bool> signUp({
     required String name,
+    required String phone,
     required String email,
     required String password,
   }) async {
@@ -261,6 +262,7 @@ class CalyxStore extends ChangeNotifier {
     try {
       final AuthResult result = await _authService.signUp(
         name: name,
+        phone: phone,
         email: email,
         password: password,
       );
@@ -283,13 +285,13 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
-  Future<bool> login({required String email, required String password}) async {
+  Future<bool> login({required String phone, required String password}) async {
     _isAuthLoading = true;
     _authError = null;
     notifyListeners();
     try {
       final AuthResult result = await _authService.login(
-        email: email,
+        phone: phone,
         password: password,
       );
       _authToken = result.token;

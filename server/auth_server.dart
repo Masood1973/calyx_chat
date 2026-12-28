@@ -195,6 +195,7 @@ Future<void> _handleRequest(
     }
 
     final String name = (body['name'] as String? ?? '').trim();
+    final String phone = _normalizePhone(body['phone'] as String? ?? '');
     final String email = (body['email'] as String? ?? '').trim().toLowerCase();
     final String password = body['password'] as String? ?? '';
 
@@ -203,6 +204,14 @@ Future<void> _handleRequest(
         request.response,
         HttpStatus.badRequest,
         <String, dynamic>{'error': 'Name must be at least 2 characters'},
+      );
+      return;
+    }
+    if (phone.length < 7) {
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Please enter a valid mobile number'},
       );
       return;
     }
@@ -223,6 +232,12 @@ Future<void> _handleRequest(
       return;
     }
 
+    if (storage.findUserByPhone(phone) != null) {
+      await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
+        'error': 'An account with this mobile number already exists',
+      });
+      return;
+    }
     if (storage.findUserByEmail(email) != null) {
       await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
         'error': 'An account with this email already exists',
@@ -242,6 +257,7 @@ Future<void> _handleRequest(
     final Map<String, dynamic> user = <String, dynamic>{
       'id': 'usr_${_randomHex(8)}',
       'name': name,
+      'phone': phone,
       'email': email,
       'handle': handle,
       'salt': salt,
@@ -270,15 +286,18 @@ Future<void> _handleRequest(
       return;
     }
 
+    final String rawPhone = (body['phone'] as String? ?? '').trim();
     final String email = (body['email'] as String? ?? '').trim().toLowerCase();
     final String password = body['password'] as String? ?? '';
 
-    final Map<String, dynamic>? user = storage.findUserByEmail(email);
+    final Map<String, dynamic>? user = rawPhone.isNotEmpty
+        ? storage.findUserByPhone(_normalizePhone(rawPhone))
+        : storage.findUserByEmail(email);
     if (user == null) {
       await _sendJson(
         request.response,
         HttpStatus.unauthorized,
-        <String, dynamic>{'error': 'Invalid email or password'},
+        <String, dynamic>{'error': 'Invalid mobile number or password'},
       );
       return;
     }
@@ -291,7 +310,7 @@ Future<void> _handleRequest(
       await _sendJson(
         request.response,
         HttpStatus.unauthorized,
-        <String, dynamic>{'error': 'Invalid email or password'},
+        <String, dynamic>{'error': 'Invalid mobile number or password'},
       );
       return;
     }
@@ -1066,12 +1085,17 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
   return <String, dynamic>{
     'id': user['id'],
     'name': user['name'],
+    'phone': user['phone'] ?? '',
     'email': user['email'],
     'handle': user['handle'],
     'bio': user['bio'] ?? '',
     'avatarUrl': user['avatarUrl'] ?? '',
     'createdAt': user['createdAt'],
   };
+}
+
+String _normalizePhone(String raw) {
+  return raw.trim().replaceAll(RegExp(r'[\s\-\(\)]'), '');
 }
 
 String? _extractBearerToken(HttpRequest request) {
@@ -1430,6 +1454,16 @@ class _AuthStorage {
   Map<String, dynamic>? findUserByEmail(String email) {
     for (final Map<String, dynamic> u in _users) {
       if (u['email'] == email) return u;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? findUserByPhone(String phone) {
+    final String target = _normalizePhone(phone);
+    if (target.isEmpty) return null;
+    for (final Map<String, dynamic> u in _users) {
+      final String existing = _normalizePhone(u['phone'] as String? ?? '');
+      if (existing.isNotEmpty && existing == target) return u;
     }
     return null;
   }

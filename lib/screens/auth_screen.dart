@@ -23,6 +23,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
@@ -41,6 +42,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
@@ -61,12 +63,13 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_mode == AuthMode.signup) {
       ok = await widget.store.signUp(
         name: _nameController.text.trim(),
+        phone: _phoneController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
     } else {
       ok = await widget.store.login(
-        email: _emailController.text.trim(),
+        phone: _phoneController.text.trim(),
         password: _passwordController.text,
       );
     }
@@ -323,23 +326,46 @@ class _AuthScreenState extends State<AuthScreen> {
                                       ],
                                       _buildField(
                                         context,
-                                        controller: _emailController,
-                                        label: 'Email',
-                                        hint: 'you@example.com',
-                                        icon: Icons.mail_outline_rounded,
-                                        keyboardType:
-                                            TextInputType.emailAddress,
+                                        controller: _phoneController,
+                                        label: 'Mobile Number',
+                                        hint: '+974 5555 1234',
+                                        icon: Icons.phone_outlined,
+                                        keyboardType: TextInputType.phone,
                                         textInputAction: TextInputAction.next,
                                         validator: (String? v) {
-                                          final String val = (v ?? '').trim();
-                                          if (!RegExp(
-                                            r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                                          ).hasMatch(val)) {
-                                            return 'Enter a valid email address';
+                                          final String digits = (v ?? '')
+                                              .replaceAll(
+                                                RegExp(r'[^0-9+]'),
+                                                '',
+                                              );
+                                          if (digits.length < 7) {
+                                            return 'Enter a valid mobile number';
                                           }
                                           return null;
                                         },
                                       ),
+                                      if (isSignup) ...<Widget>[
+                                        const SizedBox(height: 12),
+                                        _buildField(
+                                          context,
+                                          controller: _emailController,
+                                          label: 'Email',
+                                          hint: 'you@example.com',
+                                          icon: Icons.mail_outline_rounded,
+                                          keyboardType:
+                                              TextInputType.emailAddress,
+                                          textInputAction: TextInputAction.next,
+                                          validator: (String? v) {
+                                            final String val = (v ?? '').trim();
+                                            if (!RegExp(
+                                              r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                                            ).hasMatch(val)) {
+                                              return 'Enter a valid email address';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ],
                                       const SizedBox(height: 12),
                                       _buildField(
                                         context,
