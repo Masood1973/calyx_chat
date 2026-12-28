@@ -499,7 +499,7 @@ class _CallScreenState extends State<CallScreen> {
                                 if (_rtc != null && _rtc!.hasLocalVideo)
                                   RTCVideoView(
                                     _rtc!.localRenderer,
-                                    mirror: true,
+                                    mirror: _rtc!.usingFrontCamera,
                                     objectFit: RTCVideoViewObjectFit
                                         .RTCVideoViewObjectFitCover,
                                   )
@@ -580,18 +580,18 @@ class _CallScreenState extends State<CallScreen> {
                         tooltip: 'Camera',
                       ),
                       _CallActionCircle(
+                        icon: Icons.cameraswitch_rounded,
+                        active: false,
+                        darkOverlay: true,
+                        onTap: () => _rtc?.switchCamera(),
+                        tooltip: 'Reverse Camera',
+                      ),
+                      _CallActionCircle(
                         icon: Icons.graphic_eq_rounded,
                         active: false,
                         darkOverlay: true,
                         onTap: () => setState(() => _mode = CallMode.voice),
                         tooltip: 'Switch to Audio Only',
-                      ),
-                      _CallActionCircle(
-                        icon: Icons.volume_up_rounded,
-                        active: _speakerOn,
-                        darkOverlay: true,
-                        onTap: () => setState(() => _speakerOn = !_speakerOn),
-                        tooltip: 'Speaker',
                       ),
                       _CallActionCircle(
                         icon: Icons.call_end_rounded,

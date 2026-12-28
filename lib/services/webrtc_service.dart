@@ -210,6 +210,58 @@ class WebRtcCallController extends ChangeNotifier {
     }
   }
 
+  bool _usingFrontCamera = true;
+
+  bool get usingFrontCamera => _usingFrontCamera;
+
+  Future<void> switchCamera() async {
+    if (_localStream == null) return;
+    final List<MediaStreamTrack> videoTracks = _localStream!.getVideoTracks();
+    if (videoTracks.isEmpty) return;
+
+    if (!kIsWeb) {
+      await Helper.switchCamera(videoTracks.first);
+      _usingFrontCamera = !_usingFrontCamera;
+      notifyListeners();
+      return;
+    }
+
+    // On Web: request opposite facingMode (or next camera device) and replaceTrack
+    try {
+      final bool nextFront = !_usingFrontCamera;
+      final MediaStream newStream = await navigator.mediaDevices.getUserMedia(
+        <String, dynamic>{
+          'audio': false,
+          'video': <String, dynamic>{
+            'facingMode': nextFront ? 'user' : 'environment',
+          },
+        },
+      );
+      final List<MediaStreamTrack> newTracks = newStream.getVideoTracks();
+      if (newTracks.isEmpty) return;
+      final MediaStreamTrack newTrack = newTracks.first;
+
+      for (final MediaStreamTrack oldTrack in videoTracks) {
+        await _localStream!.removeTrack(oldTrack);
+        await oldTrack.stop();
+      }
+      await _localStream!.addTrack(newTrack);
+      localRenderer.srcObject = _localStream;
+
+      if (_pc != null) {
+        final List<RTCRtpSender> senders = await _pc!.getSenders();
+        for (final RTCRtpSender sender in senders) {
+          if (sender.track?.kind == 'video') {
+            await sender.replaceTrack(newTrack);
+          }
+        }
+      }
+
+      _usingFrontCamera = nextFront;
+      notifyListeners();
+    } catch (_) {}
+  }
+
   void setCameraEnabled(bool enabled) {
     if (_localStream == null) return;
     for (final MediaStreamTrack t in _localStream!.getVideoTracks()) {
