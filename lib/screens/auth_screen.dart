@@ -214,7 +214,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   Container(
                                     padding: const EdgeInsets.all(4),
                                     decoration: BoxDecoration(
-                                      color: c.surfaceAlt,
+                                      color: c.surfaceElevated,
                                       borderRadius: BorderRadius.circular(14),
                                       border: Border.all(color: c.cardBorder),
                                     ),
@@ -472,7 +472,7 @@ class _AuthScreenState extends State<AuthScreen> {
         prefixIcon: Icon(icon, size: 19, color: c.accent),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: c.surfaceAlt,
+        fillColor: c.surfaceElevated,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 14,
