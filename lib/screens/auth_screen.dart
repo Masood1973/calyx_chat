@@ -149,286 +149,305 @@ class _AuthScreenState extends State<AuthScreen> {
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 420),
                               child: Container(
-                            padding: const EdgeInsets.all(24),
-                            decoration: BoxDecoration(
-                              color: c.surface,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: c.cardBorder),
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: dark ? 0.28 : 0.06,
-                                  ),
-                                  blurRadius: 28,
-                                  offset: const Offset(0, 12),
-                                ),
-                              ],
-                            ),
-                            child: Form(
-                              key: _formKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Row(
-                                    children: <Widget>[
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: Image.asset(
-                                          dark
-                                              ? 'assets/branding/app_icon_dark.png'
-                                              : 'assets/branding/app_icon_light.png',
-                                          width: 42,
-                                          height: 42,
-                                          fit: BoxFit.cover,
-                                        ),
+                                padding: const EdgeInsets.all(24),
+                                decoration: BoxDecoration(
+                                  color: c.surface,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(color: c.cardBorder),
+                                  boxShadow: <BoxShadow>[
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: dark ? 0.28 : 0.06,
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                      blurRadius: 28,
+                                      offset: const Offset(0, 12),
+                                    ),
+                                  ],
+                                ),
+                                child: Form(
+                                  key: _formKey,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Row(
+                                        children: <Widget>[
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            child: Image.asset(
+                                              dark
+                                                  ? 'assets/branding/app_icon_dark.png'
+                                                  : 'assets/branding/app_icon_light.png',
+                                              width: 42,
+                                              height: 42,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: <Widget>[
+                                                Text(
+                                                  isSignup
+                                                      ? 'Create your account'
+                                                      : 'Welcome back',
+                                                  style: TextStyle(
+                                                    color: c.textPrimary,
+                                                    fontSize: 21,
+                                                    fontWeight: FontWeight.w800,
+                                                    letterSpacing: -0.4,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  isSignup
+                                                      ? 'Private encrypted messaging with CalyxChat'
+                                                      : 'Log in to your CalyxChat account',
+                                                  style: TextStyle(
+                                                    color: c.textSecondary,
+                                                    fontSize: 12.5,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 20),
+                                      // Mode switcher pill
+                                      Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: c.surfaceElevated,
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                          border: Border.all(
+                                            color: c.cardBorder,
+                                          ),
+                                        ),
+                                        child: Row(
                                           children: <Widget>[
-                                            Text(
-                                              isSignup
-                                                  ? 'Create your account'
-                                                  : 'Welcome back',
-                                              style: TextStyle(
-                                                color: c.textPrimary,
-                                                fontSize: 21,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: -0.4,
+                                            Expanded(
+                                              child: _ModeTab(
+                                                label: 'Sign Up',
+                                                selected: isSignup,
+                                                onTap: loading
+                                                    ? null
+                                                    : () => _switchMode(
+                                                        AuthMode.signup,
+                                                      ),
                                               ),
                                             ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              isSignup
-                                                  ? 'Private encrypted messaging with CalyxChat'
-                                                  : 'Log in to your CalyxChat account',
-                                              style: TextStyle(
-                                                color: c.textSecondary,
-                                                fontSize: 12.5,
+                                            Expanded(
+                                              child: _ModeTab(
+                                                label: 'Log In',
+                                                selected: !isSignup,
+                                                onTap: loading
+                                                    ? null
+                                                    : () => _switchMode(
+                                                        AuthMode.login,
+                                                      ),
                                               ),
                                             ),
                                           ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 20),
-                                  // Mode switcher pill
-                                  Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: c.surfaceElevated,
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: c.cardBorder),
-                                    ),
-                                    child: Row(
-                                      children: <Widget>[
-                                        Expanded(
-                                          child: _ModeTab(
-                                            label: 'Sign Up',
-                                            selected: isSignup,
-                                            onTap: loading
-                                                ? null
-                                                : () => _switchMode(
-                                                    AuthMode.signup,
-                                                  ),
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: _ModeTab(
-                                            label: 'Log In',
-                                            selected: !isSignup,
-                                            onTap: loading
-                                                ? null
-                                                : () => _switchMode(
-                                                    AuthMode.login,
-                                                  ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  if (error != null) ...<Widget>[
-                                    Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFEF4444)
-                                            .withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: const Color(0xFFEF4444)
-                                              .withValues(alpha: 0.45),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: <Widget>[
-                                          const Icon(
-                                            Icons.error_outline_rounded,
-                                            color: Color(0xFFEF4444),
-                                            size: 18,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              error,
-                                              style: TextStyle(
-                                                color: dark
-                                                    ? const Color(0xFFFCA5A5)
-                                                    : const Color(0xFFB91C1C),
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
+                                      const SizedBox(height: 18),
+                                      if (error != null) ...<Widget>[
+                                        Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFEF4444)
+                                                .withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            border: Border.all(
+                                              color: const Color(0xFFEF4444)
+                                                  .withValues(alpha: 0.45),
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 14),
-                                  ],
-                                  if (isSignup) ...<Widget>[
-                                    _buildField(
-                                      context,
-                                      controller: _nameController,
-                                      label: 'Full Name',
-                                      hint: 'e.g. Elena Vance',
-                                      icon: Icons.person_outline_rounded,
-                                      textInputAction: TextInputAction.next,
-                                      validator: (String? v) {
-                                        if ((v ?? '').trim().length < 2) {
-                                          return 'Enter at least 2 characters';
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                    const SizedBox(height: 12),
-                                  ],
-                                  _buildField(
-                                    context,
-                                    controller: _emailController,
-                                    label: 'Email',
-                                    hint: 'you@example.com',
-                                    icon: Icons.mail_outline_rounded,
-                                    keyboardType: TextInputType.emailAddress,
-                                    textInputAction: TextInputAction.next,
-                                    validator: (String? v) {
-                                      final String val = (v ?? '').trim();
-                                      if (!RegExp(
-                                        r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                                      ).hasMatch(val)) {
-                                        return 'Enter a valid email address';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 12),
-                                  _buildField(
-                                    context,
-                                    controller: _passwordController,
-                                    label: 'Password',
-                                    hint: 'At least 6 characters',
-                                    icon: Icons.lock_outline_rounded,
-                                    obscureText: _obscurePassword,
-                                    textInputAction: isSignup
-                                        ? TextInputAction.next
-                                        : TextInputAction.done,
-                                    onFieldSubmitted: isSignup
-                                        ? null
-                                        : (_) => _submit(),
-                                    suffixIcon: IconButton(
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_outlined
-                                            : Icons.visibility_off_outlined,
-                                        size: 19,
-                                        color: c.textSecondary,
-                                      ),
-                                      onPressed: () {
-                                        setState(() {
-                                          _obscurePassword = !_obscurePassword;
-                                        });
-                                      },
-                                    ),
-                                    validator: (String? v) {
-                                      if ((v ?? '').length < 6) {
-                                        return 'Password must be at least 6 characters';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  if (isSignup) ...<Widget>[
-                                    const SizedBox(height: 12),
-                                    _buildField(
-                                      context,
-                                      controller: _confirmController,
-                                      label: 'Confirm Password',
-                                      hint: 'Re-enter password',
-                                      icon: Icons.lock_reset_rounded,
-                                      obscureText: _obscureConfirm,
-                                      textInputAction: TextInputAction.done,
-                                      onFieldSubmitted: (_) => _submit(),
-                                      suffixIcon: IconButton(
-                                        icon: Icon(
-                                          _obscureConfirm
-                                              ? Icons.visibility_outlined
-                                              : Icons.visibility_off_outlined,
-                                          size: 19,
-                                          color: c.textSecondary,
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: <Widget>[
+                                              const Icon(
+                                                Icons.error_outline_rounded,
+                                                color: Color(0xFFEF4444),
+                                                size: 18,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  error,
+                                                  style: TextStyle(
+                                                    color: dark
+                                                        ? const Color(
+                                                            0xFFFCA5A5,
+                                                          )
+                                                        : const Color(
+                                                            0xFFB91C1C,
+                                                          ),
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                        onPressed: () {
-                                          setState(() {
-                                            _obscureConfirm = !_obscureConfirm;
-                                          });
+                                        const SizedBox(height: 14),
+                                      ],
+                                      if (isSignup) ...<Widget>[
+                                        _buildField(
+                                          context,
+                                          controller: _nameController,
+                                          label: 'Full Name',
+                                          hint: 'e.g. Elena Vance',
+                                          icon: Icons.person_outline_rounded,
+                                          textInputAction: TextInputAction.next,
+                                          validator: (String? v) {
+                                            if ((v ?? '').trim().length < 2) {
+                                              return 'Enter at least 2 characters';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                        const SizedBox(height: 12),
+                                      ],
+                                      _buildField(
+                                        context,
+                                        controller: _emailController,
+                                        label: 'Email',
+                                        hint: 'you@example.com',
+                                        icon: Icons.mail_outline_rounded,
+                                        keyboardType:
+                                            TextInputType.emailAddress,
+                                        textInputAction: TextInputAction.next,
+                                        validator: (String? v) {
+                                          final String val = (v ?? '').trim();
+                                          if (!RegExp(
+                                            r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                                          ).hasMatch(val)) {
+                                            return 'Enter a valid email address';
+                                          }
+                                          return null;
                                         },
                                       ),
-                                      validator: (String? v) {
-                                        if (v != _passwordController.text) {
-                                          return 'Passwords do not match';
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                  ],
-                                  const SizedBox(height: 22),
-                                  SizedBox(
-                                    height: 50,
-                                    child: ElevatedButton(
-                                      onPressed: loading ? null : _submit,
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: c.accent,
-                                        foregroundColor: Colors.white,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
+                                      const SizedBox(height: 12),
+                                      _buildField(
+                                        context,
+                                        controller: _passwordController,
+                                        label: 'Password',
+                                        hint: 'At least 6 characters',
+                                        icon: Icons.lock_outline_rounded,
+                                        obscureText: _obscurePassword,
+                                        textInputAction: isSignup
+                                            ? TextInputAction.next
+                                            : TextInputAction.done,
+                                        onFieldSubmitted: isSignup
+                                            ? null
+                                            : (_) => _submit(),
+                                        suffixIcon: IconButton(
+                                          icon: Icon(
+                                            _obscurePassword
+                                                ? Icons.visibility_outlined
+                                                : Icons.visibility_off_outlined,
+                                            size: 19,
+                                            color: c.textSecondary,
                                           ),
+                                          onPressed: () {
+                                            setState(() {
+                                              _obscurePassword =
+                                                  !_obscurePassword;
+                                            });
+                                          },
+                                        ),
+                                        validator: (String? v) {
+                                          if ((v ?? '').length < 6) {
+                                            return 'Password must be at least 6 characters';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                      if (isSignup) ...<Widget>[
+                                        const SizedBox(height: 12),
+                                        _buildField(
+                                          context,
+                                          controller: _confirmController,
+                                          label: 'Confirm Password',
+                                          hint: 'Re-enter password',
+                                          icon: Icons.lock_reset_rounded,
+                                          obscureText: _obscureConfirm,
+                                          textInputAction: TextInputAction.done,
+                                          onFieldSubmitted: (_) => _submit(),
+                                          suffixIcon: IconButton(
+                                            icon: Icon(
+                                              _obscureConfirm
+                                                  ? Icons.visibility_outlined
+                                                  : Icons
+                                                        .visibility_off_outlined,
+                                              size: 19,
+                                              color: c.textSecondary,
+                                            ),
+                                            onPressed: () {
+                                              setState(() {
+                                                _obscureConfirm =
+                                                    !_obscureConfirm;
+                                              });
+                                            },
+                                          ),
+                                          validator: (String? v) {
+                                            if (v != _passwordController.text) {
+                                              return 'Passwords do not match';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ],
+                                      const SizedBox(height: 22),
+                                      SizedBox(
+                                        height: 50,
+                                        child: ElevatedButton(
+                                          onPressed: loading ? null : _submit,
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: c.accent,
+                                            foregroundColor: Colors.white,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                          ),
+                                          child: loading
+                                              ? const SizedBox(
+                                                  width: 22,
+                                                  height: 22,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2.4,
+                                                        color: Colors.white,
+                                                      ),
+                                                )
+                                              : Text(
+                                                  isSignup
+                                                      ? 'Create Account'
+                                                      : 'Log In',
+                                                  style: const TextStyle(
+                                                    fontSize: 15.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
                                         ),
                                       ),
-                                      child: loading
-                                          ? const SizedBox(
-                                              width: 22,
-                                              height: 22,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.4,
-                                                color: Colors.white,
-                                              ),
-                                            )
-                                          : Text(
-                                              isSignup
-                                                  ? 'Create Account'
-                                                  : 'Log In',
-                                              style: const TextStyle(
-                                                fontSize: 15.5,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                    ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
