@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../models/calyx_models.dart';
@@ -421,16 +422,69 @@ class VoiceNoteBubble extends StatefulWidget {
 
 class _VoiceNoteBubbleState extends State<VoiceNoteBubble> {
   bool _isPlaying = false;
-  double _progress = 0.28;
+  double _progress = 0.0;
   Timer? _timer;
+  AudioPlayer? _player;
+  Duration _duration = Duration.zero;
+  StreamSubscription<Duration>? _posSub;
+  StreamSubscription<Duration>? _durSub;
+  StreamSubscription<void>? _doneSub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.message.fileUrl == null) {
+      _progress = 0.28;
+    }
+  }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _posSub?.cancel();
+    _durSub?.cancel();
+    _doneSub?.cancel();
+    _player?.dispose();
     super.dispose();
   }
 
-  void _togglePlay() {
+  Future<void> _togglePlay() async {
+    final String? url = widget.message.fileUrl;
+    if (url != null) {
+      if (_player == null) {
+        final AudioPlayer p = AudioPlayer();
+        _player = p;
+        _durSub = p.onDurationChanged.listen((Duration d) {
+          if (mounted) _duration = d;
+        });
+        _posSub = p.onPositionChanged.listen((Duration pos) {
+          if (!mounted) return;
+          final int totalMs = _duration.inMilliseconds;
+          if (totalMs > 0) {
+            setState(() {
+              _progress = (pos.inMilliseconds / totalMs).clamp(0.0, 1.0);
+            });
+          }
+        });
+        _doneSub = p.onPlayerComplete.listen((_) {
+          if (!mounted) return;
+          setState(() {
+            _isPlaying = false;
+            _progress = 0.0;
+          });
+        });
+      }
+
+      if (_isPlaying) {
+        await _player!.pause();
+        if (mounted) setState(() => _isPlaying = false);
+      } else {
+        setState(() => _isPlaying = true);
+        await _player!.play(UrlSource(url));
+      }
+      return;
+    }
+
     setState(() {
       _isPlaying = !_isPlaying;
     });

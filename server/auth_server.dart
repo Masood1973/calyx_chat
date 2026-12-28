@@ -699,6 +699,7 @@ Future<void> _handleRequest(
       final String? fileSize = body?['fileSize'] as String?;
       final String? fileUrl = body?['fileUrl'] as String?;
       final String? mimeType = body?['mimeType'] as String?;
+      final String? voiceDuration = body?['voiceDuration'] as String?;
 
       if (text.isEmpty && fileUrl == null) {
         await _sendJson(
@@ -740,6 +741,7 @@ Future<void> _handleRequest(
         fileSize: fileSize,
         fileUrl: fileUrl,
         mimeType: mimeType,
+        voiceDuration: voiceDuration,
       );
 
       for (final String uid in participants) {
@@ -810,6 +812,15 @@ ContentType _contentTypeFor(String path) {
   if (lower.endsWith('.mp4')) return ContentType('video', 'mp4');
   if (lower.endsWith('.webm')) return ContentType('video', 'webm');
   if (lower.endsWith('.mov')) return ContentType('video', 'quicktime');
+  if (lower.endsWith('.m4a') || lower.endsWith('.aac')) {
+    return ContentType('audio', 'mp4');
+  }
+  if (lower.endsWith('.wav')) return ContentType('audio', 'wav');
+  if (lower.endsWith('.ogg') || lower.endsWith('.opus')) {
+    return ContentType('audio', 'ogg');
+  }
+  if (lower.endsWith('.weba')) return ContentType('audio', 'webm');
+  if (lower.endsWith('.mp3')) return ContentType('audio', 'mpeg');
   if (lower.endsWith('.pdf')) return ContentType('application', 'pdf');
   if (lower.endsWith('.txt')) return ContentType.text;
   if (lower.endsWith('.wasm')) return ContentType('application', 'wasm');
@@ -1276,6 +1287,7 @@ class _AuthStorage {
     String? fileSize,
     String? fileUrl,
     String? mimeType,
+    String? voiceDuration,
   }) {
     final Map<String, dynamic> conv = findConversationById(convId)!;
     final DateTime now = DateTime.now().toUtc();
@@ -1297,6 +1309,7 @@ class _AuthStorage {
       if (fileSize != null) 'fileSize': fileSize,
       if (fileUrl != null) 'fileUrl': fileUrl,
       if (mimeType != null) 'mimeType': mimeType,
+      if (voiceDuration != null) 'voiceDuration': voiceDuration,
       'timestamp': '$hour12:$minute $amPm',
       'createdAt': now.toIso8601String(),
     };

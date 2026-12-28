@@ -1,9 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:record/record.dart';
+
+import '../utils/temp_path_stub.dart'
+    if (dart.library.io) '../utils/temp_path_io.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
@@ -33,18 +39,122 @@ class ChatDetailView extends StatefulWidget {
 class _ChatDetailViewState extends State<ChatDetailView> {
   final TextEditingController _composer = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final AudioRecorder _recorder = AudioRecorder();
   Timer? _typingTimer;
+  Timer? _recordTimer;
   bool _sentTypingTrue = false;
+  bool _isRecording = false;
+  int _recordSeconds = 0;
 
   @override
   void dispose() {
     _typingTimer?.cancel();
+    _recordTimer?.cancel();
     if (_sentTypingTrue) {
       widget.store.sendTyping(widget.conversation.id, false);
     }
+    _recorder.dispose();
     _composer.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _startRecording() async {
+    if (!widget.store.isAuthenticated ||
+        !widget.conversation.id.startsWith('dm_')) {
+      widget.store.sendVoiceNote(widget.conversation.id);
+      _scrollToBottom();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Encrypted voice note recorded & auto-transcribed'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final bool allowed = await _recorder.hasPermission();
+      if (!allowed) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Microphone permission denied')),
+          );
+        }
+        return;
+      }
+
+      await _recorder.start(
+        RecordConfig(encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc),
+        path: getTempAudioPath(),
+      );
+      if (!mounted) return;
+      _recordTimer?.cancel();
+      setState(() {
+        _isRecording = true;
+        _recordSeconds = 0;
+      });
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _isRecording) {
+          setState(() => _recordSeconds++);
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not start recording: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _cancelRecording() async {
+    _recordTimer?.cancel();
+    setState(() {
+      _isRecording = false;
+      _recordSeconds = 0;
+    });
+    try {
+      await _recorder.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _stopAndSendRecording() async {
+    _recordTimer?.cancel();
+    final int secs = _recordSeconds;
+    setState(() {
+      _isRecording = false;
+      _recordSeconds = 0;
+    });
+
+    try {
+      final String? recordedPath = await _recorder.stop();
+      if (recordedPath == null || recordedPath.isEmpty) return;
+
+      final XFile audioFile = XFile(recordedPath);
+      final Uint8List bytes = await audioFile.readAsBytes();
+      if (bytes.isEmpty) return;
+
+      final int mins = secs ~/ 60;
+      final int rem = secs % 60;
+      final String durationLabel = '$mins:${rem.toString().padLeft(2, '0')}';
+
+      await widget.store.sendVoiceNoteAttachment(
+        widget.conversation.id,
+        fileName:
+            'voice_${DateTime.now().millisecondsSinceEpoch}.${kIsWeb ? 'webm' : 'm4a'}',
+        bytes: bytes,
+        durationLabel: durationLabel,
+        mimeType: kIsWeb ? 'audio/webm' : 'audio/mp4',
+      );
+      _scrollToBottom();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to send voice note: $e')),
+        );
+      }
+    }
   }
 
   void _onComposerChanged(String val) {
@@ -460,79 +570,122 @@ class _ChatDetailViewState extends State<ChatDetailView> {
           ),
           child: SafeArea(
             top: false,
-            child: Row(
-              children: <Widget>[
-                IconButton(
-                  onPressed: () {
-                    widget.store.sendVoiceNote(widget.conversation.id);
-                    _scrollToBottom();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Encrypted voice note recorded & auto-transcribed',
+            child: _isRecording
+                ? Row(
+                    children: <Widget>[
+                      IconButton(
+                        onPressed: _cancelRecording,
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          color: c.danger,
                         ),
-                        duration: Duration(seconds: 2),
+                        tooltip: 'Cancel recording',
                       ),
-                    );
-                  },
-                  icon: Icon(Icons.mic_none_rounded, color: c.accent),
-                  tooltip: 'Send transcribed voice note',
-                ),
-                IconButton(
-                  onPressed: _pickAndSendAttachment,
-                  icon: Icon(Icons.attach_file_rounded, color: c.textSecondary),
-                  tooltip: 'Send photo, video, or document',
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _composer,
-                    textInputAction: TextInputAction.send,
-                    onChanged: _onComposerChanged,
-                    onSubmitted: (_) => _send(),
-                    style: TextStyle(color: c.textPrimary, fontSize: 14.5),
-                    decoration: InputDecoration(
-                      hintText:
-                          'Type message to ${contact.name.split(' ').first}...',
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: c.danger,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                      border: OutlineInputBorder(
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Recording voice note · ${_recordSeconds ~/ 60}:${(_recordSeconds % 60).toString().padLeft(2, '0')}',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: _stopAndSendRecording,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: c.accent,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        icon: const Icon(Icons.send_rounded, size: 17),
+                        label: const Text('Send'),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: <Widget>[
+                      IconButton(
+                        onPressed: _startRecording,
+                        icon: Icon(Icons.mic_none_rounded, color: c.accent),
+                        tooltip: 'Record voice note',
+                      ),
+                      IconButton(
+                        onPressed: _pickAndSendAttachment,
+                        icon: Icon(
+                          Icons.attach_file_rounded,
+                          color: c.textSecondary,
+                        ),
+                        tooltip: 'Send photo, video, or document',
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _composer,
+                          textInputAction: TextInputAction.send,
+                          onChanged: _onComposerChanged,
+                          onSubmitted: (_) => _send(),
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 14.5,
+                          ),
+                          decoration: InputDecoration(
+                            hintText:
+                                'Type message to ${contact.name.split(' ').first}...',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(22),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(22),
+                              borderSide: BorderSide(color: c.cardBorder),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(22),
+                              borderSide: BorderSide(
+                                color: c.accent,
+                                width: 1.3,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: _send,
                         borderRadius: BorderRadius.circular(22),
-                        borderSide: BorderSide.none,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: c.accent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.send_rounded,
+                            color: Colors.white,
+                            size: 19,
+                          ),
+                        ),
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(22),
-                        borderSide: BorderSide(color: c.cardBorder),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(22),
-                        borderSide: BorderSide(color: c.accent, width: 1.3),
-                      ),
-                    ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: _send,
-                  borderRadius: BorderRadius.circular(22),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: c.accent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.send_rounded,
-                      color: Colors.white,
-                      size: 19,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ],

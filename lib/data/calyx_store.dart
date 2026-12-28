@@ -584,6 +584,7 @@ class CalyxStore extends ChangeNotifier {
       final MessageType msgType = switch (m.type) {
         'image' => MessageType.image,
         'video' => MessageType.video,
+        'voiceNote' => MessageType.voiceNote,
         'file' => MessageType.file,
         _ => MessageType.text,
       };
@@ -605,6 +606,29 @@ class CalyxStore extends ChangeNotifier {
         fileSize: m.fileSize,
         fileUrl: resolvedUrl,
         mimeType: m.mimeType,
+        voiceDuration: m.voiceDuration,
+        waveform: msgType == MessageType.voiceNote
+            ? const <double>[
+                0.28,
+                0.55,
+                0.82,
+                0.45,
+                0.90,
+                0.68,
+                0.35,
+                0.76,
+                0.94,
+                0.58,
+                0.40,
+                0.84,
+                0.62,
+                0.48,
+                0.86,
+                0.64,
+                0.38,
+                0.52,
+              ]
+            : const <double>[],
       );
     }).toList();
 
@@ -770,6 +794,34 @@ class CalyxStore extends ChangeNotifier {
       fileSize: uploaded.fileSize,
       fileUrl: uploaded.url,
       mimeType: uploaded.mimeType,
+    );
+  }
+
+  Future<void> sendVoiceNoteAttachment(
+    String conversationId, {
+    required String fileName,
+    required List<int> bytes,
+    required String durationLabel,
+    String mimeType = 'audio/webm',
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    final UploadedFileResult uploaded = await _chatService.uploadFile(
+      token,
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
+    );
+    await _chatService.sendMessage(
+      token,
+      conversationId: conversationId,
+      text: 'Voice Note',
+      type: 'voiceNote',
+      fileName: uploaded.fileName,
+      fileSize: uploaded.fileSize,
+      fileUrl: uploaded.url,
+      mimeType: uploaded.mimeType,
+      voiceDuration: durationLabel,
     );
   }
 

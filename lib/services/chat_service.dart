@@ -21,6 +21,7 @@ class ServerMessage {
     this.fileSize,
     this.fileUrl,
     this.mimeType,
+    this.voiceDuration,
   });
 
   factory ServerMessage.fromJson(Map<String, dynamic> json) {
@@ -37,6 +38,7 @@ class ServerMessage {
       fileSize: json['fileSize'] as String?,
       fileUrl: json['fileUrl'] as String?,
       mimeType: json['mimeType'] as String?,
+      voiceDuration: json['voiceDuration'] as String?,
     );
   }
 
@@ -52,6 +54,7 @@ class ServerMessage {
   final String? fileSize;
   final String? fileUrl;
   final String? mimeType;
+  final String? voiceDuration;
 }
 
 class UploadedFileResult {
@@ -288,6 +291,7 @@ class ChatService {
     String? fileSize,
     String? fileUrl,
     String? mimeType,
+    String? voiceDuration,
   }) async {
     final http.Response res = await _client
         .post(
@@ -306,6 +310,7 @@ class ChatService {
             if (fileSize != null) 'fileSize': fileSize,
             if (fileUrl != null) 'fileUrl': fileUrl,
             if (mimeType != null) 'mimeType': mimeType,
+            if (voiceDuration != null) 'voiceDuration': voiceDuration,
           }),
         )
         .timeout(const Duration(seconds: 8));
