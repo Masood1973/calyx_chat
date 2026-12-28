@@ -168,7 +168,7 @@ class CalyxAvatar extends StatelessWidget {
       );
     }
 
-    if (!showOnlineDot || !contact.isOnline || contact.isGroup) {
+    if (!showOnlineDot || contact.isGroup || contact.isSupportShield) {
       return framed;
     }
 
@@ -183,7 +183,7 @@ class CalyxAvatar extends StatelessWidget {
             width: radius * 0.52,
             height: radius * 0.52,
             decoration: BoxDecoration(
-              color: c.accent,
+              color: contact.isOnline ? c.accent : c.textMuted,
               shape: BoxShape.circle,
               border: Border.all(color: c.canvas, width: 2),
             ),
