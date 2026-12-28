@@ -293,7 +293,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 const _SectionHeader(label: 'CONNECTION'),
-                _SectionCard(
+                _SettingsCard(
                   children: <Widget>[
                     _SelectorRow(
                       icon: Icons.dns_outlined,
