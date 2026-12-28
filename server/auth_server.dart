@@ -391,8 +391,14 @@ Future<void> _handleRequest(
       return;
     }
 
+    final Map<String, dynamic> publicUser = _publicUser(updated);
+    wsHub.broadcast(<String, dynamic>{
+      'type': 'user_updated',
+      'user': publicUser,
+    });
+
     await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
-      'user': _publicUser(updated),
+      'user': publicUser,
     });
     return;
   }

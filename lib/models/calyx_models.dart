@@ -57,6 +57,10 @@ class Contact {
   final String lastActiveLabel;
 
   Contact copyWith({
+    String? name,
+    String? handle,
+    String? bio,
+    String? avatarAsset,
     bool? muted,
     bool? blocked,
     bool? isOnline,
@@ -66,12 +70,12 @@ class Contact {
   }) {
     return Contact(
       id: id,
-      name: name,
-      handle: handle,
+      name: name ?? this.name,
+      handle: handle ?? this.handle,
       phone: phone,
-      bio: bio,
+      bio: bio ?? this.bio,
       statusText: statusText,
-      avatarAsset: avatarAsset,
+      avatarAsset: avatarAsset ?? this.avatarAsset,
       hdAvatarAsset: hdAvatarAsset,
       isOnline: isOnline ?? this.isOnline,
       isVerified: isVerified,

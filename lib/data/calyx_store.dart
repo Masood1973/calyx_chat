@@ -384,12 +384,6 @@ class CalyxStore extends ChangeNotifier {
       _selectedConversationId = '';
 
       final List<UserAccount> realUsers = await _chatService.searchUsers(token);
-      const List<String> avatars = <String>[
-        'assets/avatars/elena.jpg',
-        'assets/avatars/david.jpg',
-        'assets/avatars/marcus.jpg',
-        'assets/avatars/sasha.jpg',
-      ];
       for (final UserAccount u in realUsers) {
         final bool online = _onlineUserIds.contains(u.id);
         _contacts.add(
@@ -400,7 +394,7 @@ class CalyxStore extends ChangeNotifier {
             phone: u.email,
             bio: u.bio.isNotEmpty ? u.bio : 'CalyxChat Member',
             statusText: 'End-to-end encrypted direct chat',
-            avatarAsset: avatars[u.id.hashCode.abs() % avatars.length],
+            avatarAsset: _resolveAvatarFor(u),
             isOnline: online,
             isVerified: true,
             sharedMediaCount: 0,
@@ -482,6 +476,36 @@ class CalyxStore extends ChangeNotifier {
       },
       onVoiceLoungeUpdated: (ServerVoiceLounge lounge) {
         _applyServerVoiceLounge(lounge);
+        notifyListeners();
+      },
+      onUserUpdated: (UserAccount u) {
+        final String avatar = _resolveAvatarFor(u);
+        _contacts = _contacts
+            .map(
+              (Contact c) => c.id == u.id
+                  ? c.copyWith(
+                      name: u.name,
+                      handle: u.handle,
+                      bio: u.bio.isNotEmpty ? u.bio : c.bio,
+                      avatarAsset: avatar,
+                    )
+                  : c,
+            )
+            .toList();
+        _conversations = _conversations
+            .map(
+              (Conversation conv) => conv.contact.id == u.id
+                  ? conv.copyWith(
+                      contact: conv.contact.copyWith(
+                        name: u.name,
+                        handle: u.handle,
+                        bio: u.bio.isNotEmpty ? u.bio : conv.contact.bio,
+                        avatarAsset: avatar,
+                      ),
+                    )
+                  : conv,
+            )
+            .toList();
         notifyListeners();
       },
       onCallSignal: (Map<String, dynamic> signal) {
@@ -657,21 +681,32 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
-  Conversation _mapServerConversation(ServerConversation sc) {
+  String _resolveAvatarFor(UserAccount u) {
+    if (u.avatarUrl.isNotEmpty) {
+      if (u.avatarUrl.startsWith('http://') ||
+          u.avatarUrl.startsWith('https://')) {
+        return u.avatarUrl;
+      }
+      return '${_chatService.baseUrl}${u.avatarUrl}';
+    }
     const List<String> avatars = <String>[
       'assets/avatars/elena.jpg',
       'assets/avatars/david.jpg',
       'assets/avatars/marcus.jpg',
       'assets/avatars/sasha.jpg',
     ];
-    final String avatar = avatars[sc.peer.id.hashCode.abs() % avatars.length];
+    return avatars[u.id.hashCode.abs() % avatars.length];
+  }
+
+  Conversation _mapServerConversation(ServerConversation sc) {
+    final String avatar = _resolveAvatarFor(sc.peer);
     final bool peerOnline = _onlineUserIds.contains(sc.peer.id);
     final Contact contact = Contact(
       id: sc.peer.id,
       name: sc.peer.name,
       handle: sc.peer.handle,
       phone: sc.peer.email,
-      bio: 'CalyxChat Member',
+      bio: sc.peer.bio.isNotEmpty ? sc.peer.bio : 'CalyxChat Member',
       statusText: 'End-to-end encrypted direct chat',
       avatarAsset: avatar,
       isOnline: peerOnline,
@@ -1189,12 +1224,6 @@ class CalyxStore extends ChangeNotifier {
   }
 
   void _applyServerVoiceLounge(ServerVoiceLounge lounge) {
-    const List<String> avatars = <String>[
-      'assets/avatars/elena.jpg',
-      'assets/avatars/david.jpg',
-      'assets/avatars/marcus.jpg',
-      'assets/avatars/sasha.jpg',
-    ];
     final List<Contact> speakers = lounge.participants.map((UserAccount u) {
       final bool online =
           u.id == _currentUser?.id || _onlineUserIds.contains(u.id);
@@ -1205,7 +1234,7 @@ class CalyxStore extends ChangeNotifier {
         phone: u.email,
         bio: u.bio.isNotEmpty ? u.bio : 'CalyxChat Member',
         statusText: 'In Voice Lounge',
-        avatarAsset: avatars[u.id.hashCode.abs() % avatars.length],
+        avatarAsset: _resolveAvatarFor(u),
         isOnline: online,
         isVerified: true,
         lastActiveLabel: online ? 'Online' : 'Offline',

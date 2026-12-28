@@ -2439,12 +2439,25 @@ class _MessageRow extends StatelessWidget {
             children: <Widget>[
               if (!isMe) ...<Widget>[
                 ClipOval(
-                  child: Image.asset(
-                    message.senderAvatar,
-                    width: 28,
-                    height: 28,
-                    fit: BoxFit.cover,
-                  ),
+                  child: message.senderAvatar.startsWith('http')
+                      ? Image.network(
+                          message.senderAvatar,
+                          width: 28,
+                          height: 28,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Image.asset(
+                            'assets/avatars/elena.jpg',
+                            width: 28,
+                            height: 28,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : Image.asset(
+                          message.senderAvatar,
+                          width: 28,
+                          height: 28,
+                          fit: BoxFit.cover,
+                        ),
                 ),
                 const SizedBox(width: 8),
               ],

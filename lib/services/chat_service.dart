@@ -567,6 +567,7 @@ class ChatService {
     void Function(Map<String, dynamic> signal)? onCallSignal,
     void Function(String conversationId)? onChatCleared,
     void Function(ServerVoiceLounge lounge)? onVoiceLoungeUpdated,
+    void Function(UserAccount user)? onUserUpdated,
   }) {
     disconnectWebSocket();
     final String wsBase = baseUrl
@@ -620,6 +621,11 @@ class ChatService {
                 event['lounge'] as Map<String, dynamic>,
               );
               onVoiceLoungeUpdated(lounge);
+            } else if (type == 'user_updated' && onUserUpdated != null) {
+              final UserAccount u = UserAccount.fromJson(
+                event['user'] as Map<String, dynamic>,
+              );
+              onUserUpdated(u);
             } else if ((type == 'call_offer' ||
                     type == 'call_answer' ||
                     type == 'call_ice' ||
