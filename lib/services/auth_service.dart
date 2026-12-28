@@ -114,6 +114,7 @@ class AuthService {
     String? name,
     String? handle,
     String? bio,
+    String? avatarUrl,
   }) async {
     final http.Response response;
     try {
@@ -129,6 +130,7 @@ class AuthService {
               if (name != null) 'name': name,
               if (handle != null) 'handle': handle,
               if (bio != null) 'bio': bio,
+              if (avatarUrl != null) 'avatarUrl': avatarUrl,
             }),
           )
           .timeout(const Duration(seconds: 8));

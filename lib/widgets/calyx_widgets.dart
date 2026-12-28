@@ -132,13 +132,28 @@ class CalyxAvatar extends StatelessWidget {
       final String path = useHd && contact.hdAvatarAsset != null
           ? contact.hdAvatarAsset!
           : contact.avatarAsset;
+      final bool isNetwork =
+          path.startsWith('http://') || path.startsWith('https://');
       avatarContent = ClipOval(
-        child: Image.asset(
-          path,
-          width: diameter,
-          height: diameter,
-          fit: BoxFit.cover,
-        ),
+        child: isNetwork
+            ? Image.network(
+                path,
+                width: diameter,
+                height: diameter,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Image.asset(
+                  'assets/avatars/you.jpg',
+                  width: diameter,
+                  height: diameter,
+                  fit: BoxFit.cover,
+                ),
+              )
+            : Image.asset(
+                path,
+                width: diameter,
+                height: diameter,
+                fit: BoxFit.cover,
+              ),
       );
     }
 

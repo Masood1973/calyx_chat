@@ -477,6 +477,7 @@ class UserAccount {
     required this.handle,
     required this.createdAt,
     this.bio = '',
+    this.avatarUrl = '',
   });
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
@@ -487,6 +488,7 @@ class UserAccount {
       handle: json['handle'] as String? ?? '@calyx.user',
       createdAt: json['createdAt'] as String? ?? '',
       bio: json['bio'] as String? ?? '',
+      avatarUrl: json['avatarUrl'] as String? ?? '',
     );
   }
 
@@ -496,6 +498,7 @@ class UserAccount {
   final String handle;
   final String createdAt;
   final String bio;
+  final String avatarUrl;
 }
 
 @immutable

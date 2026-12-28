@@ -812,10 +812,18 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  String get currentUserAvatarUrl {
+    final String raw = _currentUser?.avatarUrl ?? '';
+    if (raw.isEmpty) return 'assets/avatars/you.jpg';
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    return '${_chatService.baseUrl}$raw';
+  }
+
   Future<String?> updateProfile({
     String? name,
     String? handle,
     String? bio,
+    String? avatarUrl,
   }) async {
     final String? token = _authToken;
     if (token == null) return 'Not signed in.';
@@ -825,6 +833,7 @@ class CalyxStore extends ChangeNotifier {
         name: name,
         handle: handle,
         bio: bio,
+        avatarUrl: avatarUrl,
       );
       _currentUser = updated;
       notifyListeners();
@@ -833,6 +842,28 @@ class CalyxStore extends ChangeNotifier {
       return e.message;
     } catch (e) {
       return 'Failed to update profile: $e';
+    }
+  }
+
+  Future<String?> updateProfileImage({
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return 'Not signed in.';
+    try {
+      final UploadedFileResult uploaded = await _chatService.uploadFile(
+        token,
+        fileName: fileName,
+        bytes: bytes,
+      );
+      return await updateProfile(avatarUrl: uploaded.url);
+    } catch (e) {
+      if (e.toString().contains('Authentication required')) {
+        await logout();
+        return 'Session expired. Please log in again.';
+      }
+      return 'Failed to upload photo: $e';
     }
   }
 

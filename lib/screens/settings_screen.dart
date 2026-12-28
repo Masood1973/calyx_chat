@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../data/calyx_store.dart';
@@ -54,12 +57,58 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   child: Row(
                     children: <Widget>[
-                      ClipOval(
-                        child: Image.asset(
-                          'assets/avatars/you.jpg',
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.cover,
+                      InkWell(
+                        onTap: store.isAuthenticated
+                            ? () => _showEditProfileDialog(context, store)
+                            : null,
+                        borderRadius: BorderRadius.circular(28),
+                        child: Stack(
+                          children: <Widget>[
+                            ClipOval(
+                              child:
+                                  store.currentUserAvatarUrl.startsWith('http')
+                                  ? Image.network(
+                                      store.currentUserAvatarUrl,
+                                      width: 50,
+                                      height: 50,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Image.asset(
+                                        'assets/avatars/you.jpg',
+                                        width: 50,
+                                        height: 50,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    )
+                                  : Image.asset(
+                                      store.currentUserAvatarUrl,
+                                      width: 50,
+                                      height: 50,
+                                      fit: BoxFit.cover,
+                                    ),
+                            ),
+                            if (store.isAuthenticated)
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  width: 18,
+                                  height: 18,
+                                  decoration: BoxDecoration(
+                                    color: c.accent,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: c.surface,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.camera_alt_rounded,
+                                    size: 10,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -552,6 +601,70 @@ Future<void> _showEditProfileDialog(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      ClipOval(
+                        child: store.currentUserAvatarUrl.startsWith('http')
+                            ? Image.network(
+                                store.currentUserAvatarUrl,
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Image.asset(
+                                  'assets/avatars/you.jpg',
+                                  width: 56,
+                                  height: 56,
+                                  fit: BoxFit.cover,
+                                ),
+                              )
+                            : Image.asset(
+                                store.currentUserAvatarUrl,
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                              ),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final FilePickerResult? picked =
+                                    await FilePicker.platform.pickFiles(
+                                      type: FileType.image,
+                                      withData: true,
+                                    );
+                                if (picked == null || picked.files.isEmpty) {
+                                  return;
+                                }
+                                final PlatformFile f = picked.files.first;
+                                final Uint8List? bytes = f.bytes;
+                                if (bytes == null || bytes.isEmpty) return;
+                                setState(() {
+                                  saving = true;
+                                  errorMsg = null;
+                                });
+                                final String? err = await store
+                                    .updateProfileImage(
+                                      fileName: f.name,
+                                      bytes: bytes,
+                                    );
+                                if (!ctx.mounted) return;
+                                setState(() {
+                                  saving = false;
+                                  errorMsg = err;
+                                });
+                              },
+                        icon: Icon(
+                          Icons.photo_camera_outlined,
+                          size: 18,
+                          color: c.accent,
+                        ),
+                        label: const Text('Change Photo'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: nameCtrl,
                     style: TextStyle(color: c.textPrimary),

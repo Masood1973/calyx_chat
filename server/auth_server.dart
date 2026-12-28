@@ -349,6 +349,7 @@ Future<void> _handleRequest(
     final String? rawName = body?['name'] as String?;
     final String? rawHandle = body?['handle'] as String?;
     final String? rawBio = body?['bio'] as String?;
+    final String? rawAvatarUrl = body?['avatarUrl'] as String?;
 
     final String? name = rawName?.trim();
     if (name != null && name.isEmpty) {
@@ -381,6 +382,7 @@ Future<void> _handleRequest(
       name: name,
       handle: normalizedHandle,
       bio: rawBio?.trim(),
+      avatarUrl: rawAvatarUrl?.trim(),
     );
     if (updated == null) {
       await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
@@ -1061,6 +1063,7 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'email': user['email'],
     'handle': user['handle'],
     'bio': user['bio'] ?? '',
+    'avatarUrl': user['avatarUrl'] ?? '',
     'createdAt': user['createdAt'],
   };
 }
@@ -1587,12 +1590,14 @@ class _AuthStorage {
     String? name,
     String? handle,
     String? bio,
+    String? avatarUrl,
   }) {
     final Map<String, dynamic>? user = findUserById(userId);
     if (user == null) return null;
     if (name != null) user['name'] = name;
     if (handle != null) user['handle'] = handle;
     if (bio != null) user['bio'] = bio;
+    if (avatarUrl != null) user['avatarUrl'] = avatarUrl;
     _persistUsers();
     return user;
   }
