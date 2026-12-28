@@ -269,6 +269,9 @@ class ChatService {
         .timeout(const Duration(seconds: 30));
     final Map<String, dynamic> json =
         jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode == 401) {
+      throw Exception('Authentication required');
+    }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception(json['error'] as String? ?? 'Failed to upload file');
     }
@@ -280,6 +283,26 @@ class ChatService {
       mimeType: json['mimeType'] as String? ?? mimeType,
       kind: json['kind'] as String? ?? 'file',
     );
+  }
+
+  Future<void> clearConversationMessages(
+    String token,
+    String conversationId,
+  ) async {
+    final http.Response res = await _client
+        .delete(
+          Uri.parse(
+            '$baseUrl/api/chats/${Uri.encodeComponent(conversationId)}/messages',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to clear messages');
+    }
   }
 
   Future<ServerMessage> sendMessage(
@@ -437,6 +460,7 @@ class ChatService {
     void Function(String conversationId, String userId, bool isTyping)?
     onTypingUpdated,
     void Function(Map<String, dynamic> signal)? onCallSignal,
+    void Function(String conversationId)? onChatCleared,
   }) {
     disconnectWebSocket();
     final String wsBase = baseUrl
@@ -479,6 +503,11 @@ class ChatService {
               final String uid = event['userId'] as String? ?? '';
               final bool isTyping = event['isTyping'] as bool? ?? false;
               onTypingUpdated(convId, uid, isTyping);
+            } else if (type == 'chat_cleared' && onChatCleared != null) {
+              final String convId = event['conversationId'] as String? ?? '';
+              if (convId.isNotEmpty) {
+                onChatCleared(convId);
+              }
             } else if ((type == 'call_offer' ||
                     type == 'call_answer' ||
                     type == 'call_ice' ||

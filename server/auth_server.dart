@@ -69,7 +69,7 @@ Future<void> main(List<String> args) async {
 void _setCorsHeaders(HttpResponse response) {
   response.headers
     ..set('Access-Control-Allow-Origin', '*')
-    ..set('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS')
+    ..set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS')
     ..set(
       'Access-Control-Allow-Headers',
       'Origin, Content-Type, Accept, Authorization',
@@ -315,6 +315,70 @@ Future<void> _handleRequest(
 
     await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
       'user': _publicUser(user),
+    });
+    return;
+  }
+
+  if (method == 'PATCH' && path == '/api/auth/me') {
+    final String? token = _extractBearerToken(request);
+    final Map<String, dynamic>? user = token == null
+        ? null
+        : storage.findUserByToken(token);
+    if (user == null) {
+      await _sendJson(
+        request.response,
+        HttpStatus.unauthorized,
+        <String, dynamic>{'error': 'Authentication required.'},
+      );
+      return;
+    }
+
+    final Map<String, dynamic>? body = await _readJsonBody(request);
+    final String? rawName = body?['name'] as String?;
+    final String? rawHandle = body?['handle'] as String?;
+    final String? rawBio = body?['bio'] as String?;
+
+    final String? name = rawName?.trim();
+    if (name != null && name.isEmpty) {
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Name cannot be empty.'},
+      );
+      return;
+    }
+
+    String? normalizedHandle;
+    if (rawHandle != null) {
+      normalizedHandle = rawHandle.trim();
+      if (normalizedHandle.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Handle cannot be empty.'},
+        );
+        return;
+      }
+      if (!normalizedHandle.startsWith('@')) {
+        normalizedHandle = '@$normalizedHandle';
+      }
+    }
+
+    final Map<String, dynamic>? updated = storage.updateUserProfile(
+      userId: user['id'] as String,
+      name: name,
+      handle: normalizedHandle,
+      bio: rawBio?.trim(),
+    );
+    if (updated == null) {
+      await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
+        'error': 'User not found.',
+      });
+      return;
+    }
+
+    await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+      'user': _publicUser(updated),
     });
     return;
   }
@@ -758,6 +822,44 @@ Future<void> _handleRequest(
       });
       return;
     }
+
+    if (method == 'DELETE' && match != null) {
+      final String convId = Uri.decodeComponent(match.group(1)!);
+      final Map<String, dynamic>? conv = storage.findConversationById(convId);
+      if (conv == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Conversation not found'},
+        );
+        return;
+      }
+
+      final List<String> participants = (conv['participants'] as List<dynamic>)
+          .cast<String>();
+      if (!participants.contains(myId)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.forbidden,
+          <String, dynamic>{'error': 'Not a participant in this chat'},
+        );
+        return;
+      }
+
+      storage.clearConversationMessages(convId);
+      for (final String uid in participants) {
+        wsHub.sendToUser(uid, <String, dynamic>{
+          'type': 'chat_cleared',
+          'conversationId': convId,
+        });
+      }
+
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'ok': true,
+        'conversationId': convId,
+      });
+      return;
+    }
   }
 
   if (method == 'GET' && !path.startsWith('/api/')) {
@@ -844,6 +946,7 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'name': user['name'],
     'email': user['email'],
     'handle': user['handle'],
+    'bio': user['bio'] ?? '',
     'createdAt': user['createdAt'],
   };
 }
@@ -1356,6 +1459,30 @@ class _AuthStorage {
           : _publicUser(peer),
       'messages': conv['messages'],
     };
+  }
+
+  Map<String, dynamic>? updateUserProfile({
+    required String userId,
+    String? name,
+    String? handle,
+    String? bio,
+  }) {
+    final Map<String, dynamic>? user = findUserById(userId);
+    if (user == null) return null;
+    if (name != null) user['name'] = name;
+    if (handle != null) user['handle'] = handle;
+    if (bio != null) user['bio'] = bio;
+    _persistUsers();
+    return user;
+  }
+
+  void clearConversationMessages(String convId) {
+    final Map<String, dynamic>? conv = findConversationById(convId);
+    if (conv == null) return;
+    final List<dynamic> msgs = conv['messages'] as List<dynamic>;
+    msgs.clear();
+    conv['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+    _persistConversations();
   }
 }
 

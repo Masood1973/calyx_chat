@@ -68,7 +68,8 @@ class SettingsScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              store.currentUser?.name ?? 'Your CalyxChat Account',
+                              store.currentUser?.name ??
+                                  'Your CalyxChat Account',
                               style: TextStyle(
                                 color: c.textPrimary,
                                 fontWeight: FontWeight.w700,
@@ -85,9 +86,33 @@ class SettingsScreen extends StatelessWidget {
                                 fontSize: 12,
                               ),
                             ),
+                            if (store.currentUser != null &&
+                                store.currentUser!.bio.isNotEmpty) ...<Widget>[
+                              const SizedBox(height: 3),
+                              Text(
+                                store.currentUser!.bio,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textMuted,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
+                      if (store.isAuthenticated)
+                        IconButton(
+                          onPressed: () =>
+                              _showEditProfileDialog(context, store),
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            color: c.accent,
+                            size: 20,
+                          ),
+                          tooltip: 'Edit Profile',
+                        ),
                       TextButton(
                         onPressed: store.openOnboarding,
                         child: Text(
@@ -487,4 +512,147 @@ class _SelectorRow extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _showEditProfileDialog(
+  BuildContext context,
+  CalyxStore store,
+) async {
+  final UserAccount? user = store.currentUser;
+  if (user == null) return;
+
+  final TextEditingController nameCtrl = TextEditingController(text: user.name);
+  final TextEditingController handleCtrl = TextEditingController(
+    text: user.handle,
+  );
+  final TextEditingController bioCtrl = TextEditingController(text: user.bio);
+  String? errorMsg;
+  bool saving = false;
+
+  await showDialog<void>(
+    context: context,
+    builder: (BuildContext ctx) {
+      final CalyxColors c = ctx.calyx;
+      return StatefulBuilder(
+        builder: (BuildContext context, StateSetter setState) {
+          return AlertDialog(
+            backgroundColor: c.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Text(
+              'Edit Profile',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  TextField(
+                    controller: nameCtrl,
+                    style: TextStyle(color: c.textPrimary),
+                    decoration: const InputDecoration(
+                      labelText: 'Display Name',
+                      hintText: 'Your name',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: handleCtrl,
+                    style: TextStyle(color: c.textPrimary),
+                    decoration: const InputDecoration(
+                      labelText: 'Handle',
+                      hintText: '@username',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: bioCtrl,
+                    maxLines: 2,
+                    style: TextStyle(color: c.textPrimary),
+                    decoration: const InputDecoration(
+                      labelText: 'Bio',
+                      hintText: 'A short status or bio',
+                    ),
+                  ),
+                  if (errorMsg != null) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final String name = nameCtrl.text.trim();
+                        final String handle = handleCtrl.text.trim();
+                        final String bio = bioCtrl.text.trim();
+                        if (name.isEmpty) {
+                          setState(() => errorMsg = 'Name cannot be empty.');
+                          return;
+                        }
+                        if (handle.isEmpty) {
+                          setState(() => errorMsg = 'Handle cannot be empty.');
+                          return;
+                        }
+                        setState(() {
+                          saving = true;
+                          errorMsg = null;
+                        });
+                        final String? err = await store.updateProfile(
+                          name: name,
+                          handle: handle,
+                          bio: bio,
+                        );
+                        if (!ctx.mounted) return;
+                        if (err != null) {
+                          setState(() {
+                            saving = false;
+                            errorMsg = err;
+                          });
+                        } else {
+                          Navigator.of(ctx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Profile updated')),
+                          );
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.accent,
+                  foregroundColor: Colors.white,
+                ),
+                child: saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Save'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
 }

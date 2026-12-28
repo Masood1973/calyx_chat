@@ -109,6 +109,46 @@ class AuthService {
     );
   }
 
+  Future<UserAccount> updateProfile(
+    String token, {
+    String? name,
+    String? handle,
+    String? bio,
+  }) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .patch(
+            Uri.parse('$baseUrl/api/auth/me'),
+            headers: <String, String>{
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(<String, dynamic>{
+              if (name != null) 'name': name,
+              if (handle != null) 'handle': handle,
+              if (bio != null) 'bio': bio,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      throw const AuthException(
+        'Auth server timed out. Make sure it is running.',
+      );
+    } catch (_) {
+      throw AuthException('Cannot reach auth server at $baseUrl.');
+    }
+
+    final Map<String, dynamic> json = _decodeBody(response);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
+    }
+    throw AuthException(
+      json['error'] as String? ?? 'Failed to update profile.',
+    );
+  }
+
   Future<void> logout(String token) async {
     try {
       await _client

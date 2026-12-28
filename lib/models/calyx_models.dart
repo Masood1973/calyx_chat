@@ -303,6 +303,7 @@ class UserAccount {
     required this.email,
     required this.handle,
     required this.createdAt,
+    this.bio = '',
   });
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
@@ -312,6 +313,7 @@ class UserAccount {
       email: json['email'] as String? ?? '',
       handle: json['handle'] as String? ?? '@calyx.user',
       createdAt: json['createdAt'] as String? ?? '',
+      bio: json['bio'] as String? ?? '',
     );
   }
 
@@ -320,4 +322,5 @@ class UserAccount {
   final String email;
   final String handle;
   final String createdAt;
+  final String bio;
 }

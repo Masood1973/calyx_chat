@@ -473,7 +473,10 @@ class _DesktopThreePaneShell extends StatelessWidget {
           Expanded(
             child: _CenterMainPane(store: store, showInspectorToggle: true),
           ),
-          if (store.showRightInspector) ...<Widget>[
+          if (store.showRightInspector &&
+              store.activeSection == AppSection.chats &&
+              store.conversations.isNotEmpty &&
+              store.selectedConversationId.isNotEmpty) ...<Widget>[
             VerticalDivider(width: 1, color: c.cardBorder),
             SizedBox(width: 306, child: _RightDesktopInspector(store: store)),
           ],
@@ -690,8 +693,10 @@ class _CenterMainPane extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (store.activeSection) {
       case AppSection.chats:
-        if (store.conversations.isEmpty) {
+        if (store.conversations.isEmpty ||
+            store.selectedConversationId.isEmpty) {
           final CalyxColors c = context.calyx;
+          final bool noConvs = store.conversations.isEmpty;
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -705,7 +710,7 @@ class _CenterMainPane extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'No conversations yet',
+                    noConvs ? 'No conversations yet' : 'Select a conversation',
                     style: TextStyle(
                       color: c.textPrimary,
                       fontSize: 18,
@@ -714,7 +719,9 @@ class _CenterMainPane extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Start a real encrypted chat with another registered user.',
+                    noConvs
+                        ? 'Start a real encrypted chat with another registered user.'
+                        : 'Choose a chat from the sidebar or start a new encrypted conversation.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.textSecondary, fontSize: 13.5),
                   ),

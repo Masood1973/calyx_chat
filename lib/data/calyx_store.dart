@@ -353,11 +353,7 @@ class CalyxStore extends ChangeNotifier {
       for (final ServerConversation sc in serverConvs.reversed) {
         _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
       }
-      if (serverConvs.isNotEmpty) {
-        _selectedConversationId = serverConvs.first.id;
-      } else {
-        _selectedConversationId = '';
-      }
+      _selectedConversationId = '';
 
       final List<UserAccount> realUsers = await _chatService.searchUsers(token);
       const List<String> avatars = <String>[
@@ -374,7 +370,7 @@ class CalyxStore extends ChangeNotifier {
             name: u.name,
             handle: u.handle,
             phone: u.email,
-            bio: 'CalyxChat Member',
+            bio: u.bio.isNotEmpty ? u.bio : 'CalyxChat Member',
             statusText: 'End-to-end encrypted direct chat',
             avatarAsset: avatars[u.id.hashCode.abs() % avatars.length],
             isOnline: online,
@@ -440,6 +436,17 @@ class CalyxStore extends ChangeNotifier {
       onTypingUpdated: (String convId, String userId, bool isTyping) {
         if (userId != _currentUser?.id) {
           _typingConversations[convId] = isTyping;
+          notifyListeners();
+        }
+      },
+      onChatCleared: (String convId) {
+        final int idx = _conversations.indexWhere((c) => c.id == convId);
+        if (idx != -1) {
+          _conversations[idx] = _conversations[idx].copyWith(
+            messages: <ChatMessage>[],
+            lastTime: '',
+            unreadCount: 0,
+          );
           notifyListeners();
         }
       },
@@ -727,6 +734,53 @@ class CalyxStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void closeActiveConversation() {
+    _selectedConversationId = '';
+    notifyListeners();
+  }
+
+  Future<void> clearConversationMessages(String conversationId) async {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx != -1) {
+      _conversations[idx] = _conversations[idx].copyWith(
+        messages: <ChatMessage>[],
+        lastTime: '',
+        unreadCount: 0,
+      );
+      notifyListeners();
+    }
+    final String? token = _authToken;
+    if (token != null && conversationId.startsWith('dm_')) {
+      try {
+        await _chatService.clearConversationMessages(token, conversationId);
+      } catch (_) {}
+    }
+  }
+
+  Future<String?> updateProfile({
+    String? name,
+    String? handle,
+    String? bio,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return 'Not signed in.';
+    try {
+      final UserAccount updated = await _authService.updateProfile(
+        token,
+        name: name,
+        handle: handle,
+        bio: bio,
+      );
+      _currentUser = updated;
+      notifyListeners();
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Failed to update profile: $e';
+    }
+  }
+
   void selectContactById(String contactId) {
     final int existing = _conversations.indexWhere(
       (c) => c.contact.id == contactId,
@@ -816,23 +870,33 @@ class CalyxStore extends ChangeNotifier {
     String mimeType = 'application/octet-stream',
   }) async {
     final String? token = _authToken;
-    if (token == null) return;
-    final UploadedFileResult uploaded = await _chatService.uploadFile(
-      token,
-      fileName: fileName,
-      bytes: bytes,
-      mimeType: mimeType,
-    );
-    await _chatService.sendMessage(
-      token,
-      conversationId: conversationId,
-      text: '',
-      type: uploaded.kind,
-      fileName: uploaded.fileName,
-      fileSize: uploaded.fileSize,
-      fileUrl: uploaded.url,
-      mimeType: uploaded.mimeType,
-    );
+    if (token == null) {
+      throw Exception('Please log in to send attachments.');
+    }
+    try {
+      final UploadedFileResult uploaded = await _chatService.uploadFile(
+        token,
+        fileName: fileName,
+        bytes: bytes,
+        mimeType: mimeType,
+      );
+      await _chatService.sendMessage(
+        token,
+        conversationId: conversationId,
+        text: '',
+        type: uploaded.kind,
+        fileName: uploaded.fileName,
+        fileSize: uploaded.fileSize,
+        fileUrl: uploaded.url,
+        mimeType: uploaded.mimeType,
+      );
+    } catch (e) {
+      if (e.toString().contains('Authentication required')) {
+        await logout();
+        throw Exception('Session expired. Please log in again.');
+      }
+      rethrow;
+    }
   }
 
   Future<void> sendVoiceNoteAttachment(
@@ -843,24 +907,34 @@ class CalyxStore extends ChangeNotifier {
     String mimeType = 'audio/webm',
   }) async {
     final String? token = _authToken;
-    if (token == null) return;
-    final UploadedFileResult uploaded = await _chatService.uploadFile(
-      token,
-      fileName: fileName,
-      bytes: bytes,
-      mimeType: mimeType,
-    );
-    await _chatService.sendMessage(
-      token,
-      conversationId: conversationId,
-      text: 'Voice Note',
-      type: 'voiceNote',
-      fileName: uploaded.fileName,
-      fileSize: uploaded.fileSize,
-      fileUrl: uploaded.url,
-      mimeType: uploaded.mimeType,
-      voiceDuration: durationLabel,
-    );
+    if (token == null) {
+      throw Exception('Please log in to send voice notes.');
+    }
+    try {
+      final UploadedFileResult uploaded = await _chatService.uploadFile(
+        token,
+        fileName: fileName,
+        bytes: bytes,
+        mimeType: mimeType,
+      );
+      await _chatService.sendMessage(
+        token,
+        conversationId: conversationId,
+        text: 'Voice Note',
+        type: 'voiceNote',
+        fileName: uploaded.fileName,
+        fileSize: uploaded.fileSize,
+        fileUrl: uploaded.url,
+        mimeType: uploaded.mimeType,
+        voiceDuration: durationLabel,
+      );
+    } catch (e) {
+      if (e.toString().contains('Authentication required')) {
+        await logout();
+        throw Exception('Session expired. Please log in again.');
+      }
+      rethrow;
+    }
   }
 
   void sendVoiceNote(String conversationId, {String? customTranscript}) {

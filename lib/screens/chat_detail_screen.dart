@@ -492,6 +492,90 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                   ),
                   tooltip: 'Contact Info',
                 ),
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_vert_rounded, color: c.textSecondary),
+                tooltip: 'Chat Options',
+                color: c.surface,
+                onSelected: (String value) async {
+                  if (value == 'clear') {
+                    final bool? confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (BuildContext ctx) => AlertDialog(
+                        backgroundColor: c.surface,
+                        title: Text(
+                          'Clear Chat Messages?',
+                          style: TextStyle(color: c.textPrimary),
+                        ),
+                        content: Text(
+                          'This will clear all messages in this chat window.',
+                          style: TextStyle(color: c.textSecondary),
+                        ),
+                        actions: <Widget>[
+                          TextButton(
+                            onPressed: () => Navigator.of(ctx).pop(false),
+                            child: const Text('Cancel'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () => Navigator.of(ctx).pop(true),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.redAccent,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Clear'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true) {
+                      await widget.store.clearConversationMessages(
+                        widget.conversation.id,
+                      );
+                    }
+                  } else if (value == 'close') {
+                    widget.store.closeActiveConversation();
+                    if (widget.showBackButton && context.mounted) {
+                      Navigator.of(context).maybePop();
+                    }
+                  }
+                },
+                itemBuilder: (BuildContext ctx) => <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'clear',
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.delete_sweep_outlined,
+                          size: 18,
+                          color: c.textPrimary,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Clear Messages',
+                          style: TextStyle(color: c.textPrimary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!widget.showBackButton)
+                    PopupMenuItem<String>(
+                      value: 'close',
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: c.textPrimary,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Close Chat Window',
+                            style: TextStyle(color: c.textPrimary),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
