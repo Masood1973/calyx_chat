@@ -16,8 +16,8 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    final SecuritySettings sec = store.security;
     final bool dark = context.isDark;
+    final UserAccount? user = store.currentUser;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
@@ -31,7 +31,7 @@ class SettingsScreen extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Text(
-                      'Privacy & Security',
+                      'Account & Settings',
                       style: TextStyle(
                         color: c.textPrimary,
                         fontSize: 24,
@@ -47,252 +47,201 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                // Profile & Adaptive Appearance card
+                // Profile View & Update card
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: c.surface,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: c.cardBorder),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      InkWell(
-                        onTap: store.isAuthenticated
-                            ? () => _showEditProfileDialog(context, store)
-                            : null,
-                        borderRadius: BorderRadius.circular(28),
-                        child: Stack(
-                          children: <Widget>[
-                            ClipOval(
-                              child:
-                                  store.currentUserAvatarUrl.startsWith('http')
-                                  ? Image.network(
-                                      store.currentUserAvatarUrl,
-                                      width: 50,
-                                      height: 50,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Image.asset(
-                                        'assets/avatars/you.jpg',
-                                        width: 50,
-                                        height: 50,
-                                        fit: BoxFit.cover,
+                      Row(
+                        children: <Widget>[
+                          InkWell(
+                            onTap: store.isAuthenticated
+                                ? () => _showEditProfileDialog(context, store)
+                                : null,
+                            borderRadius: BorderRadius.circular(32),
+                            child: Stack(
+                              children: <Widget>[
+                                ClipOval(
+                                  child:
+                                      store.currentUserAvatarUrl.startsWith(
+                                        'http',
+                                      )
+                                      ? Image.network(
+                                          store.currentUserAvatarUrl,
+                                          width: 58,
+                                          height: 58,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              Image.asset(
+                                                'assets/avatars/you.jpg',
+                                                width: 58,
+                                                height: 58,
+                                                fit: BoxFit.cover,
+                                              ),
+                                        )
+                                      : Image.asset(
+                                          store.currentUserAvatarUrl,
+                                          width: 58,
+                                          height: 58,
+                                          fit: BoxFit.cover,
+                                        ),
+                                ),
+                                if (store.isAuthenticated)
+                                  Positioned(
+                                    right: 0,
+                                    bottom: 0,
+                                    child: Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: c.accent,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: c.surface,
+                                          width: 1.5,
+                                        ),
                                       ),
-                                    )
-                                  : Image.asset(
-                                      store.currentUserAvatarUrl,
-                                      width: 50,
-                                      height: 50,
-                                      fit: BoxFit.cover,
-                                    ),
-                            ),
-                            if (store.isAuthenticated)
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                    color: c.accent,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: c.surface,
-                                      width: 1.5,
+                                      child: const Icon(
+                                        Icons.camera_alt_rounded,
+                                        size: 11,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
-                                  child: const Icon(
-                                    Icons.camera_alt_rounded,
-                                    size: 10,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              store.currentUser?.name ??
-                                  'Your CalyxChat Account',
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
+                              ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              store.currentUser != null
-                                  ? '${store.currentUser!.handle} · ${store.currentUser!.email}'
-                                  : 'Synced · Android, iOS, Tablets, Desktop & Web',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                            if (store.currentUser != null &&
-                                store.currentUser!.bio.isNotEmpty) ...<Widget>[
-                              const SizedBox(height: 3),
-                              Text(
-                                store.currentUser!.bio,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textMuted,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (store.isAuthenticated)
-                        IconButton(
-                          onPressed: () =>
-                              _showEditProfileDialog(context, store),
-                          icon: Icon(
-                            Icons.edit_outlined,
-                            color: c.accent,
-                            size: 20,
                           ),
-                          tooltip: 'Edit Profile',
-                        ),
-                      TextButton(
-                        onPressed: store.openOnboarding,
-                        child: Text(
-                          'Welcome Screen',
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  user?.name ?? 'Your CalyxChat Account',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 16.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  user != null
+                                      ? '${user.handle} · ${user.email}'
+                                      : 'Synced · Android, iOS, Tablets, Desktop & Web',
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                if (user != null &&
+                                    user.phone.isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    user.phone,
+                                    style: TextStyle(
+                                      color: c.textMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (user != null && user.bio.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 10),
+                        Text(
+                          user.bio,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: c.accent,
-                            fontWeight: FontWeight.w600,
+                            color: c.textSecondary,
                             fontSize: 12.5,
                           ),
                         ),
-                      ),
+                      ],
+                      if (store.isAuthenticated) ...<Widget>[
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 40,
+                          child: OutlinedButton.icon(
+                            onPressed: () =>
+                                _showEditProfileDialog(context, store),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: c.accent,
+                              backgroundColor: c.accentSoft,
+                              side: BorderSide(
+                                color: c.accent.withValues(alpha: 0.35),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(Icons.edit_outlined, size: 17),
+                            label: const Text(
+                              'View & Update Profile',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 22),
-                const _SectionHeader(label: 'SECURITY FEATURES'),
+                const _SectionHeader(label: 'SETTINGS'),
                 const SizedBox(height: 8),
                 _SettingsCard(
                   children: <Widget>[
-                    _SwitchRow(
+                    _SelectorRow(
                       icon: Icons.verified_user_rounded,
-                      title: 'End-to-End Encrypted',
-                      subtitle: 'All calls & messages are encrypted',
-                      value: sec.e2eEncrypted,
-                      onChanged: (bool v) =>
-                          store.updateSecurity(sec.copyWith(e2eEncrypted: v)),
-                    ),
-                    Divider(height: 1, color: c.cardBorder),
-                    _SelectorRow(
-                      icon: Icons.timer_outlined,
-                      title: 'Disappearing Messages',
-                      subtitle: 'Off / 24h / 7d',
-                      valueLabel: sec.disappearingMessages,
-                      onTap: () => _pickOption(
-                        context,
-                        title: 'Disappearing Messages',
-                        options: const <String>['Off', '24 Hours', '7 Days'],
-                        current: sec.disappearingMessages,
-                        onSelected: (String val) => store.updateSecurity(
-                          sec.copyWith(disappearingMessages: val),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 6, top: 6, bottom: 14),
-                  child: Text(
-                    'Set messages to auto-delete after viewing',
-                    style: TextStyle(color: c.textMuted, fontSize: 12),
-                  ),
-                ),
-                _SettingsCard(
-                  children: <Widget>[
-                    _SwitchRow(
-                      icon: Icons.fingerprint_rounded,
-                      title: 'Biometric App Lock',
-                      subtitle: 'Face ID / Fingerprint required',
-                      value: sec.biometricAppLock,
-                      onChanged: (bool v) => store.updateSecurity(
-                        sec.copyWith(biometricAppLock: v),
-                      ),
-                    ),
-                    Divider(height: 1, color: c.cardBorder),
-                    _SelectorRow(
-                      icon: Icons.key_rounded,
-                      title: 'Two-Step Verification',
-                      subtitle: 'Additional PIN protection',
-                      valueLabel: sec.twoStepVerification ? 'Enabled' : 'Off',
-                      onTap: () => store.updateSecurity(
-                        sec.copyWith(
-                          twoStepVerification: !sec.twoStepVerification,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                const _SectionHeader(label: 'PRIVACY CONTROLS'),
-                const SizedBox(height: 8),
-                _SettingsCard(
-                  children: <Widget>[
-                    _SelectorRow(
-                      icon: Icons.visibility_outlined,
-                      title: 'Last Seen & Online',
-                      subtitle: sec.lastSeenPrivacy,
-                      valueLabel: '',
-                      onTap: () => _pickOption(
-                        context,
-                        title: 'Last Seen & Online',
-                        options: const <String>[
-                          'Everyone',
-                          'My Contacts',
-                          'Nobody',
-                        ],
-                        current: sec.lastSeenPrivacy,
-                        onSelected: (String val) => store.updateSecurity(
-                          sec.copyWith(lastSeenPrivacy: val),
-                        ),
-                      ),
-                    ),
-                    Divider(height: 1, color: c.cardBorder),
-                    _SwitchRow(
-                      icon: Icons.check_box_rounded,
-                      title: 'Read Receipts',
-                      subtitle: 'Show when messages are read',
-                      value: sec.readReceipts,
-                      onChanged: (bool v) =>
-                          store.updateSecurity(sec.copyWith(readReceipts: v)),
-                    ),
-                    Divider(height: 1, color: c.cardBorder),
-                    _SelectorRow(
-                      icon: Icons.block_rounded,
-                      title: 'Blocked Contacts',
+                      title: 'Privacy & Security',
                       subtitle:
-                          '${store.blockedContactsCount} contacts blocked',
+                          'E2E Encryption, App Lock, 2FA, Blocked Contacts',
                       valueLabel: '',
                       onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              '${store.blockedContactsCount} blocked contacts',
-                            ),
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PrivacySecurityScreen(store: store),
                           ),
                         );
                       },
                     ),
+                    Divider(height: 1, color: c.cardBorder),
+                    _SelectorRow(
+                      icon: dark
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
+                      title: 'Appearance',
+                      subtitle: dark ? 'Dark Theme' : 'Light Theme',
+                      valueLabel: 'Switch',
+                      onTap: store.toggleThemeMode,
+                    ),
+                    Divider(height: 1, color: c.cardBorder),
+                    _SelectorRow(
+                      icon: Icons.waving_hand_outlined,
+                      title: 'Welcome Screen',
+                      subtitle: 'View onboarding & app overview',
+                      valueLabel: '',
+                      onTap: store.openOnboarding,
+                    ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 const _SectionHeader(label: 'CONNECTION'),
+                const SizedBox(height: 8),
                 _SettingsCard(
                   children: <Widget>[
                     _SelectorRow(
@@ -338,69 +287,309 @@ class SettingsScreen extends StatelessWidget {
       ],
     );
   }
+}
 
-  Future<void> _pickOption(
-    BuildContext context, {
-    required String title,
-    required List<String> options,
-    required String current,
-    required ValueChanged<String> onSelected,
-  }) async {
-    final CalyxColors c = context.calyx;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: c.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (BuildContext ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+class PrivacySecurityScreen extends StatefulWidget {
+  const PrivacySecurityScreen({super.key, required this.store});
+
+  final CalyxStore store;
+
+  @override
+  State<PrivacySecurityScreen> createState() => _PrivacySecurityScreenState();
+}
+
+class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
+  bool _searching = false;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (BuildContext context, _) {
+        final CalyxColors c = context.calyx;
+        final SecuritySettings sec = widget.store.security;
+        final String q = _query.trim().toLowerCase();
+        bool matches(String label) =>
+            q.isEmpty || label.toLowerCase().contains(q);
+
+        return Scaffold(
+          backgroundColor: c.canvas,
+          appBar: AppBar(
+            backgroundColor: c.canvas,
+            elevation: 0,
+            leading: IconButton(
+              onPressed: () => Navigator.of(context).pop(),
+              icon: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: c.accent,
+                size: 20,
+              ),
+            ),
+            centerTitle: true,
+            title: _searching
+                ? TextField(
+                    autofocus: true,
+                    onChanged: (String v) => setState(() => _query = v),
+                    style: TextStyle(color: c.textPrimary, fontSize: 15),
+                    decoration: InputDecoration(
+                      hintText: 'Search privacy & security...',
+                      hintStyle: TextStyle(color: c.textMuted, fontSize: 14),
+                      border: InputBorder.none,
+                      isDense: true,
+                    ),
+                  )
+                : Text(
+                    'Privacy & Security',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+            actions: <Widget>[
+              IconButton(
+                onPressed: () {
+                  setState(() {
+                    _searching = !_searching;
+                    if (!_searching) _query = '';
+                  });
+                },
+                icon: Icon(
+                  _searching ? Icons.close_rounded : Icons.search_rounded,
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 32),
+            children: <Widget>[
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const _SectionHeader(label: 'SECURITY FEATURES'),
+                      const SizedBox(height: 8),
+                      _SettingsCard(
+                        children: <Widget>[
+                          if (matches('End-to-End Encrypted'))
+                            _SwitchRow(
+                              icon: Icons.verified_user_rounded,
+                              title: 'End-to-End Encrypted',
+                              subtitle: 'All calls & messages are encrypted',
+                              value: sec.e2eEncrypted,
+                              onChanged: (bool v) =>
+                                  widget.store.updateSecurity(
+                                    sec.copyWith(e2eEncrypted: v),
+                                  ),
+                            ),
+                          if (matches('End-to-End Encrypted') &&
+                              matches('Disappearing Messages'))
+                            Divider(height: 1, color: c.cardBorder),
+                          if (matches('Disappearing Messages'))
+                            _SelectorRow(
+                              icon: Icons.timer_outlined,
+                              title: 'Disappearing Messages',
+                              subtitle: 'Off / 24h / 7d',
+                              valueLabel: sec.disappearingMessages,
+                              onTap: () => _pickSecurityOption(
+                                context,
+                                title: 'Disappearing Messages',
+                                options: const <String>[
+                                  'Off',
+                                  '24 Hours',
+                                  '7 Days',
+                                ],
+                                current: sec.disappearingMessages,
+                                onSelected: (String val) =>
+                                    widget.store.updateSecurity(
+                                      sec.copyWith(disappearingMessages: val),
+                                    ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          left: 6,
+                          top: 6,
+                          bottom: 14,
+                        ),
+                        child: Text(
+                          'Set messages to auto-delete after viewing',
+                          style: TextStyle(color: c.textMuted, fontSize: 12),
+                        ),
+                      ),
+                      _SettingsCard(
+                        children: <Widget>[
+                          if (matches('Biometric App Lock'))
+                            _SwitchRow(
+                              icon: Icons.fingerprint_rounded,
+                              title: 'Biometric App Lock',
+                              subtitle: 'Face ID / Fingerprint required',
+                              value: sec.biometricAppLock,
+                              onChanged: (bool v) =>
+                                  widget.store.updateSecurity(
+                                    sec.copyWith(biometricAppLock: v),
+                                  ),
+                            ),
+                          if (matches('Biometric App Lock') &&
+                              matches('Two-Step Verification'))
+                            Divider(height: 1, color: c.cardBorder),
+                          if (matches('Two-Step Verification'))
+                            _SelectorRow(
+                              icon: Icons.key_rounded,
+                              title: 'Two-Step Verification',
+                              subtitle: 'Additional PIN protection',
+                              valueLabel: sec.twoStepVerification
+                                  ? 'Enabled'
+                                  : 'Off',
+                              onTap: () => widget.store.updateSecurity(
+                                sec.copyWith(
+                                  twoStepVerification: !sec.twoStepVerification,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+                      const _SectionHeader(label: 'PRIVACY CONTROLS'),
+                      const SizedBox(height: 8),
+                      _SettingsCard(
+                        children: <Widget>[
+                          if (matches('Last Seen & Online'))
+                            _SelectorRow(
+                              icon: Icons.visibility_outlined,
+                              title: 'Last Seen & Online',
+                              subtitle: sec.lastSeenPrivacy,
+                              valueLabel: '',
+                              onTap: () => _pickSecurityOption(
+                                context,
+                                title: 'Last Seen & Online',
+                                options: const <String>[
+                                  'Everyone',
+                                  'My Contacts',
+                                  'Nobody',
+                                ],
+                                current: sec.lastSeenPrivacy,
+                                onSelected: (String val) =>
+                                    widget.store.updateSecurity(
+                                      sec.copyWith(lastSeenPrivacy: val),
+                                    ),
+                              ),
+                            ),
+                          if (matches('Last Seen & Online') &&
+                              matches('Read Receipts'))
+                            Divider(height: 1, color: c.cardBorder),
+                          if (matches('Read Receipts'))
+                            _SwitchRow(
+                              icon: Icons.check_box_rounded,
+                              title: 'Read Receipts',
+                              subtitle: 'Show when messages are read',
+                              value: sec.readReceipts,
+                              onChanged: (bool v) =>
+                                  widget.store.updateSecurity(
+                                    sec.copyWith(readReceipts: v),
+                                  ),
+                            ),
+                          if (matches('Read Receipts') &&
+                              matches('Blocked Contacts'))
+                            Divider(height: 1, color: c.cardBorder),
+                          if (matches('Blocked Contacts'))
+                            _SelectorRow(
+                              icon: Icons.block_rounded,
+                              title: 'Blocked Contacts',
+                              subtitle:
+                                  '${widget.store.blockedContactsCount} contacts blocked',
+                              valueLabel: '',
+                              onTap: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      '${widget.store.blockedContactsCount} blocked contacts',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const EncryptedShieldCard(),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                ...options.map((String opt) {
-                  final bool selected = opt == current;
-                  return ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    title: Text(
-                      opt,
-                      style: TextStyle(
-                        color: selected ? c.accent : c.textPrimary,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                    ),
-                    trailing: selected
-                        ? Icon(Icons.check_circle_rounded, color: c.accent)
-                        : null,
-                    onTap: () {
-                      onSelected(opt);
-                      Navigator.of(ctx).pop();
-                    },
-                  );
-                }),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
     );
   }
+}
+
+Future<void> _pickSecurityOption(
+  BuildContext context, {
+  required String title,
+  required List<String> options,
+  required String current,
+  required ValueChanged<String> onSelected,
+}) async {
+  final CalyxColors c = context.calyx;
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: c.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (BuildContext ctx) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...options.map((String opt) {
+                final bool selected = opt == current;
+                return ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  title: Text(
+                    opt,
+                    style: TextStyle(
+                      color: selected ? c.accent : c.textPrimary,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  trailing: selected
+                      ? Icon(Icons.check_circle_rounded, color: c.accent)
+                      : null,
+                  onTap: () {
+                    onSelected(opt);
+                    Navigator.of(ctx).pop();
+                  },
+                );
+              }),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _SectionHeader extends StatelessWidget {

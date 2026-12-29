@@ -122,95 +122,287 @@ class IncomingCallBanner extends StatelessWidget {
   }
 }
 
-/// Mobile layout (< 720px) matching the CalyxChat Mobile Design System v1.0
-class _MobileShell extends StatelessWidget {
+/// Mobile layout (< 720px) with swipeable pages and a synchronized
+/// horizontally scrollable bottom tab bar (4 visible slots across 5 tabs).
+class _MobileShell extends StatefulWidget {
   const _MobileShell({required this.store});
 
   final CalyxStore store;
 
   @override
-  Widget build(BuildContext context) {
-    final CalyxColors c = context.calyx;
-    final int navIndex = switch (store.activeSection) {
+  State<_MobileShell> createState() => _MobileShellState();
+}
+
+class _MobileShellState extends State<_MobileShell> {
+  late final PageController _pageController;
+  late final ScrollController _navScrollController;
+  int _lastSectionIndex = 0;
+  bool _programmaticScroll = false;
+
+  int _sectionToIndex(AppSection section) {
+    return switch (section) {
       AppSection.home => 0,
       AppSection.chats || AppSection.files => 1,
       AppSection.calls => 2,
       AppSection.channels => 3,
       AppSection.settings => 4,
     };
+  }
 
-    Widget body;
-    switch (store.activeSection) {
-      case AppSection.home:
-        body = _HomeTabView(store: store);
-      case AppSection.chats:
-      case AppSection.files:
-        body = _MobileChatsList(store: store);
-      case AppSection.calls:
-        body = CallsScreen(store: store);
-      case AppSection.channels:
-        body = ChannelsScreen(store: store);
-      case AppSection.settings:
-        body = SettingsScreen(store: store);
+  AppSection _indexToSection(int idx) {
+    return switch (idx) {
+      0 => AppSection.home,
+      1 => AppSection.chats,
+      2 => AppSection.calls,
+      3 => AppSection.channels,
+      _ => AppSection.settings,
+    };
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lastSectionIndex = _sectionToIndex(widget.store.activeSection);
+    _pageController = PageController(initialPage: _lastSectionIndex);
+    _navScrollController = ScrollController();
+    _pageController.addListener(_syncNavScrollWithPage);
+    widget.store.addListener(_handleStoreChange);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncNavScrollWithPage();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_handleStoreChange);
+    _pageController.removeListener(_syncNavScrollWithPage);
+    _pageController.dispose();
+    _navScrollController.dispose();
+    super.dispose();
+  }
+
+  void _syncNavScrollWithPage() {
+    if (!mounted || !_navScrollController.hasClients) return;
+    final double page = _pageController.hasClients
+        ? (_pageController.page ?? _lastSectionIndex.toDouble())
+        : _lastSectionIndex.toDouble();
+    final double maxScroll = _navScrollController.position.maxScrollExtent;
+    if (maxScroll <= 0) return;
+    // Scroll Home off the left edge as the user swipes from Home (0) -> Chats (1),
+    // keeping Chats, Calls, Channels, and Account visible for pages 1..4.
+    final double targetOffset = (page.clamp(0.0, 1.0)) * maxScroll;
+    if ((_navScrollController.offset - targetOffset).abs() > 0.5) {
+      _navScrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
     }
+  }
+
+  void _handleStoreChange() {
+    if (!mounted) return;
+    final int target = _sectionToIndex(widget.store.activeSection);
+    if (target != _lastSectionIndex && _pageController.hasClients) {
+      _lastSectionIndex = target;
+      _programmaticScroll = true;
+      _pageController
+          .animateToPage(
+            target,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          )
+          .whenComplete(() {
+            _programmaticScroll = false;
+          });
+    }
+  }
+
+  void _selectTab(int idx) {
+    _lastSectionIndex = idx;
+    widget.store.setSection(_indexToSection(idx));
+    if (_pageController.hasClients) {
+      _programmaticScroll = true;
+      _pageController
+          .animateToPage(
+            idx,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          )
+          .whenComplete(() {
+            _programmaticScroll = false;
+          });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final int navIndex = _sectionToIndex(widget.store.activeSection);
 
     return Scaffold(
       backgroundColor: c.canvas,
-      body: SafeArea(bottom: false, child: body),
+      body: SafeArea(
+        bottom: false,
+        child: PageView(
+          controller: _pageController,
+          onPageChanged: (int idx) {
+            _lastSectionIndex = idx;
+            if (!_programmaticScroll) {
+              widget.store.setSection(_indexToSection(idx));
+            }
+          },
+          children: <Widget>[
+            _HomeTabView(store: widget.store),
+            _MobileChatsList(store: widget.store),
+            CallsScreen(store: widget.store),
+            ChannelsScreen(store: widget.store),
+            SettingsScreen(store: widget.store),
+          ],
+        ),
+      ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: c.surface,
           border: Border(top: BorderSide(color: c.cardBorder)),
         ),
-        child: NavigationBar(
-          backgroundColor: c.surface,
-          indicatorColor: c.accentSoft,
-          height: 66,
-          selectedIndex: navIndex,
-          onDestinationSelected: (int idx) {
-            store.setSection(switch (idx) {
-              0 => AppSection.home,
-              1 => AppSection.chats,
-              2 => AppSection.calls,
-              3 => AppSection.channels,
-              _ => AppSection.settings,
-            });
-          },
-          destinations: <NavigationDestination>[
-            NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded, color: c.accent),
-              label: 'Home',
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 66,
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double itemWidth = constraints.maxWidth / 4;
+                return SingleChildScrollView(
+                  controller: _navScrollController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const ClampingScrollPhysics(),
+                  child: Row(
+                    children: <Widget>[
+                      _MobileNavItem(
+                        width: itemWidth,
+                        label: 'Home',
+                        icon: Icons.home_outlined,
+                        selectedIcon: Icons.home_rounded,
+                        selected: navIndex == 0,
+                        onTap: () => _selectTab(0),
+                      ),
+                      _MobileNavItem(
+                        width: itemWidth,
+                        label: 'Chats',
+                        icon: Icons.chat_bubble_outline_rounded,
+                        selectedIcon: Icons.chat_bubble_rounded,
+                        selected: navIndex == 1,
+                        badgeCount: widget.store.totalUnreadChats,
+                        onTap: () => _selectTab(1),
+                      ),
+                      _MobileNavItem(
+                        width: itemWidth,
+                        label: 'Calls',
+                        icon: Icons.call_outlined,
+                        selectedIcon: Icons.call_rounded,
+                        selected: navIndex == 2,
+                        onTap: () => _selectTab(2),
+                      ),
+                      _MobileNavItem(
+                        width: itemWidth,
+                        label: 'Channels',
+                        icon: Icons.campaign_outlined,
+                        selectedIcon: Icons.campaign_rounded,
+                        selected: navIndex == 3,
+                        onTap: () => _selectTab(3),
+                      ),
+                      _MobileNavItem(
+                        width: itemWidth,
+                        label: 'Account',
+                        icon: Icons.person_outline_rounded,
+                        selectedIcon: Icons.person_rounded,
+                        selected: navIndex == 4,
+                        avatarPath: widget.store.currentUserAvatarUrl,
+                        onTap: () => _selectTab(4),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-            NavigationDestination(
-              icon: Badge(
-                isLabelVisible: store.totalUnreadChats > 0,
-                backgroundColor: c.accent,
-                label: Text('${store.totalUnreadChats}'),
-                child: const Icon(Icons.chat_bubble_outline_rounded),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileNavItem extends StatelessWidget {
+  const _MobileNavItem({
+    required this.width,
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+    required this.selected,
+    required this.onTap,
+    this.badgeCount = 0,
+    this.avatarPath,
+  });
+
+  final double width;
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+  final bool selected;
+  final VoidCallback onTap;
+  final int badgeCount;
+  final String? avatarPath;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final Widget iconWidget = avatarPath != null
+        ? Container(
+            padding: const EdgeInsets.all(1.5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? c.accent : Colors.transparent,
+                width: 1.5,
               ),
-              selectedIcon: Badge(
-                isLabelVisible: store.totalUnreadChats > 0,
-                backgroundColor: c.accent,
-                label: Text('${store.totalUnreadChats}'),
-                child: Icon(Icons.chat_bubble_rounded, color: c.accent),
+            ),
+            child: CalyxCircleImage(path: avatarPath!, size: 22),
+          )
+        : Badge(
+            isLabelVisible: badgeCount > 0,
+            backgroundColor: c.accent,
+            label: Text('$badgeCount'),
+            child: Icon(
+              selected ? selectedIcon : icon,
+              color: selected ? c.accent : c.textSecondary,
+              size: 22,
+            ),
+          );
+
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        width: width,
+        height: 66,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(
+                color: selected ? c.accentSoft : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
               ),
-              label: 'Chats',
+              child: iconWidget,
             ),
-            NavigationDestination(
-              icon: const Icon(Icons.call_outlined),
-              selectedIcon: Icon(Icons.call_rounded, color: c.accent),
-              label: 'Calls',
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.campaign_outlined),
-              selectedIcon: Icon(Icons.campaign_rounded, color: c.accent),
-              label: 'Channels',
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings_rounded, color: c.accent),
-              label: 'Settings',
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: selected ? c.accent : c.textSecondary,
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
             ),
           ],
         ),
