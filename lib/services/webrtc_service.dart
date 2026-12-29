@@ -247,7 +247,54 @@ class WebRtcCallController extends ChangeNotifier {
     return defaults;
   }
 
+  bool _hdVideo = true;
+  bool get isHdVideo => _hdVideo;
+
+  Future<void> toggleHdVideo() async {
+    _hdVideo = !_hdVideo;
+    notifyListeners();
+    await _applyVideoQuality();
+  }
+
+  Future<void> _applyVideoQuality() async {
+    if (_pc == null || _disposed) return;
+    try {
+      final List<RTCRtpSender> senders = await _pc!.getSenders();
+      for (final RTCRtpSender sender in senders) {
+        if (sender.track?.kind == 'video') {
+          final RTCRtpParameters params = sender.parameters;
+          final List<RTCRtpEncoding>? encodings = params.encodings;
+          if (encodings != null && encodings.isNotEmpty) {
+            for (final RTCRtpEncoding enc in encodings) {
+              enc.maxBitrate = _hdVideo ? 2500000 : 800000;
+              enc.minBitrate = _hdVideo ? 500000 : 150000;
+              enc.maxFramerate = _hdVideo ? 30 : 24;
+            }
+            await sender.setParameters(params);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<MediaStream?> _acquireUserMedia({required bool wantVideo}) async {
+    if (wantVideo) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+          'audio': <String, dynamic>{
+            'echoCancellation': true,
+            'noiseSuppression': true,
+            'autoGainControl': true,
+          },
+          'video': <String, dynamic>{
+            'facingMode': 'user',
+            'width': <String, dynamic>{'ideal': 1280},
+            'height': <String, dynamic>{'ideal': 720},
+            'frameRate': <String, dynamic>{'ideal': 30},
+          },
+        });
+      } catch (_) {}
+    }
     try {
       return await navigator.mediaDevices.getUserMedia(<String, dynamic>{
         'audio': true,
@@ -463,6 +510,7 @@ class WebRtcCallController extends ChangeNotifier {
     notifyListeners();
     if (next == WebRtcCallState.connected) {
       _applySmartAudioRoute();
+      _applyVideoQuality();
     }
   }
 

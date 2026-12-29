@@ -407,6 +407,7 @@ class _CallScreenState extends State<CallScreen> {
             RTCVideoView(
               _rtc!.remoteRenderer,
               objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+              filterQuality: FilterQuality.high,
             )
           else
             Image.asset(
@@ -448,41 +449,76 @@ class _CallScreenState extends State<CallScreen> {
                           color: Colors.white,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xCC113628),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: c.accentGlow.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: c.accentGlow,
-                                shape: BoxShape.circle,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (_rtc != null) ...<Widget>[
+                            InkWell(
+                              onTap: () => _rtc!.toggleHdVideo(),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _rtc!.isHdVideo
+                                      ? c.accent.withValues(alpha: 0.9)
+                                      : Colors.black54,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Text(
+                                  _rtc!.isHdVideo ? 'HD' : 'SD',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'HD VIDEO CALL · $_formattedDuration',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
+                            const SizedBox(width: 6),
                           ],
-                        ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xCC113628),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: c.accentGlow.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: c.accentGlow,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'HD VIDEO CALL · $_formattedDuration',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                       IconButton(
                         onPressed: () =>
@@ -526,6 +562,7 @@ class _CallScreenState extends State<CallScreen> {
                                     mirror: _rtc!.usingFrontCamera,
                                     objectFit: RTCVideoViewObjectFit
                                         .RTCVideoViewObjectFitCover,
+                                    filterQuality: FilterQuality.high,
                                   )
                                 else if ((widget.store?.currentUserAvatarUrl ??
                                         '')
