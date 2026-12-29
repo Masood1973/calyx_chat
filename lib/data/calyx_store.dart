@@ -101,6 +101,15 @@ class CalyxStore extends ChangeNotifier {
     _chatService.sendCallSignal(payload);
   }
 
+  bool _inActiveCall = false;
+
+  void setInActiveCall(bool active) {
+    _inActiveCall = active;
+    if (active) {
+      _backgroundedAt = null;
+    }
+  }
+
   void clearIncomingCall({bool accepted = false}) {
     _incomingRingTimer?.cancel();
     _incomingRingTimer = null;
@@ -108,6 +117,9 @@ class CalyxStore extends ChangeNotifier {
     final IncomingCall? call = _incomingCall;
     if (call != null) {
       if (accepted) {
+        _inActiveCall = true;
+        _isAppLocked = false;
+        _backgroundedAt = null;
         logCall(call.caller, isVideo: call.isVideo, isIncoming: true);
       }
       _incomingCall = null;
@@ -247,11 +259,15 @@ class CalyxStore extends ChangeNotifier {
 
   void handleAppLifecycleState(AppLifecycleState state) {
     if (!isAppLockEnabled || !_hasCompletedOnboarding) return;
+    if (_inActiveCall || _incomingCall != null) {
+      _backgroundedAt = null;
+      return;
+    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _backgroundedAt ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
-      if (_backgroundedAt != null && _incomingCall == null) {
+      if (_backgroundedAt != null) {
         final int elapsed = DateTime.now()
             .difference(_backgroundedAt!)
             .inSeconds;

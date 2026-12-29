@@ -53,6 +53,7 @@ class _CallScreenState extends State<CallScreen> {
   @override
   void initState() {
     super.initState();
+    widget.store?.setInActiveCall(true);
     _mode = widget.initialMode;
     _speakerOn = _mode != CallMode.voice;
 
@@ -133,6 +134,7 @@ class _CallScreenState extends State<CallScreen> {
 
   @override
   void dispose() {
+    widget.store?.setInActiveCall(false);
     SoundService.instance.stopRingtone();
     _timer?.cancel();
     _rtc?.removeListener(_onRtcChanged);
