@@ -134,25 +134,33 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
-                        color: c.accentSoft,
                         shape: BoxShape.circle,
                         boxShadow: <BoxShadow>[
                           BoxShadow(
-                            color: c.accent.withValues(alpha: 0.28),
-                            blurRadius: 24,
+                            color: c.accent.withValues(alpha: 0.34),
+                            blurRadius: 28,
+                            spreadRadius: 2,
                           ),
                         ],
                       ),
-                      child: const CalyxBrandLogo(
-                        iconSize: 44,
-                        showWordmark: false,
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/branding/lock_emblem.jpg',
+                          width: 108,
+                          height: 108,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const CalyxBrandLogo(
+                            iconSize: 48,
+                            showWordmark: false,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 18),
                     Text(
-                      'CalyxChat is Locked',
+                      'CalyxChat Locked',
                       style: TextStyle(
                         color: c.textPrimary,
                         fontSize: 22,
@@ -162,7 +170,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _error ?? 'Enter your 4-digit PIN or use biometrics',
+                      _error ?? 'Enter PIN or use Biometrics',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: _error != null ? c.danger : c.textSecondary,
@@ -263,6 +271,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         _IconPinKey(
                           icon: Icons.fingerprint_rounded,
                           color: _biometricAvailable ? c.accent : c.textMuted,
+                          highlighted: _biometricAvailable,
                           onTap: _biometricAvailable
                               ? _tryBiometricUnlock
                               : null,
@@ -411,11 +420,13 @@ class _IconPinKey extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.onTap,
+    this.highlighted = false,
   });
 
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -429,7 +440,18 @@ class _IconPinKey extends StatelessWidget {
         decoration: BoxDecoration(
           color: c.surface,
           shape: BoxShape.circle,
-          border: Border.all(color: c.accent.withValues(alpha: 0.25)),
+          border: Border.all(
+            color: highlighted ? c.accent : c.accent.withValues(alpha: 0.25),
+            width: highlighted ? 1.6 : 1.0,
+          ),
+          boxShadow: highlighted
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: c.accent.withValues(alpha: 0.28),
+                    blurRadius: 14,
+                  ),
+                ]
+              : null,
         ),
         child: Icon(icon, color: color, size: 24),
       ),
