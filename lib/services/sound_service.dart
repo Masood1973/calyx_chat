@@ -26,22 +26,24 @@ class SoundService {
             startMs: 0,
             durationMs: 260,
             freq: 1174.66, // D6
-            volume: 0.30,
-            decayRate: 11.0,
+            volume: 0.52,
+            decayRate: 10.0,
           ),
           _HarmonicNote(
             startMs: 95,
             durationMs: 380,
             freq: 1760.00, // A6
-            volume: 0.32,
-            decayRate: 8.5,
+            volume: 0.55,
+            decayRate: 8.0,
           ),
         ],
-        totalMs: 480,
+        totalMs: 550,
       );
-      await _fxPlayer.stop();
+      await _fxPlayer.setVolume(1.0);
       await _fxPlayer.setReleaseMode(ReleaseMode.stop);
-      await _fxPlayer.play(BytesSource(_msgReceivedWav!));
+      await _fxPlayer.play(
+        BytesSource(_msgReceivedWav!, mimeType: 'audio/wav'),
+      );
     } catch (_) {}
   }
 
@@ -52,24 +54,24 @@ class SoundService {
         notes: const <_HarmonicNote>[
           _HarmonicNote(
             startMs: 0,
-            durationMs: 85,
+            durationMs: 110,
             freq: 880.00, // A5
-            volume: 0.16,
-            decayRate: 28.0,
+            volume: 0.42,
+            decayRate: 22.0,
           ),
           _HarmonicNote(
-            startMs: 28,
-            durationMs: 95,
+            startMs: 35,
+            durationMs: 140,
             freq: 1318.51, // E6
-            volume: 0.14,
-            decayRate: 26.0,
+            volume: 0.40,
+            decayRate: 20.0,
           ),
         ],
-        totalMs: 130,
+        totalMs: 240,
       );
-      await _fxPlayer.stop();
+      await _fxPlayer.setVolume(1.0);
       await _fxPlayer.setReleaseMode(ReleaseMode.stop);
-      await _fxPlayer.play(BytesSource(_msgSentWav!));
+      await _fxPlayer.play(BytesSource(_msgSentWav!, mimeType: 'audio/wav'));
     } catch (_) {}
   }
 
@@ -85,42 +87,42 @@ class SoundService {
             startMs: 0,
             durationMs: 240,
             freq: 587.33,
-            volume: 0.28,
+            volume: 0.42,
             decayRate: 9.0,
           ), // D5
           _HarmonicNote(
             startMs: 135,
             durationMs: 240,
             freq: 880.00,
-            volume: 0.30,
+            volume: 0.45,
             decayRate: 9.0,
           ), // A5
           _HarmonicNote(
             startMs: 270,
             durationMs: 260,
             freq: 783.99,
-            volume: 0.28,
+            volume: 0.42,
             decayRate: 8.5,
           ), // G5
           _HarmonicNote(
             startMs: 405,
             durationMs: 360,
             freq: 1174.66,
-            volume: 0.32,
+            volume: 0.48,
             decayRate: 7.0,
           ), // D6
           _HarmonicNote(
             startMs: 560,
             durationMs: 260,
             freq: 880.00,
-            volume: 0.26,
+            volume: 0.40,
             decayRate: 9.0,
           ), // A5
           _HarmonicNote(
             startMs: 700,
             durationMs: 420,
             freq: 1046.50,
-            volume: 0.30,
+            volume: 0.45,
             decayRate: 6.5,
           ), // C6
           // Phrase 2
@@ -128,36 +130,39 @@ class SoundService {
             startMs: 1180,
             durationMs: 240,
             freq: 587.33,
-            volume: 0.28,
+            volume: 0.42,
             decayRate: 9.0,
           ), // D5
           _HarmonicNote(
             startMs: 1315,
             durationMs: 240,
             freq: 880.00,
-            volume: 0.30,
+            volume: 0.45,
             decayRate: 9.0,
           ), // A5
           _HarmonicNote(
             startMs: 1450,
             durationMs: 260,
             freq: 1174.66,
-            volume: 0.30,
+            volume: 0.45,
             decayRate: 8.0,
           ), // D6
           _HarmonicNote(
             startMs: 1585,
             durationMs: 480,
             freq: 1318.51,
-            volume: 0.32,
+            volume: 0.48,
             decayRate: 6.0,
           ), // E6
         ],
         totalMs: 2850,
       );
       await _ringPlayer.stop();
+      await _ringPlayer.setVolume(1.0);
       await _ringPlayer.setReleaseMode(ReleaseMode.loop);
-      await _ringPlayer.play(BytesSource(_incomingRingWav!));
+      await _ringPlayer.play(
+        BytesSource(_incomingRingWav!, mimeType: 'audio/wav'),
+      );
     } catch (_) {
       _ringing = false;
     }
@@ -175,7 +180,7 @@ class SoundService {
             durationMs: 850,
             freq: 440,
             freq2: 480,
-            volume: 0.18,
+            volume: 0.28,
             decayRate: 0.4,
             pureTone: true,
           ),
@@ -183,8 +188,11 @@ class SoundService {
         totalMs: 2600,
       );
       await _ringPlayer.stop();
+      await _ringPlayer.setVolume(1.0);
       await _ringPlayer.setReleaseMode(ReleaseMode.loop);
-      await _ringPlayer.play(BytesSource(_outgoingRingWav!));
+      await _ringPlayer.play(
+        BytesSource(_outgoingRingWav!, mimeType: 'audio/wav'),
+      );
     } catch (_) {
       _ringing = false;
     }
