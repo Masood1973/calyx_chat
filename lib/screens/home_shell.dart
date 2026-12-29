@@ -18,61 +18,24 @@ class HomeShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final IncomingCall? incoming = store.incomingCall;
-    return Stack(
-      children: <Widget>[
-        LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double w = constraints.maxWidth;
-            if (w >= 1120) {
-              return _DesktopThreePaneShell(store: store);
-            }
-            if (w >= 720) {
-              return _TabletTwoPaneShell(store: store);
-            }
-            return _MobileShell(store: store);
-          },
-        ),
-        if (incoming != null)
-          Positioned(
-            top: 16,
-            left: 16,
-            right: 16,
-            child: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: _IncomingCallBanner(
-                    incoming: incoming,
-                    onDecline: store.rejectIncomingCall,
-                    onAccept: () {
-                      final IncomingCall call = incoming;
-                      store.clearIncomingCall(accepted: true);
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => CallScreen(
-                            contact: call.caller,
-                            store: store,
-                            incomingCall: call,
-                            initialMode: call.isVideo
-                                ? CallMode.video
-                                : CallMode.voice,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double w = constraints.maxWidth;
+        if (w >= 1120) {
+          return _DesktopThreePaneShell(store: store);
+        }
+        if (w >= 720) {
+          return _TabletTwoPaneShell(store: store);
+        }
+        return _MobileShell(store: store);
+      },
     );
   }
 }
 
-class _IncomingCallBanner extends StatelessWidget {
-  const _IncomingCallBanner({
+class IncomingCallBanner extends StatelessWidget {
+  const IncomingCallBanner({
+    super.key,
     required this.incoming,
     required this.onDecline,
     required this.onAccept,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data/calyx_store.dart';
+import 'screens/call_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'theme/calyx_theme.dart';
@@ -21,6 +22,7 @@ class CalyxChatApp extends StatefulWidget {
 
 class _CalyxChatAppState extends State<CalyxChatApp> {
   late final CalyxStore _store;
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -59,12 +61,55 @@ class _CalyxChatAppState extends State<CalyxChatApp> {
           );
         }
 
+        final IncomingCall? incoming = _store.incomingCall;
+
         return MaterialApp(
           title: 'CalyxChat',
           debugShowCheckedModeBanner: false,
+          navigatorKey: _navigatorKey,
           themeMode: _store.themeMode,
           theme: CalyxTheme.build(Brightness.light),
           darkTheme: CalyxTheme.build(Brightness.dark),
+          builder: (BuildContext ctx, Widget? child) {
+            return Stack(
+              children: <Widget>[
+                if (child != null) child,
+                if (incoming != null)
+                  Positioned(
+                    top: 16,
+                    left: 16,
+                    right: 16,
+                    child: SafeArea(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: IncomingCallBanner(
+                            incoming: incoming,
+                            onDecline: _store.rejectIncomingCall,
+                            onAccept: () {
+                              final IncomingCall call = incoming;
+                              _store.clearIncomingCall(accepted: true);
+                              _navigatorKey.currentState?.push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => CallScreen(
+                                    contact: call.caller,
+                                    store: _store,
+                                    incomingCall: call,
+                                    initialMode: call.isVideo
+                                        ? CallMode.video
+                                        : CallMode.voice,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
           home: AnimatedSwitcher(
             duration: const Duration(milliseconds: 300),
             child: home,
