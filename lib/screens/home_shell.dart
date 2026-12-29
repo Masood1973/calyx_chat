@@ -1875,7 +1875,7 @@ class _HomeTabView extends StatelessWidget {
         // Top Bar: Logo + Home + Search / Bell / Avatar
         Row(
           children: <Widget>[
-            CalyxLogo(size: 30),
+            const CalyxBrandLogo(iconSize: 30, showWordmark: false),
             const SizedBox(width: 10),
             Text(
               'Home',
