@@ -51,27 +51,20 @@ class SoundService {
     } catch (_) {}
   }
 
-  /// Soft modern iOS-style marimba tap when sending a message.
+  /// Soft modern iOS-style single marimba tap when sending a message.
   Future<void> playMessageSent() async {
     try {
       _msgSentWav ??= _buildHarmonicWav(
         notes: const <_HarmonicNote>[
           _HarmonicNote(
             startMs: 0,
-            durationMs: 110,
+            durationMs: 120,
             freq: 880.00, // A5
-            volume: 0.42,
+            volume: 0.36,
             decayRate: 22.0,
           ),
-          _HarmonicNote(
-            startMs: 35,
-            durationMs: 140,
-            freq: 1318.51, // E6
-            volume: 0.40,
-            decayRate: 20.0,
-          ),
         ],
-        totalMs: 240,
+        totalMs: 160,
       );
       final Source src = await buildWavSource('msg_sent', _msgSentWav!);
       await _sentPlayer.stop();
