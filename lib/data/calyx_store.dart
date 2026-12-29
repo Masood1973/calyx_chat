@@ -635,7 +635,7 @@ class CalyxStore extends ChangeNotifier {
             });
           }
           _incomingRingTimer?.cancel();
-          _incomingRingTimer = Timer(const Duration(seconds: 40), () {
+          _incomingRingTimer = Timer(const Duration(seconds: 30), () {
             if (_incomingCall?.callId == callId) {
               SoundService.instance.stopRingtone();
               final IncomingCall missed = _incomingCall!;

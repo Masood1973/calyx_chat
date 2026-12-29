@@ -158,7 +158,7 @@ class WebRtcCallController extends ChangeNotifier {
           'sdp': offer.toMap(),
         });
         _ringTimeoutTimer?.cancel();
-        _ringTimeoutTimer = Timer(const Duration(seconds: 40), () {
+        _ringTimeoutTimer = Timer(const Duration(seconds: 30), () {
           if (_disposed) return;
           if (_state == WebRtcCallState.calling ||
               _state == WebRtcCallState.ringing) {
