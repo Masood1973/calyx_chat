@@ -45,23 +45,42 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     return Column(
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 14, 10),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
           child: Row(
             children: <Widget>[
+              const CalyxBrandLogo(iconSize: 30, showWordmark: false),
+              const SizedBox(width: 10),
               Text(
                 'Channels',
                 style: TextStyle(
                   color: c.textPrimary,
-                  fontSize: 24,
+                  fontSize: 22,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
                 ),
               ),
               const Spacer(),
-              IconButton(
-                onPressed: () => _showCreateChannelDialog(context),
-                icon: Icon(Icons.edit_square, color: c.accent),
-                tooltip: 'New Channel',
+              InkWell(
+                onTap: () => _showCreateChannelDialog(context),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.accent.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(Icons.edit_outlined, color: c.accent, size: 18),
+                ),
+              ),
+              const SizedBox(width: 10),
+              InkWell(
+                onTap: () => widget.store.setSection(AppSection.profile),
+                borderRadius: BorderRadius.circular(18),
+                child: CalyxCircleImage(
+                  path: widget.store.currentUserAvatarUrl,
+                  size: 32,
+                ),
               ),
             ],
           ),
@@ -89,15 +108,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
               // Communities & Spaces header
               Row(
                 children: <Widget>[
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: c.accentSoft,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(Icons.eco_rounded, color: c.accent, size: 17),
-                  ),
+                  const CalyxBrandLogo(iconSize: 28, showWordmark: false),
                   const SizedBox(width: 10),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

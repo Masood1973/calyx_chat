@@ -44,36 +44,65 @@ class _CallsScreenState extends State<CallsScreen> {
           );
       if (!matchesQuery) return false;
       return switch (_callFilter) {
+        'Missed' => r.isMissed,
+        'Voice' => !r.isVideo,
+        'Video' => r.isVideo,
         'Incoming' => r.isIncoming && !r.isMissed && !r.isRejected,
         'Outgoing' => !r.isIncoming && !r.isRejected,
-        'Missed' => r.isMissed,
         'Rejected' => r.isRejected,
         _ => true,
       };
     }).toList();
+    final VoiceLounge lounge = store.voiceLounge;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              // Top Bar: Logo + Calls + New pill + Avatar + Search/Menu
               Row(
                 children: <Widget>[
+                  const CalyxBrandLogo(iconSize: 30, showWordmark: false),
+                  const SizedBox(width: 10),
                   Text(
                     'Calls',
                     style: TextStyle(
                       color: c.textPrimary,
-                      fontSize: 24,
+                      fontSize: 22,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.4,
                     ),
                   ),
                   const Spacer(),
-                  const EncryptedBanner(text: 'HD Encrypted'),
-                  const SizedBox(width: 4),
+                  ElevatedButton.icon(
+                    onPressed: () => _showNewCallPicker(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: c.accent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    icon: const Icon(Icons.call_outlined, size: 15),
+                    label: const Text(
+                      'New',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   IconButton(
                     onPressed: () {
                       setState(() {
@@ -84,12 +113,26 @@ class _CallsScreenState extends State<CallsScreen> {
                         }
                       });
                     },
-                    icon: Icon(Icons.search_rounded, color: c.textPrimary),
+                    icon: Icon(
+                      Icons.search_rounded,
+                      color: c.textSecondary,
+                      size: 20,
+                    ),
                     tooltip: 'Search call history',
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    padding: EdgeInsets.zero,
                   ),
                   PopupMenuButton<String>(
-                    icon: Icon(Icons.more_vert_rounded, color: c.textSecondary),
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      color: c.textSecondary,
+                      size: 20,
+                    ),
                     color: c.surface,
+                    padding: EdgeInsets.zero,
                     onSelected: (String value) {
                       if (value == 'clear') {
                         store.clearCallLog();
@@ -98,15 +141,42 @@ class _CallsScreenState extends State<CallsScreen> {
                         );
                       } else if (value == 'scheduled') {
                         _showScheduledCallsDialog(context);
+                      } else if (value == 'schedule_new') {
+                        _showScheduleCallDialog(context);
+                      } else if (value == 'dialpad') {
+                        _showDialpadDialog(context);
+                      } else if (value == 'call_link') {
+                        _showCreateCallLinkDialog(context);
                       } else if (value == 'settings') {
                         _showCallSettingsDialog(context);
                       }
                     },
                     itemBuilder: (BuildContext ctx) => <PopupMenuEntry<String>>[
                       PopupMenuItem<String>(
+                        value: 'schedule_new',
+                        child: Text(
+                          'Schedule a call',
+                          style: TextStyle(color: c.textPrimary),
+                        ),
+                      ),
+                      PopupMenuItem<String>(
                         value: 'scheduled',
                         child: Text(
                           'Scheduled calls (${store.scheduledCalls.length})',
+                          style: TextStyle(color: c.textPrimary),
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'dialpad',
+                        child: Text(
+                          'Keypad',
+                          style: TextStyle(color: c.textPrimary),
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'call_link',
+                        child: Text(
+                          'Create call link',
                           style: TextStyle(color: c.textPrimary),
                         ),
                       ),
@@ -127,6 +197,15 @@ class _CallsScreenState extends State<CallsScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(width: 2),
+                  InkWell(
+                    onTap: () => store.setSection(AppSection.profile),
+                    borderRadius: BorderRadius.circular(18),
+                    child: CalyxCircleImage(
+                      path: store.currentUserAvatarUrl,
+                      size: 32,
+                    ),
+                  ),
                 ],
               ),
               if (_isSearching) ...<Widget>[
@@ -144,56 +223,16 @@ class _CallsScreenState extends State<CallsScreen> {
                 ),
               ],
               const SizedBox(height: 14),
-              // Quick Action Shortcuts (New Call, Schedule, Keypad, Favorites, Call Link)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    _CallShortcutChip(
-                      icon: Icons.add_call,
-                      label: 'New Call',
-                      onTap: () => _showNewCallPicker(context),
-                    ),
-                    const SizedBox(width: 10),
-                    _CallShortcutChip(
-                      icon: Icons.calendar_month_rounded,
-                      label: 'Schedule',
-                      onTap: () => _showScheduleCallDialog(context),
-                    ),
-                    const SizedBox(width: 10),
-                    _CallShortcutChip(
-                      icon: Icons.dialpad_rounded,
-                      label: 'Keypad',
-                      onTap: () => _showDialpadDialog(context),
-                    ),
-                    const SizedBox(width: 10),
-                    _CallShortcutChip(
-                      icon: Icons.star_rounded,
-                      label: 'Favorites',
-                      onTap: () => _showFavoritesDialog(context),
-                    ),
-                    const SizedBox(width: 10),
-                    _CallShortcutChip(
-                      icon: Icons.link_rounded,
-                      label: 'Call Link',
-                      onTap: () => _showCreateCallLinkDialog(context),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Quick launch hero cards for HD Voice & Video
+              // 3 Quick Launch Cards: HD Voice, Video Call, Audio Room
               Row(
                 children: <Widget>[
                   Expanded(
                     child: _CallQuickCard(
-                      icon: Icons.graphic_eq_rounded,
-                      title: 'HD Voice Call',
-                      subtitle: primary != null
-                          ? 'Call ${primary.name}'
-                          : 'No contacts yet',
+                      icon: Icons.call_outlined,
+                      title: 'HD Voice',
+                      subtitle: primary?.name ?? 'Start call',
                       onTap: primary == null
-                          ? () {}
+                          ? () => _showNewCallPicker(context)
                           : () {
                               store.logCall(primary, isVideo: false);
                               Navigator.of(context).push(
@@ -208,19 +247,14 @@ class _CallsScreenState extends State<CallsScreen> {
                             },
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: _CallQuickCard(
-                      icon: Icons.videocam_rounded,
-                      title: 'HD Video Call',
-                      subtitle: group != null
-                          ? (group.isGroup
-                                ? 'Group Video'
-                                : 'Video ${group.name}')
-                          : 'No contacts yet',
-                      highlighted: true,
+                      icon: Icons.videocam_outlined,
+                      title: 'Video Call',
+                      subtitle: group?.name ?? 'Start video',
                       onTap: group == null
-                          ? () {}
+                          ? () => _showNewCallPicker(context)
                           : () {
                               store.logCall(
                                 group,
@@ -241,27 +275,136 @@ class _CallsScreenState extends State<CallsScreen> {
                             },
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _CallQuickCard(
+                      icon: Icons.podcasts_rounded,
+                      title: 'Audio Room',
+                      subtitle: lounge.isJoined ? 'Joined' : 'Live Lounge',
+                      highlighted: lounge.isJoined,
+                      onTap: store.toggleVoiceLoungeJoin,
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
+              // Compact Live Room Bar
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: c.accentSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(Icons.mic_rounded, color: c.accent, size: 18),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            lounge.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          Text(
+                            '${lounge.speakers.length} speaking · ${lounge.listenerCount} listening',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: store.toggleVoiceLoungeJoin,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: lounge.isJoined ? c.danger : c.accent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      child: Text(
+                        lounge.isJoined ? 'Leave' : 'Join',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Filter Chips: All, Missed, Voice, Video (+ Incoming, Outgoing, Rejected)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children:
                       <String>[
                         'All',
+                        'Missed',
+                        'Voice',
+                        'Video',
                         'Incoming',
                         'Outgoing',
-                        'Missed',
                         'Rejected',
                       ].map((String f) {
                         final bool selected = _callFilter == f;
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(f),
-                            selected: selected,
-                            onSelected: (_) => setState(() => _callFilter = f),
+                          child: InkWell(
+                            onTap: () => setState(() => _callFilter = f),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected ? c.accent : c.surface,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: selected ? c.accent : c.cardBorder,
+                                ),
+                              ),
+                              child: Text(
+                                f,
+                                style: TextStyle(
+                                  color: selected
+                                      ? Colors.white
+                                      : c.textSecondary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ),
                         );
                       }).toList(),
@@ -269,7 +412,7 @@ class _CallsScreenState extends State<CallsScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'RECENT ENCRYPTED CALLS',
+                'RECENT CALLS',
                 style: TextStyle(
                   color: c.textSecondary,
                   fontSize: 11.5,
@@ -277,7 +420,7 @@ class _CallsScreenState extends State<CallsScreen> {
                   letterSpacing: 0.8,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
             ],
           ),
         ),
@@ -422,6 +565,43 @@ class _CallsScreenState extends State<CallsScreen> {
                 );
               }),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.cardBorder),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(Icons.lock_outline_rounded, color: c.accent, size: 14),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: RichText(
+                    overflow: TextOverflow.ellipsis,
+                    text: TextSpan(
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                      children: <InlineSpan>[
+                        const TextSpan(text: 'HD Spatial Audio · '),
+                        TextSpan(
+                          text: 'End-to-End Encrypted',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

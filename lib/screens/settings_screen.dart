@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
@@ -18,9 +19,10 @@ class SettingsScreen extends StatelessWidget {
     final CalyxColors c = context.calyx;
     final bool dark = context.isDark;
     final UserAccount? user = store.currentUser;
+    final String handleLabel = user?.handle ?? '@calyx.user';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
       children: <Widget>[
         Center(
           child: ConstrainedBox(
@@ -28,188 +30,168 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                // Top Bar: Logo + Settings + Theme + Avatar
                 Row(
                   children: <Widget>[
+                    const CalyxBrandLogo(iconSize: 30, showWordmark: false),
+                    const SizedBox(width: 10),
                     Text(
-                      'Account & Settings',
+                      'Settings',
                       style: TextStyle(
                         color: c.textPrimary,
-                        fontSize: 24,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.4,
                       ),
                     ),
                     const Spacer(),
-                    ThemeTogglePill(
-                      isDark: dark,
-                      onToggle: store.toggleThemeMode,
+                    IconButton(
+                      onPressed: store.toggleThemeMode,
+                      icon: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: Icon(
+                          dark
+                              ? Icons.light_mode_outlined
+                              : Icons.dark_mode_outlined,
+                          color: c.accent,
+                          size: 18,
+                        ),
+                      ),
+                      tooltip: 'Toggle theme',
+                    ),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: () => store.setSection(AppSection.profile),
+                      borderRadius: BorderRadius.circular(18),
+                      child: CalyxCircleImage(
+                        path: store.currentUserAvatarUrl,
+                        size: 32,
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                // Profile View & Update card
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: c.cardBorder),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          InkWell(
-                            onTap: store.isAuthenticated
-                                ? () => _showEditProfileDialog(context, store)
-                                : null,
-                            borderRadius: BorderRadius.circular(32),
-                            child: Stack(
-                              children: <Widget>[
-                                ClipOval(
-                                  child:
-                                      store.currentUserAvatarUrl.startsWith(
-                                        'http',
-                                      )
-                                      ? Image.network(
-                                          store.currentUserAvatarUrl,
-                                          width: 58,
-                                          height: 58,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              Image.asset(
-                                                'assets/avatars/you.jpg',
-                                                width: 58,
-                                                height: 58,
-                                                fit: BoxFit.cover,
-                                              ),
-                                        )
-                                      : Image.asset(
-                                          store.currentUserAvatarUrl,
-                                          width: 58,
-                                          height: 58,
-                                          fit: BoxFit.cover,
-                                        ),
-                                ),
-                                if (store.isAuthenticated)
-                                  Positioned(
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Container(
-                                      width: 20,
-                                      height: 20,
-                                      decoration: BoxDecoration(
-                                        color: c.accent,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: c.surface,
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.camera_alt_rounded,
-                                        size: 11,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                const SizedBox(height: 14),
+                // Profile Summary Card (tapping opens Profile)
+                InkWell(
+                  onTap: () => store.setSection(AppSection.profile),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: c.cardBorder),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: c.accent, width: 2),
+                              ),
+                              child: CalyxCircleImage(
+                                path: store.currentUserAvatarUrl,
+                                size: 48,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  user?.name ?? 'Your CalyxChat Account',
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16.5,
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                width: 13,
+                                height: 13,
+                                decoration: BoxDecoration(
+                                  color: c.accent,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: c.surface,
+                                    width: 2,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  user != null
-                                      ? '${user.handle} · ${user.email}'
-                                      : 'Synced · Android, iOS, Tablets, Desktop & Web',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                user?.name ?? 'Your CalyxChat Account',
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15.5,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              RichText(
+                                text: TextSpan(
                                   style: TextStyle(
                                     color: c.textSecondary,
                                     fontSize: 12.5,
                                   ),
-                                ),
-                                if (user != null &&
-                                    user.phone.isNotEmpty) ...<Widget>[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    user.phone,
-                                    style: TextStyle(
-                                      color: c.textMuted,
-                                      fontSize: 12,
+                                  children: <InlineSpan>[
+                                    TextSpan(text: '$handleLabel · '),
+                                    TextSpan(
+                                      text: store.userPresenceStatus,
+                                      style: TextStyle(
+                                        color: c.accent,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (user != null && user.bio.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 10),
-                        Text(
-                          user.bio,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 12.5,
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                      if (store.isAuthenticated) ...<Widget>[
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 40,
-                          child: OutlinedButton.icon(
-                            onPressed: () =>
-                                _showEditProfileDialog(context, store),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: c.accent,
-                              backgroundColor: c.accentSoft,
-                              side: BorderSide(
-                                color: c.accent.withValues(alpha: 0.35),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            icon: const Icon(Icons.edit_outlined, size: 17),
-                            label: const Text(
-                              'View & Update Profile',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: c.textMuted,
+                          size: 20,
                         ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 22),
-                const _SectionHeader(label: 'SETTINGS'),
+                const SizedBox(height: 18),
+                const _SectionHeader(label: 'APPEARANCE'),
+                const SizedBox(height: 8),
+                _SettingsCard(
+                  children: <Widget>[
+                    _SwitchRow(
+                      icon: dark
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
+                      title: 'Adaptive Theme',
+                      subtitle: dark
+                          ? 'Botanical Dark Theme'
+                          : 'Botanical Light Theme',
+                      value: dark,
+                      onChanged: (_) => store.toggleThemeMode(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const _SectionHeader(label: 'PRIVACY & SECURITY'),
                 const SizedBox(height: 8),
                 _SettingsCard(
                   children: <Widget>[
                     _SelectorRow(
                       icon: Icons.verified_user_rounded,
                       title: 'Privacy & Security',
-                      subtitle:
-                          'E2E Encryption, App Lock, 2FA, Blocked Contacts',
+                      subtitle: 'End-to-End Encrypted, Disappearing Messages, App Lock, 2FA',
                       valueLabel: '',
                       onTap: () {
                         Navigator.of(context).push(
@@ -219,25 +201,81 @@ class SettingsScreen extends StatelessWidget {
                         );
                       },
                     ),
-                    Divider(height: 1, color: c.cardBorder),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const _SectionHeader(label: 'SYNC & NOTIFICATIONS'),
+                const SizedBox(height: 8),
+                _SettingsCard(
+                  children: <Widget>[
                     _SelectorRow(
-                      icon: dark
-                          ? Icons.dark_mode_rounded
-                          : Icons.light_mode_rounded,
-                      title: 'Appearance',
-                      subtitle: dark ? 'Dark Theme' : 'Light Theme',
-                      valueLabel: 'Switch',
-                      onTap: store.toggleThemeMode,
+                      icon: Icons.devices_rounded,
+                      title: 'Linked Devices',
+                      subtitle: 'Mobile, Tablet, Desktop & Web · Synced',
+                      valueLabel: 'Active',
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('All devices synced via CalyxChat'),
+                          ),
+                        );
+                      },
                     ),
                     Divider(height: 1, color: c.cardBorder),
-                    _SelectorRow(
-                      icon: Icons.waving_hand_outlined,
-                      title: 'Welcome Screen',
-                      subtitle: 'View onboarding & app overview',
-                      valueLabel: '',
-                      onTap: store.openOnboarding,
+                    _SwitchRow(
+                      icon: Icons.notifications_none_rounded,
+                      title: 'Push Notifications',
+                      subtitle: 'Messages, calls & voice rooms',
+                      value: store.pushNotifications,
+                      onChanged: store.setPushNotifications,
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                // Storage & Data bar
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: c.cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Text(
+                            'Storage & Data',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '1.2 GB / 5.0 GB',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: 0.24,
+                          minHeight: 6,
+                          backgroundColor: c.surfaceElevated,
+                          valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 18),
                 const _SectionHeader(label: 'CONNECTION'),
@@ -251,28 +289,450 @@ class SettingsScreen extends StatelessWidget {
                       valueLabel: 'Change',
                       onTap: () => _showServerUrlDialog(context, store),
                     ),
+                    Divider(height: 1, color: c.cardBorder),
+                    _SelectorRow(
+                      icon: Icons.waving_hand_outlined,
+                      title: 'Welcome Screen',
+                      subtitle: 'View onboarding & app overview',
+                      valueLabel: '',
+                      onTap: store.openOnboarding,
+                    ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                const EncryptedShieldCard(),
-                const SizedBox(height: 20),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key, required this.store});
+
+  final CalyxStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final UserAccount? user = store.currentUser;
+    final String cleanHandle = (user?.handle ?? '@calyx.user').replaceFirst(
+      '@',
+      '',
+    );
+    final String inviteUrl = 'calyxchat.app/$cleanHandle';
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+      children: <Widget>[
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                // Top Bar: Logo + Profile + Settings gear + Edit pill
+                Row(
+                  children: <Widget>[
+                    const CalyxBrandLogo(iconSize: 30, showWordmark: false),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Profile',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: () => store.setSection(AppSection.settings),
+                      icon: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: Icon(
+                          Icons.settings_outlined,
+                          color: c.textSecondary,
+                          size: 18,
+                        ),
+                      ),
+                      tooltip: 'Settings',
+                    ),
+                    if (store.isAuthenticated) ...<Widget>[
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () => _showEditProfileDialog(context, store),
+                        borderRadius: BorderRadius.circular(18),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.accentSoft,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: c.accent.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            'Edit',
+                            style: TextStyle(
+                              color: c.accent,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 14),
+                // Hero Profile Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(
+                    children: <Widget>[
+                      InkWell(
+                        onTap: store.isAuthenticated
+                            ? () => _showEditProfileDialog(context, store)
+                            : null,
+                        borderRadius: BorderRadius.circular(42),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: c.accent, width: 2.5),
+                              ),
+                              child: CalyxCircleImage(
+                                path: store.currentUserAvatarUrl,
+                                size: 74,
+                              ),
+                            ),
+                            Positioned(
+                              right: 2,
+                              bottom: 2,
+                              child: Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: c.accent,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: c.surface,
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        user?.name ?? 'Your CalyxChat Account',
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        user?.handle ?? '@calyx.user',
+                        style: TextStyle(color: c.textSecondary, fontSize: 13),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${(user != null && user.bio.isNotEmpty) ? user.bio : 'Connecting naturally'} · ${store.userPresenceStatus}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: c.accent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Divider(height: 1, color: c.cardBorder),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          _ProfileStat(
+                            value: '${store.contacts.length}',
+                            label: 'Contacts',
+                          ),
+                          _ProfileStat(
+                            value: '${store.channels.length}',
+                            label: 'Channels',
+                          ),
+                          _ProfileStat(
+                            value: '${store.sharedMedia.length}',
+                            label: 'Shared Files',
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Status Pills: Available | In a Meeting | Focus Mode
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <String>['Available', 'In a Meeting', 'Focus Mode']
+                      .map((String status) {
+                        final bool selected =
+                            store.userPresenceStatus == status;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: InkWell(
+                            onTap: () => store.setUserPresenceStatus(status),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected ? c.accent : c.surface,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: selected ? c.accent : c.cardBorder,
+                                ),
+                              ),
+                              child: Text(
+                                status,
+                                style: TextStyle(
+                                  color: selected
+                                      ? Colors.white
+                                      : c.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      })
+                      .toList(),
+                ),
+                const SizedBox(height: 14),
+                // Phone, Email & Encryption Safety Card
+                _SettingsCard(
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Phone',
+                            style: TextStyle(color: c.textMuted, fontSize: 11),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            (user != null && user.phone.isNotEmpty)
+                                ? user.phone
+                                : 'Not set',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: c.cardBorder),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Email',
+                            style: TextStyle(color: c.textMuted, fontSize: 11),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            (user != null && user.email.isNotEmpty)
+                                ? user.email
+                                : 'Not set',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: c.cardBorder),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Encryption Safety',
+                                  style: TextStyle(
+                                    color: c.textMuted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Verified · Zero-Knowledge Keys',
+                                  style: TextStyle(
+                                    color: c.accent,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.verified_user_outlined,
+                            color: c.accent,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                // Share CalyxChat ID Card
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: c.cardBorder),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.qr_code_2_rounded,
+                          color: c.accent,
+                          size: 56,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Share CalyxChat ID',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              inviteUrl,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            ElevatedButton(
+                              onPressed: () {
+                                Clipboard.setData(
+                                  ClipboardData(text: 'https://$inviteUrl'),
+                                );
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Copied https://$inviteUrl'),
+                                  ),
+                                );
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: c.accent,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: const Text(
+                                'Copy Invite Link',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // Sign Out Button
                 SizedBox(
                   width: double.infinity,
                   height: 48,
-                  child: OutlinedButton.icon(
+                  child: FilledButton(
                     onPressed: store.isAuthLoading ? null : store.logout,
-                    style: OutlinedButton.styleFrom(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFEF4444)
+                          .withValues(alpha: 0.14),
                       foregroundColor: const Color(0xFFEF4444),
-                      side: BorderSide(
-                        color: const Color(0xFFEF4444).withValues(alpha: 0.45),
-                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    icon: const Icon(Icons.logout_rounded, size: 19),
-                    label: const Text(
-                      'Log Out',
+                    child: const Text(
+                      'Sign Out',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 14.5,
@@ -284,6 +744,32 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return Column(
+      children: <Widget>[
+        Text(
+          value,
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(label, style: TextStyle(color: c.textSecondary, fontSize: 11.5)),
       ],
     );
   }

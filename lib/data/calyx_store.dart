@@ -10,7 +10,7 @@ import '../services/chat_service.dart';
 import '../services/lounge_audio_service.dart';
 import '../services/sound_service.dart';
 
-enum AppSection { home, chats, calls, channels, files, settings }
+enum AppSection { home, chats, calls, channels, files, settings, profile }
 
 @immutable
 class IncomingCall {
@@ -71,6 +71,8 @@ class CalyxStore extends ChangeNotifier {
   final List<CallLinkInfo> _callLinks = <CallLinkInfo>[];
   bool _silenceUnknownCallers = false;
   bool _protectCallIp = true;
+  String _userPresenceStatus = 'Available';
+  bool _pushNotifications = true;
 
   ThemeMode get themeMode => _themeMode;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
@@ -154,6 +156,19 @@ class CalyxStore extends ChangeNotifier {
   List<CallLinkInfo> get callLinks => List.unmodifiable(_callLinks);
   bool get silenceUnknownCallers => _silenceUnknownCallers;
   bool get protectCallIp => _protectCallIp;
+  String get userPresenceStatus => _userPresenceStatus;
+  bool get pushNotifications => _pushNotifications;
+
+  void setUserPresenceStatus(String status) {
+    _userPresenceStatus = status;
+    notifyListeners();
+  }
+
+  void setPushNotifications(bool enabled) {
+    _pushNotifications = enabled;
+    notifyListeners();
+  }
+
   List<Contact> get favoriteContacts =>
       _contacts.where((c) => c.isFavorite).toList();
 

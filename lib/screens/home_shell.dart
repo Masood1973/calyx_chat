@@ -146,6 +146,7 @@ class _MobileShellState extends State<_MobileShell> {
       AppSection.calls => 2,
       AppSection.channels => 3,
       AppSection.settings => 4,
+      AppSection.profile => 5,
     };
   }
 
@@ -155,7 +156,8 @@ class _MobileShellState extends State<_MobileShell> {
       1 => AppSection.chats,
       2 => AppSection.calls,
       3 => AppSection.channels,
-      _ => AppSection.settings,
+      4 => AppSection.settings,
+      _ => AppSection.profile,
     };
   }
 
@@ -188,9 +190,10 @@ class _MobileShellState extends State<_MobileShell> {
         : _lastSectionIndex.toDouble();
     final double maxScroll = _navScrollController.position.maxScrollExtent;
     if (maxScroll <= 0) return;
-    // Scroll Home off the left edge as the user swipes from Home (0) -> Chats (1),
-    // keeping Chats, Calls, Channels, and Account visible for pages 1..4.
-    final double targetOffset = (page.clamp(0.0, 1.0)) * maxScroll;
+    // 6 tabs in 4 visible slots -> maxScroll = 2 * itemWidth.
+    // Swiping Home (0) -> Chats (1) scrolls Home off to the left;
+    // swiping Chats (1) -> Calls (2) reveals Profile on the right.
+    final double targetOffset = (page.clamp(0.0, 2.0) / 2.0) * maxScroll;
     if ((_navScrollController.offset - targetOffset).abs() > 0.5) {
       _navScrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
     }
@@ -254,6 +257,7 @@ class _MobileShellState extends State<_MobileShell> {
             CallsScreen(store: widget.store),
             ChannelsScreen(store: widget.store),
             SettingsScreen(store: widget.store),
+            ProfileScreen(store: widget.store),
           ],
         ),
       ),
@@ -310,12 +314,20 @@ class _MobileShellState extends State<_MobileShell> {
                       ),
                       _MobileNavItem(
                         width: itemWidth,
-                        label: 'Account',
+                        label: 'Settings',
+                        icon: Icons.settings_outlined,
+                        selectedIcon: Icons.settings_rounded,
+                        selected: navIndex == 4,
+                        onTap: () => _selectTab(4),
+                      ),
+                      _MobileNavItem(
+                        width: itemWidth,
+                        label: 'Profile',
                         icon: Icons.person_outline_rounded,
                         selectedIcon: Icons.person_rounded,
-                        selected: navIndex == 4,
+                        selected: navIndex == 5,
                         avatarPath: widget.store.currentUserAvatarUrl,
-                        onTap: () => _selectTab(4),
+                        onTap: () => _selectTab(5),
                       ),
                     ],
                   ),
@@ -411,56 +423,71 @@ class _MobileNavItem extends StatelessWidget {
   }
 }
 
-class _MobileChatsList extends StatelessWidget {
+enum _ChatTabFilter { all, unread, groups, pinned }
+
+class _MobileChatsList extends StatefulWidget {
   const _MobileChatsList({required this.store});
 
   final CalyxStore store;
 
   @override
+  State<_MobileChatsList> createState() => _MobileChatsListState();
+}
+
+class _MobileChatsListState extends State<_MobileChatsList> {
+  _ChatTabFilter _filter = _ChatTabFilter.all;
+
+  @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    final List<Conversation> convs = store.filteredConversations;
-    final List<Contact> storyContacts = store.contacts
-        .where((Contact ct) => !ct.isGroup && !ct.isSupportShield)
-        .toList();
+    final CalyxStore store = widget.store;
+    final List<Conversation> allConvs = store.filteredConversations;
+    final List<Conversation> convs = switch (_filter) {
+      _ChatTabFilter.all => allConvs,
+      _ChatTabFilter.unread =>
+        allConvs.where((Conversation cv) => cv.unreadCount > 0).toList(),
+      _ChatTabFilter.groups =>
+        allConvs.where((Conversation cv) => cv.contact.isGroup).toList(),
+      _ChatTabFilter.pinned =>
+        allConvs.where((Conversation cv) => cv.isPinned).toList(),
+    };
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // Header: CalyxChat + Theme toggle + Compose + Avatar
+        // Top Bar: Logo + Chats + Compose + Avatar
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 14, 10),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
           child: Row(
             children: <Widget>[
-              const CalyxBrandLogo(iconSize: 28, fontSize: 21),
-              const Spacer(),
-              IconButton(
-                onPressed: store.toggleThemeMode,
-                icon: Icon(
-                  context.isDark
-                      ? Icons.light_mode_rounded
-                      : Icons.dark_mode_rounded,
-                  color: c.textSecondary,
-                  size: 21,
-                ),
-                tooltip: 'Switch Light / Dark theme',
-              ),
-              IconButton(
-                onPressed: () => _showContactsManagerDialog(context, store),
-                icon: Icon(
-                  Icons.contacts_outlined,
+              const CalyxBrandLogo(iconSize: 30, showWordmark: false),
+              const SizedBox(width: 10),
+              Text(
+                'Chats',
+                style: TextStyle(
                   color: c.textPrimary,
-                  size: 20,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
                 ),
-                tooltip: 'Contacts & Blocked',
               ),
-              IconButton(
-                onPressed: () => _showNewContactDialog(context, store),
-                icon: Icon(Icons.edit_square, color: c.textPrimary, size: 21),
-                tooltip: 'New Contact / Chat',
-              ),
-              const SizedBox(width: 4),
+              const Spacer(),
               InkWell(
-                onTap: () => store.setSection(AppSection.settings),
+                onTap: () => _showNewContactDialog(context, store),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.accent.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(Icons.edit_outlined, color: c.accent, size: 18),
+                ),
+              ),
+              const SizedBox(width: 10),
+              InkWell(
+                onTap: () => store.setSection(AppSection.profile),
                 borderRadius: BorderRadius.circular(18),
                 child: CalyxCircleImage(
                   path: store.currentUserAvatarUrl,
@@ -486,81 +513,72 @@ class _MobileChatsList extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 14),
-        // Horizontal active contacts ring strip (Elena, David, Marcus, Sasha, You)
-        SizedBox(
-          height: 86,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            itemCount: storyContacts.length + 1,
-            separatorBuilder: (_, __) => const SizedBox(width: 14),
-            itemBuilder: (BuildContext context, int i) {
-              if (i == storyContacts.length) {
-                return GestureDetector(
-                  onTap: () => _showNewContactDialog(context, store),
-                  child: Column(
-                    children: <Widget>[
-                      Container(
-                        padding: const EdgeInsets.all(2.5),
+        const SizedBox(height: 12),
+        // Filter Chips: All, Unread, Groups, Pinned
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            children:
+                <_ChatTabFilter>[
+                  _ChatTabFilter.all,
+                  _ChatTabFilter.unread,
+                  _ChatTabFilter.groups,
+                  _ChatTabFilter.pinned,
+                ].map((_ChatTabFilter f) {
+                  final bool selected = _filter == f;
+                  final String label = switch (f) {
+                    _ChatTabFilter.all => 'All',
+                    _ChatTabFilter.unread => 'Unread',
+                    _ChatTabFilter.groups => 'Groups',
+                    _ChatTabFilter.pinned => 'Pinned',
+                  };
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InkWell(
+                      onTap: () => setState(() => _filter = f),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: c.cardBorder, width: 2),
+                          color: selected ? c.accent : c.surface,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: selected ? c.accent : c.cardBorder,
+                          ),
                         ),
-                        child: CalyxCircleImage(
-                          path: store.currentUserAvatarUrl,
-                          size: 48,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'You',
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: selected ? Colors.white : c.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                );
-              }
-
-              final Contact ct = storyContacts[i];
-              return GestureDetector(
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          ContactInfoScreen(store: store, contact: ct),
                     ),
                   );
-                },
-                child: Column(
-                  children: <Widget>[
-                    CalyxAvatar(
-                      contact: ct,
-                      radius: 25,
-                      showRing: true,
-                      showOnlineDot: true,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      ct.name.split(' ').first,
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
+                }).toList(),
           ),
         ),
-        Divider(height: 1, color: c.cardBorder.withValues(alpha: 0.7)),
-        // Conversations list
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Text(
+            'ACTIVE THREADS',
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        // Conversations list as individual rounded cards
         Expanded(
           child: convs.isEmpty
               ? Center(
@@ -585,7 +603,7 @@ class _MobileChatsList extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Tap a contact above or + at the top to start chatting.',
+                          'Tap the compose icon at the top to start chatting.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: c.textSecondary,
@@ -597,31 +615,63 @@ class _MobileChatsList extends StatelessWidget {
                   ),
                 )
               : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
                   itemCount: convs.length,
-                  separatorBuilder: (_, __) => Divider(
-                    height: 1,
-                    indent: 78,
-                    color: c.cardBorder.withValues(alpha: 0.55),
-                  ),
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (BuildContext context, int i) {
                     final Conversation conv = convs[i];
-                    return _ConversationListRow(
-                      conversation: conv,
-                      selected: false,
-                      onTap: () {
-                        store.selectConversation(conv.id);
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => MobileChatDetailPage(
-                              store: store,
-                              conversationId: conv.id,
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: _ConversationListRow(
+                        conversation: conv,
+                        selected: false,
+                        onTap: () {
+                          store.selectConversation(conv.id);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => MobileChatDetailPage(
+                                store: store,
+                                conversationId: conv.id,
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     );
                   },
                 ),
+        ),
+        // Encryption footer pill
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+            decoration: BoxDecoration(
+              color: c.accentSoft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.accent.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(Icons.lock_outline_rounded, color: c.accent, size: 14),
+                const SizedBox(width: 6),
+                Text(
+                  'All messages are end-to-end encrypted',
+                  style: TextStyle(
+                    color: c.accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -780,6 +830,12 @@ class _LeftDesktopSidebar extends StatelessWidget {
                   label: 'Settings',
                   selected: store.activeSection == AppSection.settings,
                   onTap: () => store.setSection(AppSection.settings),
+                ),
+                _SidebarNavTile(
+                  icon: Icons.person_rounded,
+                  label: 'Profile',
+                  selected: store.activeSection == AppSection.profile,
+                  onTap: () => store.setSection(AppSection.profile),
                 ),
               ],
             ),
@@ -973,6 +1029,8 @@ class _CenterMainPane extends StatelessWidget {
         return SharedFilesScreen(store: store);
       case AppSection.settings:
         return SettingsScreen(store: store);
+      case AppSection.profile:
+        return ProfileScreen(store: store);
     }
   }
 }
