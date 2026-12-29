@@ -52,7 +52,7 @@ class CalyxStore extends ChangeNotifier {
   final Map<String, bool> _typingConversations = <String, bool>{};
   IncomingCall? _incomingCall;
 
-  AppSection _activeSection = AppSection.chats;
+  AppSection _activeSection = AppSection.home;
   String _selectedConversationId = 'conv_elena';
   String _searchQuery = '';
   bool _showRightInspector = true;

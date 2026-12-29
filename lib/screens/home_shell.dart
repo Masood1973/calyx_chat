@@ -132,14 +132,17 @@ class _MobileShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
     final int navIndex = switch (store.activeSection) {
-      AppSection.chats || AppSection.files => 0,
-      AppSection.calls => 1,
-      AppSection.channels => 2,
-      AppSection.settings => 3,
+      AppSection.home => 0,
+      AppSection.chats || AppSection.files => 1,
+      AppSection.calls => 2,
+      AppSection.channels => 3,
+      AppSection.settings => 4,
     };
 
     Widget body;
     switch (store.activeSection) {
+      case AppSection.home:
+        body = _HomeTabView(store: store);
       case AppSection.chats:
       case AppSection.files:
         body = _MobileChatsList(store: store);
@@ -166,13 +169,19 @@ class _MobileShell extends StatelessWidget {
           selectedIndex: navIndex,
           onDestinationSelected: (int idx) {
             store.setSection(switch (idx) {
-              0 => AppSection.chats,
-              1 => AppSection.calls,
-              2 => AppSection.channels,
+              0 => AppSection.home,
+              1 => AppSection.chats,
+              2 => AppSection.calls,
+              3 => AppSection.channels,
               _ => AppSection.settings,
             });
           },
           destinations: <NavigationDestination>[
+            NavigationDestination(
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded, color: c.accent),
+              label: 'Home',
+            ),
             NavigationDestination(
               icon: Badge(
                 isLabelVisible: store.totalUnreadChats > 0,
@@ -361,32 +370,66 @@ class _MobileChatsList extends StatelessWidget {
         Divider(height: 1, color: c.cardBorder.withValues(alpha: 0.7)),
         // Conversations list
         Expanded(
-          child: ListView.separated(
-            itemCount: convs.length,
-            separatorBuilder: (_, __) => Divider(
-              height: 1,
-              indent: 78,
-              color: c.cardBorder.withValues(alpha: 0.55),
-            ),
-            itemBuilder: (BuildContext context, int i) {
-              final Conversation conv = convs[i];
-              return _ConversationListRow(
-                conversation: conv,
-                selected: false,
-                onTap: () {
-                  store.selectConversation(conv.id);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => MobileChatDetailPage(
-                        store: store,
-                        conversationId: conv.id,
-                      ),
+          child: convs.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 46,
+                          color: c.accent.withValues(alpha: 0.7),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No chats yet',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Tap a contact above or + at the top to start chatting.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                },
-              );
-            },
-          ),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: convs.length,
+                  separatorBuilder: (_, __) => Divider(
+                    height: 1,
+                    indent: 78,
+                    color: c.cardBorder.withValues(alpha: 0.55),
+                  ),
+                  itemBuilder: (BuildContext context, int i) {
+                    final Conversation conv = convs[i];
+                    return _ConversationListRow(
+                      conversation: conv,
+                      selected: false,
+                      onTap: () {
+                        store.selectConversation(conv.id);
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => MobileChatDetailPage(
+                              store: store,
+                              conversationId: conv.id,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -509,6 +552,12 @@ class _LeftDesktopSidebar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Column(
               children: <Widget>[
+                _SidebarNavTile(
+                  icon: Icons.home_rounded,
+                  label: 'Home',
+                  selected: store.activeSection == AppSection.home,
+                  onTap: () => store.setSection(AppSection.home),
+                ),
                 _SidebarNavTile(
                   icon: Icons.chat_bubble_rounded,
                   label: 'Chats',
@@ -665,6 +714,8 @@ class _CenterMainPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     switch (store.activeSection) {
+      case AppSection.home:
+        return _HomeTabView(store: store);
       case AppSection.chats:
         if (store.conversations.isEmpty ||
             store.selectedConversationId.isEmpty) {
@@ -1773,6 +1824,515 @@ class _ContactsListPane extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _HomeTabView extends StatelessWidget {
+  const _HomeTabView({required this.store});
+
+  final CalyxStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final List<Contact> contacts = store.contacts
+        .where((Contact ct) => !ct.blocked && !ct.isGroup)
+        .toList();
+    final List<Conversation> recentConvs = store.conversations.take(3).toList();
+    final VoiceLounge lounge = store.voiceLounge;
+    final Contact? primaryContact = contacts.firstOrNull;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            const CalyxLogo(size: 32),
+            const SizedBox(width: 10),
+            Text(
+              'Home',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const Spacer(),
+            IconButton(
+              onPressed: store.toggleTheme,
+              icon: Icon(
+                context.isDark
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
+                color: c.textSecondary,
+                size: 21,
+              ),
+              tooltip: 'Toggle theme',
+            ),
+            IconButton(
+              onPressed: () => _showContactsManagerDialog(context, store),
+              icon: Icon(
+                Icons.contacts_outlined,
+                color: c.textPrimary,
+                size: 21,
+              ),
+              tooltip: 'Contacts & Blocked',
+            ),
+            const SizedBox(width: 4),
+            InkWell(
+              onTap: () => store.setSection(AppSection.settings),
+              borderRadius: BorderRadius.circular(18),
+              child: CalyxCircleImage(
+                path: store.currentUserAvatarUrl,
+                size: 32,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        // User profile & E2EE status card
+        InkWell(
+          onTap: () => store.setSection(AppSection.settings),
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: c.cardBorder),
+            ),
+            child: Row(
+              children: <Widget>[
+                CalyxCircleImage(path: store.currentUserAvatarUrl, size: 48),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        store.currentUser?.name ?? 'CalyxChat Member',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        store.currentUser != null
+                            ? '${store.currentUser!.handle} · Online'
+                            : 'End-to-End Encrypted',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.accent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const EncryptedBanner(text: 'E2EE'),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'QUICK ACTIONS',
+          style: TextStyle(
+            color: c.textSecondary,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _HomeQuickCard(
+                icon: Icons.chat_bubble_outline_rounded,
+                title: 'New Chat',
+                subtitle: 'Encrypted DM',
+                onTap: () => _showNewContactDialog(context, store),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _HomeQuickCard(
+                icon: Icons.call_rounded,
+                title: 'HD Voice',
+                subtitle: primaryContact != null
+                    ? primaryContact.name
+                    : 'Calls tab',
+                onTap: () {
+                  if (primaryContact == null) {
+                    store.setSection(AppSection.calls);
+                    return;
+                  }
+                  store.logCall(primaryContact, isVideo: false);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CallScreen(
+                        contact: primaryContact,
+                        store: store,
+                        initialMode: CallMode.voice,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _HomeQuickCard(
+                icon: Icons.videocam_rounded,
+                title: 'HD Video',
+                subtitle: primaryContact != null
+                    ? primaryContact.name
+                    : 'Calls tab',
+                highlighted: true,
+                onTap: () {
+                  if (primaryContact == null) {
+                    store.setSection(AppSection.calls);
+                    return;
+                  }
+                  store.logCall(primaryContact, isVideo: true);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CallScreen(
+                        contact: primaryContact,
+                        store: store,
+                        initialMode: CallMode.video,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _HomeQuickCard(
+                icon: Icons.mic_rounded,
+                title: 'Voice Lounge',
+                subtitle: '${lounge.listenerCount} active',
+                onTap: () => store.setSection(AppSection.channels),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: <Widget>[
+            Text(
+              'CONTACTS (${contacts.length})',
+              style: TextStyle(
+                color: c.textSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: () => _showContactsManagerDialog(context, store),
+              child: Text(
+                'Manage',
+                style: TextStyle(
+                  color: c.accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (contacts.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.cardBorder),
+            ),
+            child: Text(
+              'No contacts yet. Tap New Chat to connect with registered users.',
+              style: TextStyle(color: c.textSecondary, fontSize: 13),
+            ),
+          )
+        else
+          SizedBox(
+            height: 92,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: contacts.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              itemBuilder: (BuildContext context, int i) {
+                final Contact ct = contacts[i];
+                return GestureDetector(
+                  onTap: () async {
+                    await store.selectContactById(ct.id);
+                    if (context.mounted &&
+                        MediaQuery.of(context).size.width < 720 &&
+                        store.selectedConversationId.isNotEmpty) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => MobileChatDetailPage(
+                            store: store,
+                            conversationId: store.selectedConversationId,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: SizedBox(
+                    width: 68,
+                    child: Column(
+                      children: <Widget>[
+                        CalyxAvatar(
+                          contact: ct,
+                          radius: 25,
+                          showRing: true,
+                          showOnlineDot: true,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          ct.name.split(' ').first,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          ct.isOnline ? 'Online' : 'Offline',
+                          style: TextStyle(
+                            color: ct.isOnline ? c.accent : c.textMuted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        const SizedBox(height: 14),
+        Row(
+          children: <Widget>[
+            Text(
+              'RECENT CHATS',
+              style: TextStyle(
+                color: c.textSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: () => store.setSection(AppSection.chats),
+              child: Text(
+                'See all',
+                style: TextStyle(
+                  color: c.accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (recentConvs.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.cardBorder),
+            ),
+            child: Text(
+              'No recent chats yet.',
+              style: TextStyle(color: c.textSecondary, fontSize: 13),
+            ),
+          )
+        else
+          ...recentConvs.map(
+            (Conversation conv) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    store.selectConversation(conv.id);
+                    store.setSection(AppSection.chats);
+                    if (MediaQuery.of(context).size.width < 720) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => MobileChatDetailPage(
+                            store: store,
+                            conversationId: conv.id,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: c.cardBorder),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        CalyxAvatar(
+                          contact: conv.contact,
+                          radius: 22,
+                          showOnlineDot: !conv.contact.isGroup,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                conv.contact.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                conv.lastMessagePreview,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          conv.lastTime,
+                          style: TextStyle(color: c.textMuted, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _HomeQuickCard extends StatelessWidget {
+  const _HomeQuickCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return Material(
+      color: highlighted ? c.accent : c.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: highlighted ? c.accent : c.cardBorder),
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: highlighted
+                      ? Colors.white.withValues(alpha: 0.18)
+                      : c.accentSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  icon,
+                  color: highlighted ? Colors.white : c.accent,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: highlighted ? Colors.white : c.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: highlighted
+                            ? Colors.white.withValues(alpha: 0.85)
+                            : c.textSecondary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
