@@ -2562,7 +2562,7 @@ class _HomeTabView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Upcoming Call · ${nextScheduled.whenLabel}',
+                        'Upcoming Call · ${nextScheduled.dateTimeLabel}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -2572,7 +2572,7 @@ class _HomeTabView extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${nextScheduled.contact.name} · End-to-End Encrypted',
+                        '${nextScheduled.contactName} · End-to-End Encrypted',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -2586,10 +2586,19 @@ class _HomeTabView extends StatelessWidget {
                 const SizedBox(width: 8),
                 ElevatedButton(
                   onPressed: () {
+                    final Contact? target = store.contacts
+                        .where(
+                          (Contact ct) => ct.name == nextScheduled.contactName,
+                        )
+                        .firstOrNull;
+                    if (target == null) {
+                      store.setSection(AppSection.calls);
+                      return;
+                    }
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => CallScreen(
-                          contact: nextScheduled.contact,
+                          contact: target,
                           store: store,
                           initialMode: nextScheduled.isVideo
                               ? CallMode.video

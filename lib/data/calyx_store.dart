@@ -10,7 +10,7 @@ import '../services/chat_service.dart';
 import '../services/lounge_audio_service.dart';
 import '../services/sound_service.dart';
 
-enum AppSection { chats, calls, channels, files, settings }
+enum AppSection { home, chats, calls, channels, files, settings }
 
 @immutable
 class IncomingCall {
