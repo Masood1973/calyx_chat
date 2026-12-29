@@ -73,6 +73,7 @@ class CalyxStore extends ChangeNotifier {
   bool _protectCallIp = true;
   String _userPresenceStatus = 'Available';
   bool _pushNotifications = true;
+  final List<String> _openChatTabIds = <String>[];
 
   ThemeMode get themeMode => _themeMode;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
@@ -158,6 +159,9 @@ class CalyxStore extends ChangeNotifier {
   bool get protectCallIp => _protectCallIp;
   String get userPresenceStatus => _userPresenceStatus;
   bool get pushNotifications => _pushNotifications;
+  List<String> get openChatTabIds => _openChatTabIds
+      .where((String id) => _conversations.any((c) => c.id == id))
+      .toList(growable: false);
 
   void setUserPresenceStatus(String status) {
     _userPresenceStatus = status;
@@ -418,6 +422,7 @@ class CalyxStore extends ChangeNotifier {
       _authError = null;
       _onlineUserIds = <String>{};
       _typingConversations.clear();
+      _openChatTabIds.clear();
       _hasCompletedOnboarding = false;
       _activeSection = AppSection.chats;
       _seedInitialData();
@@ -441,6 +446,9 @@ class CalyxStore extends ChangeNotifier {
       peer.id,
     );
     _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
+    if (!_openChatTabIds.contains(sc.id)) {
+      _openChatTabIds.add(sc.id);
+    }
     _selectedConversationId = sc.id;
     _activeSection = AppSection.chats;
     notifyListeners();
@@ -454,6 +462,7 @@ class CalyxStore extends ChangeNotifier {
           .fetchConversations(token);
       // Remove all seeded demo data once authenticated
       _conversations.clear();
+      _openChatTabIds.clear();
       _contacts.clear();
       _callRecords.clear();
       _sharedMedia.clear();
@@ -952,10 +961,35 @@ class CalyxStore extends ChangeNotifier {
   void selectConversation(String conversationId) {
     _selectedConversationId = conversationId;
     final int idx = _conversations.indexWhere((c) => c.id == conversationId);
-    if (idx != -1 && _conversations[idx].unreadCount > 0) {
-      _conversations[idx] = _conversations[idx].copyWith(unreadCount: 0);
+    if (idx != -1) {
+      if (!_openChatTabIds.contains(conversationId)) {
+        _openChatTabIds.add(conversationId);
+      }
+      if (_conversations[idx].unreadCount > 0) {
+        _conversations[idx] = _conversations[idx].copyWith(unreadCount: 0);
+      }
     }
     _activeSection = AppSection.chats;
+    notifyListeners();
+  }
+
+  void closeChatTab(String conversationId) {
+    _openChatTabIds.remove(conversationId);
+    if (_selectedConversationId == conversationId) {
+      final List<String> remaining = openChatTabIds;
+      if (remaining.isNotEmpty) {
+        final String nextId = remaining.last;
+        _selectedConversationId = nextId;
+        final int idx = _conversations.indexWhere((c) => c.id == nextId);
+        if (idx != -1 && _conversations[idx].unreadCount > 0) {
+          _conversations[idx] = _conversations[idx].copyWith(unreadCount: 0);
+        }
+      } else {
+        _selectedConversationId = _conversations.isNotEmpty
+            ? _conversations.first.id
+            : '';
+      }
+    }
     notifyListeners();
   }
 

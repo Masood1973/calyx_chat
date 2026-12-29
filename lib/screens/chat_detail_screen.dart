@@ -939,6 +939,14 @@ class _ChatDetailViewState extends State<ChatDetailView> {
             ],
           ),
         ),
+        // Browser-style open chat tabs strip
+        _OpenChatTabsStrip(
+          store: widget.store,
+          activeConversationId: liveConv.id,
+          onCloseLastMobileTab: widget.showBackButton
+              ? () => Navigator.of(context).pop()
+              : null,
+        ),
         // Inline Search Bar
         if (_isSearching)
           Container(
@@ -3293,8 +3301,11 @@ class MobileChatDetailPage extends StatelessWidget {
     return AnimatedBuilder(
       animation: store,
       builder: (BuildContext context, _) {
+        final String activeId = store.selectedConversationId.isNotEmpty
+            ? store.selectedConversationId
+            : conversationId;
         final Conversation conv = store.conversations.firstWhere(
-          (c) => c.id == conversationId,
+          (c) => c.id == activeId,
           orElse: () => store.selectedConversation,
         );
         return Scaffold(
@@ -3305,6 +3316,235 @@ class MobileChatDetailPage extends StatelessWidget {
               conversation: conv,
               showBackButton: true,
             ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _OpenChatTabsStrip extends StatelessWidget {
+  const _OpenChatTabsStrip({
+    required this.store,
+    required this.activeConversationId,
+    this.onCloseLastMobileTab,
+  });
+
+  final CalyxStore store;
+  final String activeConversationId;
+  final VoidCallback? onCloseLastMobileTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final List<String> tabIds = <String>[...store.openChatTabIds];
+    if (activeConversationId.isNotEmpty &&
+        !tabIds.contains(activeConversationId)) {
+      tabIds.add(activeConversationId);
+    }
+    final List<Conversation> tabs = tabIds
+        .map(
+          (String id) => store.conversations
+              .where((Conversation conv) => conv.id == id)
+              .firstOrNull,
+        )
+        .whereType<Conversation>()
+        .toList();
+
+    return Container(
+      height: 44,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(bottom: BorderSide(color: c.cardBorder)),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        children: <Widget>[
+          ...tabs.map((Conversation conv) {
+            final bool isActive = conv.id == activeConversationId;
+            final String label = conv.contact.isGroup
+                ? conv.contact.name
+                : conv.contact.name.split(' ').first;
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: InkWell(
+                onTap: () => store.selectConversation(conv.id),
+                borderRadius: BorderRadius.circular(18),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+                  decoration: BoxDecoration(
+                    color: isActive ? c.accent : c.surfaceElevated,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: isActive ? c.accent : c.cardBorder,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 110),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isActive ? Colors.white : c.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: isActive
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (!isActive && conv.unreadCount > 0) ...<Widget>[
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: c.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () {
+                          if (tabs.length <= 1 &&
+                              onCloseLastMobileTab != null) {
+                            store.closeChatTab(conv.id);
+                            onCloseLastMobileTab!();
+                            return;
+                          }
+                          store.closeChatTab(conv.id);
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 13,
+                            color: isActive
+                                ? Colors.white.withValues(alpha: 0.9)
+                                : c.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+          InkWell(
+            onTap: () => _showOpenTabPicker(context),
+            borderRadius: BorderRadius.circular(18),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.add_rounded, size: 15, color: c.accent),
+                  const SizedBox(width: 2),
+                  Text(
+                    'Tab',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showOpenTabPicker(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final List<Conversation> all = store.conversations;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                child: Text(
+                  'Open Chat Tab',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: all.length,
+                  itemBuilder: (_, int i) {
+                    final Conversation conv = all[i];
+                    final bool alreadyOpen = store.openChatTabIds.contains(
+                      conv.id,
+                    );
+                    return ListTile(
+                      leading: CalyxAvatar(
+                        contact: conv.contact,
+                        radius: 19,
+                        showOnlineDot: !conv.contact.isGroup,
+                      ),
+                      title: Text(
+                        conv.contact.name,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        conv.lastMessagePreview,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: c.textSecondary, fontSize: 12),
+                      ),
+                      trailing: alreadyOpen
+                          ? Text(
+                              'Open',
+                              style: TextStyle(
+                                color: c.accent,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            )
+                          : Icon(Icons.add_rounded, color: c.accent),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        store.selectConversation(conv.id);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         );
       },
