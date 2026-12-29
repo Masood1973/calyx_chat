@@ -64,8 +64,19 @@ class WebRtcCallController extends ChangeNotifier {
     }
   }
 
+  Future<void> _setKeepScreenOn(bool enabled) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _permChannel.invokeMethod<bool>(
+        'setKeepScreenOn',
+        <String, dynamic>{'enabled': enabled},
+      );
+    } catch (_) {}
+  }
+
   Future<void> start() async {
     try {
+      await _setKeepScreenOn(true);
       final bool permsOk = await _ensureAndroidCallPermissions();
       if (_disposed) return;
 
@@ -381,8 +392,14 @@ class WebRtcCallController extends ChangeNotifier {
     }
   }
 
+  bool? _manualSpeakerOverride;
+
   Future<void> _applySmartAudioRoute() async {
     if (kIsWeb || _disposed) return;
+    if (_manualSpeakerOverride != null) {
+      await setSpeakerphoneOn(_manualSpeakerOverride!, fromUser: false);
+      return;
+    }
     try {
       final List<MediaDeviceInfo> devices = await Helper.enumerateDevices(
         'audiooutput',
@@ -403,17 +420,28 @@ class WebRtcCallController extends ChangeNotifier {
       // When earphones/hands-free are plugged in, avoid forcing speakerphone
       // so audio routes directly to the headset; otherwise speaker for video,
       // earpiece for voice.
-      await setSpeakerphoneOn(hasHeadset ? false : isVideo);
+      await setSpeakerphoneOn(hasHeadset ? false : isVideo, fromUser: false);
     } catch (_) {
-      await setSpeakerphoneOn(isVideo);
+      await setSpeakerphoneOn(isVideo, fromUser: false);
     }
   }
 
-  Future<void> setSpeakerphoneOn(bool enabled) async {
+  Future<void> setSpeakerphoneOn(bool enabled, {bool fromUser = true}) async {
+    if (fromUser) {
+      _manualSpeakerOverride = enabled;
+    }
     if (kIsWeb) return;
     try {
       await Helper.setSpeakerphoneOn(enabled);
     } catch (_) {}
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _permChannel.invokeMethod<bool>(
+          'setSpeakerMode',
+          <String, dynamic>{'speaker': enabled},
+        );
+      } catch (_) {}
+    }
   }
 
   void hangUp() {
@@ -433,6 +461,9 @@ class WebRtcCallController extends ChangeNotifier {
     _state = next;
     if (message != null) _statusMessage = message;
     notifyListeners();
+    if (next == WebRtcCallState.connected) {
+      _applySmartAudioRoute();
+    }
   }
 
   @override
@@ -440,6 +471,12 @@ class WebRtcCallController extends ChangeNotifier {
     _disposed = true;
     _ringTimeoutTimer?.cancel();
     _ringTimeoutTimer = null;
+    _setKeepScreenOn(false);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        _permChannel.invokeMethod<bool>('resetAudioMode');
+      } catch (_) {}
+    }
     if (!kIsWeb) {
       try {
         navigator.mediaDevices.ondevicechange = null;
