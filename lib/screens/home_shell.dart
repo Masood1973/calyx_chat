@@ -1875,7 +1875,7 @@ class _HomeTabView extends StatelessWidget {
         // Top Bar: Logo + Home + Search / Bell / Avatar
         Row(
           children: <Widget>[
-            const CalyxLogo(size: 30),
+            CalyxLogo(size: 30),
             const SizedBox(width: 10),
             Text(
               'Home',
@@ -1888,7 +1888,7 @@ class _HomeTabView extends StatelessWidget {
             ),
             const Spacer(),
             IconButton(
-              onPressed: store.toggleTheme,
+              onPressed: store.toggleThemeMode,
               icon: Icon(
                 dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
                 color: c.textSecondary,
