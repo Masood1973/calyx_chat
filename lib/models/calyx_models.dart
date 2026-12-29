@@ -483,6 +483,7 @@ class UserAccount {
     this.phone = '',
     this.bio = '',
     this.avatarUrl = '',
+    this.twoStepEnabled = false,
   });
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
@@ -495,6 +496,7 @@ class UserAccount {
       phone: json['phone'] as String? ?? '',
       bio: json['bio'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String? ?? '',
+      twoStepEnabled: json['twoStepEnabled'] as bool? ?? false,
     );
   }
 
@@ -506,6 +508,7 @@ class UserAccount {
   final String phone;
   final String bio;
   final String avatarUrl;
+  final bool twoStepEnabled;
 }
 
 @immutable

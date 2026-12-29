@@ -330,6 +330,30 @@ Future<void> _handleRequest(
       return;
     }
 
+    final bool hasTwoStep =
+        user['twoStepEnabled'] == true &&
+        (user['twoStepPinHash'] as String? ?? '').isNotEmpty;
+    if (hasTwoStep) {
+      final String twoStepPin = (body['twoStepPin'] as String? ?? '').trim();
+      if (twoStepPin.isEmpty) {
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'requiresTwoStep': true,
+          'message': 'Enter your 6-digit Two-Step Verification PIN',
+        });
+        return;
+      }
+      final String expected2fa = user['twoStepPinHash'] as String;
+      final String actual2fa = _hashPassword('2fa:$twoStepPin', salt);
+      if (!_constantTimeEquals(expected2fa, actual2fa)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.unauthorized,
+          <String, dynamic>{'error': 'Invalid Two-Step Verification PIN'},
+        );
+        return;
+      }
+    }
+
     final String token = storage.createSession(user['id'] as String);
     await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
       'token': token,
@@ -390,6 +414,31 @@ Future<void> _handleRequest(
         'verified': true,
       });
       return;
+    }
+
+    final bool hasTwoStep =
+        user['twoStepEnabled'] == true &&
+        (user['twoStepPinHash'] as String? ?? '').isNotEmpty;
+    if (hasTwoStep) {
+      final String twoStepPin = (body?['twoStepPin'] as String? ?? '').trim();
+      if (twoStepPin.isEmpty) {
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'requiresTwoStep': true,
+          'message': 'Enter your 6-digit Two-Step Verification PIN',
+        });
+        return;
+      }
+      final String salt = user['salt'] as String;
+      final String expected2fa = user['twoStepPinHash'] as String;
+      final String actual2fa = _hashPassword('2fa:$twoStepPin', salt);
+      if (!_constantTimeEquals(expected2fa, actual2fa)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.unauthorized,
+          <String, dynamic>{'error': 'Invalid Two-Step Verification PIN'},
+        );
+        return;
+      }
     }
 
     final String token = storage.createSession(user['id'] as String);
@@ -497,6 +546,74 @@ Future<void> _handleRequest(
       'user': publicUser,
     });
     return;
+  }
+
+  if (method == 'POST' && path == '/api/auth/2fa') {
+    final String? token = _extractBearerToken(request);
+    final Map<String, dynamic>? user = token == null
+        ? null
+        : storage.findUserByToken(token);
+    if (user == null) {
+      await _sendJson(
+        request.response,
+        HttpStatus.unauthorized,
+        <String, dynamic>{'error': 'Authentication required.'},
+      );
+      return;
+    }
+
+    final Map<String, dynamic>? body = await _readJsonBody(request);
+    final bool enabled = body?['enabled'] == true;
+    final String salt = user['salt'] as String;
+
+    if (enabled) {
+      final String pin = (body?['pin'] as String? ?? '').trim();
+      if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Two-Step PIN must be 6 digits.'},
+        );
+        return;
+      }
+      final String pinHash = _hashPassword('2fa:$pin', salt);
+      final Map<String, dynamic>? updated = storage.updateTwoStepPin(
+        userId: user['id'] as String,
+        enabled: true,
+        pinHash: pinHash,
+      );
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'user': _publicUser(updated ?? user),
+      });
+      return;
+    } else {
+      final bool wasEnabled =
+          user['twoStepEnabled'] == true &&
+          (user['twoStepPinHash'] as String? ?? '').isNotEmpty;
+      if (wasEnabled) {
+        final String currentPin = (body?['currentPin'] as String? ?? '').trim();
+        final String expected2fa = user['twoStepPinHash'] as String;
+        final String actual2fa = _hashPassword('2fa:$currentPin', salt);
+        if (currentPin.isEmpty ||
+            !_constantTimeEquals(expected2fa, actual2fa)) {
+          await _sendJson(
+            request.response,
+            HttpStatus.unauthorized,
+            <String, dynamic>{'error': 'Invalid current 2FA PIN.'},
+          );
+          return;
+        }
+      }
+      final Map<String, dynamic>? updated = storage.updateTwoStepPin(
+        userId: user['id'] as String,
+        enabled: false,
+        pinHash: '',
+      );
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'user': _publicUser(updated ?? user),
+      });
+      return;
+    }
   }
 
   if (method == 'POST' && path == '/api/auth/logout') {
@@ -1218,6 +1335,7 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'bio': user['bio'] ?? '',
     'avatarUrl': user['avatarUrl'] ?? '',
     'createdAt': user['createdAt'],
+    'twoStepEnabled': user['twoStepEnabled'] == true,
   };
 }
 
@@ -1816,6 +1934,19 @@ class _AuthStorage {
     if (handle != null) user['handle'] = handle;
     if (bio != null) user['bio'] = bio;
     if (avatarUrl != null) user['avatarUrl'] = avatarUrl;
+    _persistUsers();
+    return user;
+  }
+
+  Map<String, dynamic>? updateTwoStepPin({
+    required String userId,
+    required bool enabled,
+    required String pinHash,
+  }) {
+    final Map<String, dynamic>? user = findUserById(userId);
+    if (user == null) return null;
+    user['twoStepEnabled'] = enabled;
+    user['twoStepPinHash'] = pinHash;
     _persistUsers();
     return user;
   }

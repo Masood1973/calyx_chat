@@ -28,6 +28,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
   final TextEditingController _otpController = TextEditingController();
+  final TextEditingController _twoStepController = TextEditingController();
 
   late AuthMode _mode;
   bool _obscurePassword = true;
@@ -41,6 +42,7 @@ class _AuthScreenState extends State<AuthScreen> {
     super.initState();
     _mode = widget.initialMode;
     widget.store.clearAuthError();
+    widget.store.clearPendingTwoStep();
   }
 
   @override
@@ -51,6 +53,7 @@ class _AuthScreenState extends State<AuthScreen> {
     _passwordController.dispose();
     _confirmController.dispose();
     _otpController.dispose();
+    _twoStepController.dispose();
     super.dispose();
   }
 
@@ -60,8 +63,10 @@ class _AuthScreenState extends State<AuthScreen> {
       _useOtpLogin = false;
       _generatedOtpHint = null;
       _otpController.clear();
+      _twoStepController.clear();
     });
     widget.store.clearAuthError();
+    widget.store.clearPendingTwoStep();
   }
 
   Future<void> _requestOtp() async {
@@ -96,6 +101,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final String twoStepPin = _twoStepController.text.trim();
     final bool ok;
     if (_mode == AuthMode.signup) {
       ok = await widget.store.signUp(
@@ -108,11 +114,13 @@ class _AuthScreenState extends State<AuthScreen> {
       ok = await widget.store.loginWithOtp(
         phone: _phoneController.text.trim(),
         otp: _otpController.text.trim(),
+        twoStepPin: twoStepPin.isEmpty ? null : twoStepPin,
       );
     } else {
       ok = await widget.store.login(
         phone: _phoneController.text.trim(),
         password: _passwordController.text,
+        twoStepPin: twoStepPin.isEmpty ? null : twoStepPin,
       );
     }
 
@@ -577,6 +585,65 @@ class _AuthScreenState extends State<AuthScreen> {
                                           validator: (String? v) {
                                             if (v != _passwordController.text) {
                                               return 'Passwords do not match';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ],
+                                      if (!isSignup &&
+                                          widget
+                                              .store
+                                              .pendingTwoStep) ...<Widget>[
+                                        const SizedBox(height: 14),
+                                        Container(
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: c.accentSoft,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            border: Border.all(
+                                              color: c.accent.withValues(
+                                                alpha: 0.4,
+                                              ),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: <Widget>[
+                                              Icon(
+                                                Icons.key_rounded,
+                                                color: c.accent,
+                                                size: 18,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  'Two-Step Verification is enabled. Enter your 6-digit PIN to continue.',
+                                                  style: TextStyle(
+                                                    color: c.textPrimary,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        _buildField(
+                                          context,
+                                          controller: _twoStepController,
+                                          label: 'Two-Step Verification PIN',
+                                          hint: '6-digit PIN',
+                                          icon: Icons.verified_user_outlined,
+                                          obscureText: true,
+                                          keyboardType: TextInputType.number,
+                                          textInputAction: TextInputAction.done,
+                                          onFieldSubmitted: (_) => _submit(),
+                                          validator: (String? v) {
+                                            if (widget.store.pendingTwoStep &&
+                                                (v ?? '').trim().length != 6) {
+                                              return 'Enter your 6-digit 2FA PIN';
                                             }
                                             return null;
                                           },

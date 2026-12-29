@@ -82,6 +82,7 @@ class CalyxStore extends ChangeNotifier {
   int _appLockTimeoutSeconds = 0;
   bool _isAppLocked = false;
   DateTime? _backgroundedAt;
+  bool _pendingTwoStep = false;
 
   ThemeMode get themeMode => _themeMode;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
@@ -174,6 +175,15 @@ class CalyxStore extends ChangeNotifier {
   bool get isAppLockEnabled => _appLockEnabled && _appLockPin.length == 4;
   bool get hasAppLockPin => _appLockPin.length == 4;
   bool get isAppLocked => _isAppLocked && isAppLockEnabled;
+  bool get pendingTwoStep => _pendingTwoStep;
+
+  void clearPendingTwoStep() {
+    if (_pendingTwoStep) {
+      _pendingTwoStep = false;
+      notifyListeners();
+    }
+  }
+
   int get appLockTimeoutSeconds => _appLockTimeoutSeconds;
   String get appLockTimeoutLabel => _appLockTimeoutSeconds == 0
       ? 'Immediately'
@@ -372,6 +382,9 @@ class CalyxStore extends ChangeNotifier {
         _authToken = savedToken;
         _currentUser = user;
         _hasCompletedOnboarding = true;
+        _security = _security.copyWith(
+          twoStepVerification: user.twoStepEnabled,
+        );
         if (isAppLockEnabled) {
           _isAppLocked = true;
         }
@@ -399,6 +412,7 @@ class CalyxStore extends ChangeNotifier {
   }) async {
     _isAuthLoading = true;
     _authError = null;
+    _pendingTwoStep = false;
     notifyListeners();
     try {
       final AuthResult result = await _authService.signUp(
@@ -410,6 +424,9 @@ class CalyxStore extends ChangeNotifier {
       _authToken = result.token;
       _currentUser = result.user;
       _hasCompletedOnboarding = true;
+      _security = _security.copyWith(
+        twoStepVerification: result.user.twoStepEnabled,
+      );
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_tokenStorageKey, result.token);
       await _syncChatsAndConnectWs();
@@ -426,7 +443,11 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
-  Future<bool> login({required String phone, required String password}) async {
+  Future<bool> login({
+    required String phone,
+    required String password,
+    String? twoStepPin,
+  }) async {
     _isAuthLoading = true;
     _authError = null;
     notifyListeners();
@@ -434,15 +455,23 @@ class CalyxStore extends ChangeNotifier {
       final AuthResult result = await _authService.login(
         phone: phone,
         password: password,
+        twoStepPin: twoStepPin,
       );
       _authToken = result.token;
       _currentUser = result.user;
       _hasCompletedOnboarding = true;
+      _pendingTwoStep = false;
+      _security = _security.copyWith(
+        twoStepVerification: result.user.twoStepEnabled,
+      );
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_tokenStorageKey, result.token);
       await _syncChatsAndConnectWs();
       return true;
     } on AuthException catch (e) {
+      if (e.requiresTwoStep) {
+        _pendingTwoStep = true;
+      }
       _authError = e.message;
       return false;
     } catch (e) {
@@ -473,6 +502,7 @@ class CalyxStore extends ChangeNotifier {
   Future<bool> loginWithOtp({
     required String phone,
     required String otp,
+    String? twoStepPin,
   }) async {
     _isAuthLoading = true;
     _authError = null;
@@ -481,15 +511,23 @@ class CalyxStore extends ChangeNotifier {
       final AuthResult result = await _authService.verifyOtpLogin(
         phone: phone,
         otp: otp,
+        twoStepPin: twoStepPin,
       );
       _authToken = result.token;
       _currentUser = result.user;
       _hasCompletedOnboarding = true;
+      _pendingTwoStep = false;
+      _security = _security.copyWith(
+        twoStepVerification: result.user.twoStepEnabled,
+      );
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_tokenStorageKey, result.token);
       await _syncChatsAndConnectWs();
       return true;
     } on AuthException catch (e) {
+      if (e.requiresTwoStep) {
+        _pendingTwoStep = true;
+      }
       _authError = e.message;
       return false;
     } catch (e) {
@@ -498,6 +536,37 @@ class CalyxStore extends ChangeNotifier {
     } finally {
       _isAuthLoading = false;
       notifyListeners();
+    }
+  }
+
+  Future<String?> setTwoStepVerification({
+    required bool enabled,
+    String? pin,
+    String? currentPin,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) {
+      _security = _security.copyWith(twoStepVerification: enabled);
+      notifyListeners();
+      return null;
+    }
+    try {
+      final UserAccount updated = await _authService.updateTwoStep(
+        token,
+        enabled: enabled,
+        pin: pin,
+        currentPin: currentPin,
+      );
+      _currentUser = updated;
+      _security = _security.copyWith(
+        twoStepVerification: updated.twoStepEnabled,
+      );
+      notifyListeners();
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Failed to update Two-Step Verification: $e';
     }
   }
 

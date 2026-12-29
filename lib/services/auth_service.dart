@@ -7,9 +7,10 @@ import '../models/calyx_models.dart';
 import 'api_config.dart';
 
 class AuthException implements Exception {
-  const AuthException(this.message);
+  const AuthException(this.message, {this.requiresTwoStep = false});
 
   final String message;
+  final bool requiresTwoStep;
 
   @override
   String toString() => message;
@@ -55,11 +56,24 @@ class AuthService {
   Future<AuthResult> login({
     required String phone,
     required String password,
+    String? twoStepPin,
   }) async {
     final Map<String, dynamic> json = await _post(
       '/api/auth/login',
-      body: <String, dynamic>{'phone': phone.trim(), 'password': password},
+      body: <String, dynamic>{
+        'phone': phone.trim(),
+        'password': password,
+        if (twoStepPin != null && twoStepPin.trim().isNotEmpty)
+          'twoStepPin': twoStepPin.trim(),
+      },
     );
+    if (json['requiresTwoStep'] == true) {
+      throw AuthException(
+        json['message'] as String? ??
+            'Enter your 6-digit Two-Step Verification PIN',
+        requiresTwoStep: true,
+      );
+    }
     return AuthResult(
       token: json['token'] as String,
       user: UserAccount.fromJson(json['user'] as Map<String, dynamic>),
@@ -77,11 +91,24 @@ class AuthService {
   Future<AuthResult> verifyOtpLogin({
     required String phone,
     required String otp,
+    String? twoStepPin,
   }) async {
     final Map<String, dynamic> json = await _post(
       '/api/auth/verify-otp',
-      body: <String, dynamic>{'phone': phone.trim(), 'otp': otp.trim()},
+      body: <String, dynamic>{
+        'phone': phone.trim(),
+        'otp': otp.trim(),
+        if (twoStepPin != null && twoStepPin.trim().isNotEmpty)
+          'twoStepPin': twoStepPin.trim(),
+      },
     );
+    if (json['requiresTwoStep'] == true) {
+      throw AuthException(
+        json['message'] as String? ??
+            'Enter your 6-digit Two-Step Verification PIN',
+        requiresTwoStep: true,
+      );
+    }
     if (json['token'] == null || json['user'] == null) {
       throw const AuthException(
         'Mobile number verified, but no account found. Please Sign Up first.',
@@ -163,6 +190,44 @@ class AuthService {
     }
     throw AuthException(
       json['error'] as String? ?? 'Failed to update profile.',
+    );
+  }
+
+  Future<UserAccount> updateTwoStep(
+    String token, {
+    required bool enabled,
+    String? pin,
+    String? currentPin,
+  }) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            Uri.parse('$baseUrl/api/auth/2fa'),
+            headers: <String, String>{
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(<String, dynamic>{
+              'enabled': enabled,
+              if (pin != null) 'pin': pin.trim(),
+              if (currentPin != null) 'currentPin': currentPin.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      throw AuthException('Auth server timed out at $baseUrl.');
+    } catch (_) {
+      throw AuthException('Cannot reach auth server at $baseUrl.');
+    }
+
+    final Map<String, dynamic> json = _decodeBody(response);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
+    }
+    throw AuthException(
+      json['error'] as String? ?? 'Failed to update Two-Step Verification.',
     );
   }
 

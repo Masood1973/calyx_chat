@@ -980,14 +980,18 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
                             _SelectorRow(
                               icon: Icons.key_rounded,
                               title: 'Two-Step Verification',
-                              subtitle: 'Additional PIN protection',
-                              valueLabel: sec.twoStepVerification
+                              subtitle: 'Additional 6-digit PIN on login',
+                              valueLabel:
+                                  (widget.store.currentUser?.twoStepEnabled ??
+                                      sec.twoStepVerification)
                                   ? 'Enabled'
                                   : 'Off',
-                              onTap: () => widget.store.updateSecurity(
-                                sec.copyWith(
-                                  twoStepVerification: !sec.twoStepVerification,
-                                ),
+                              onTap: () => _showTwoStepDialog(
+                                context,
+                                widget.store,
+                                isCurrentlyEnabled:
+                                    widget.store.currentUser?.twoStepEnabled ??
+                                    sec.twoStepVerification,
                               ),
                             ),
                         ],
@@ -1646,6 +1650,319 @@ Future<void> _showSetAppPinDialog(
                   foregroundColor: Colors.white,
                 ),
                 child: const Text('Save PIN'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+Future<void> _showTwoStepDialog(
+  BuildContext context,
+  CalyxStore store, {
+  required bool isCurrentlyEnabled,
+}) async {
+  if (!isCurrentlyEnabled) {
+    await _showSetTwoStepPinDialog(context, store);
+    return;
+  }
+
+  final CalyxColors c = context.calyx;
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: c.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (BuildContext ctx) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Two-Step Verification',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Your account is protected with a 6-digit 2FA PIN.',
+                style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                leading: Icon(Icons.pin_outlined, color: c.accent),
+                title: Text(
+                  'Change 6-Digit 2FA PIN',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showSetTwoStepPinDialog(context, store);
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                leading: Icon(Icons.lock_open_rounded, color: c.danger),
+                title: Text(
+                  'Turn Off Two-Step Verification',
+                  style: TextStyle(
+                    color: c.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showDisableTwoStepDialog(context, store);
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<void> _showSetTwoStepPinDialog(
+  BuildContext context,
+  CalyxStore store,
+) async {
+  final TextEditingController pinCtrl = TextEditingController();
+  final TextEditingController confirmCtrl = TextEditingController();
+  String? errorMsg;
+  bool saving = false;
+  await showDialog<void>(
+    context: context,
+    builder: (BuildContext ctx) {
+      final CalyxColors c = ctx.calyx;
+      return StatefulBuilder(
+        builder: (BuildContext ctx, StateSetter setState) {
+          return AlertDialog(
+            backgroundColor: c.surface,
+            title: Text(
+              'Set 6-Digit 2FA PIN',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: pinCtrl,
+                  autofocus: true,
+                  obscureText: true,
+                  maxLength: 6,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  style: TextStyle(color: c.textPrimary, letterSpacing: 4),
+                  decoration: const InputDecoration(
+                    labelText: '6-Digit 2FA PIN',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmCtrl,
+                  obscureText: true,
+                  maxLength: 6,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  style: TextStyle(color: c.textPrimary, letterSpacing: 4),
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm 6-Digit PIN',
+                    counterText: '',
+                  ),
+                ),
+                if (errorMsg != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: TextStyle(color: c.danger, fontSize: 12.5),
+                  ),
+                ],
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final String p1 = pinCtrl.text.trim();
+                        final String p2 = confirmCtrl.text.trim();
+                        if (p1.length != 6) {
+                          setState(() => errorMsg = 'Enter a 6-digit PIN');
+                          return;
+                        }
+                        if (p1 != p2) {
+                          setState(() => errorMsg = 'PINs do not match');
+                          return;
+                        }
+                        setState(() {
+                          saving = true;
+                          errorMsg = null;
+                        });
+                        final String? err = await store.setTwoStepVerification(
+                          enabled: true,
+                          pin: p1,
+                        );
+                        if (!ctx.mounted) return;
+                        if (err != null) {
+                          setState(() {
+                            saving = false;
+                            errorMsg = err;
+                          });
+                        } else {
+                          Navigator.of(ctx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Two-Step Verification enabled'),
+                            ),
+                          );
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.accent,
+                  foregroundColor: Colors.white,
+                ),
+                child: saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Enable 2FA'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+Future<void> _showDisableTwoStepDialog(
+  BuildContext context,
+  CalyxStore store,
+) async {
+  final TextEditingController currentCtrl = TextEditingController();
+  String? errorMsg;
+  bool saving = false;
+  await showDialog<void>(
+    context: context,
+    builder: (BuildContext ctx) {
+      final CalyxColors c = ctx.calyx;
+      return StatefulBuilder(
+        builder: (BuildContext ctx, StateSetter setState) {
+          return AlertDialog(
+            backgroundColor: c.surface,
+            title: Text(
+              'Turn Off 2FA',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: currentCtrl,
+                  autofocus: true,
+                  obscureText: true,
+                  maxLength: 6,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  style: TextStyle(color: c.textPrimary, letterSpacing: 4),
+                  decoration: const InputDecoration(
+                    labelText: 'Current 6-Digit 2FA PIN',
+                    counterText: '',
+                  ),
+                ),
+                if (errorMsg != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: TextStyle(color: c.danger, fontSize: 12.5),
+                  ),
+                ],
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final String cur = currentCtrl.text.trim();
+                        if (cur.length != 6) {
+                          setState(
+                            () => errorMsg = 'Enter your current 6-digit PIN',
+                          );
+                          return;
+                        }
+                        setState(() {
+                          saving = true;
+                          errorMsg = null;
+                        });
+                        final String? err = await store.setTwoStepVerification(
+                          enabled: false,
+                          currentPin: cur,
+                        );
+                        if (!ctx.mounted) return;
+                        if (err != null) {
+                          setState(() {
+                            saving = false;
+                            errorMsg = err;
+                          });
+                        } else {
+                          Navigator.of(ctx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Two-Step Verification turned off'),
+                            ),
+                          );
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.danger,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Turn Off'),
               ),
             ],
           );
