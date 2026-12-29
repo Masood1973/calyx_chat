@@ -915,13 +915,64 @@ class _PrivacySecurityScreenState extends State<PrivacySecurityScreen> {
                             _SwitchRow(
                               icon: Icons.fingerprint_rounded,
                               title: 'Biometric App Lock',
-                              subtitle: 'Face ID / Fingerprint required',
-                              value: sec.biometricAppLock,
-                              onChanged: (bool v) =>
-                                  widget.store.updateSecurity(
-                                    sec.copyWith(biometricAppLock: v),
-                                  ),
+                              subtitle: widget.store.isAppLockEnabled
+                                  ? '4-digit PIN & Biometrics active'
+                                  : 'Face ID / Fingerprint & PIN',
+                              value: widget.store.isAppLockEnabled,
+                              onChanged: (bool v) {
+                                if (v) {
+                                  _showSetAppPinDialog(context, widget.store);
+                                } else {
+                                  widget.store.disableAppLock();
+                                }
+                              },
                             ),
+                          if (widget.store.isAppLockEnabled &&
+                              matches('Auto-Lock')) ...<Widget>[
+                            Divider(height: 1, color: c.cardBorder),
+                            _SelectorRow(
+                              icon: Icons.lock_clock_outlined,
+                              title: 'Auto-Lock',
+                              subtitle: 'Lock after leaving app',
+                              valueLabel: widget.store.appLockTimeoutLabel,
+                              onTap: () => _pickSecurityOption(
+                                context,
+                                title: 'Auto-Lock',
+                                options: const <String>[
+                                  'Immediately',
+                                  '1 Minute',
+                                  '5 Minutes',
+                                ],
+                                current: widget.store.appLockTimeoutLabel,
+                                onSelected: (String val) {
+                                  final int sec = val == 'Immediately'
+                                      ? 0
+                                      : (val == '1 Minute' ? 60 : 300);
+                                  widget.store.setAppLockTimeout(sec);
+                                },
+                              ),
+                            ),
+                            Divider(height: 1, color: c.cardBorder),
+                            _SelectorRow(
+                              icon: Icons.pin_outlined,
+                              title: 'Change App PIN',
+                              subtitle: 'Update your 4-digit unlock PIN',
+                              valueLabel: 'Change',
+                              onTap: () =>
+                                  _showSetAppPinDialog(context, widget.store),
+                            ),
+                            Divider(height: 1, color: c.cardBorder),
+                            _SelectorRow(
+                              icon: Icons.lock_outline_rounded,
+                              title: 'Lock App Now',
+                              subtitle: 'Test lock screen immediately',
+                              valueLabel: 'Lock',
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                widget.store.lockAppNow();
+                              },
+                            ),
+                          ],
                           if (matches('Biometric App Lock') &&
                               matches('Two-Step Verification'))
                             Divider(height: 1, color: c.cardBorder),
@@ -1491,6 +1542,110 @@ Future<void> _showEditProfileDialog(
                         ),
                       )
                     : const Text('Save'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+Future<void> _showSetAppPinDialog(
+  BuildContext context,
+  CalyxStore store,
+) async {
+  final TextEditingController pinCtrl = TextEditingController();
+  final TextEditingController confirmCtrl = TextEditingController();
+  String? errorMsg;
+  await showDialog<void>(
+    context: context,
+    builder: (BuildContext ctx) {
+      final CalyxColors c = ctx.calyx;
+      return StatefulBuilder(
+        builder: (BuildContext ctx, StateSetter setState) {
+          return AlertDialog(
+            backgroundColor: c.surface,
+            title: Text(
+              store.hasAppLockPin ? 'Change App PIN' : 'Set 4-Digit App PIN',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: pinCtrl,
+                  autofocus: true,
+                  obscureText: true,
+                  maxLength: 4,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  style: TextStyle(color: c.textPrimary, letterSpacing: 6),
+                  decoration: const InputDecoration(
+                    labelText: '4-Digit PIN',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmCtrl,
+                  obscureText: true,
+                  maxLength: 4,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  style: TextStyle(color: c.textPrimary, letterSpacing: 6),
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm 4-Digit PIN',
+                    counterText: '',
+                  ),
+                ),
+                if (errorMsg != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: TextStyle(color: c.danger, fontSize: 12.5),
+                  ),
+                ],
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final String p1 = pinCtrl.text.trim();
+                  final String p2 = confirmCtrl.text.trim();
+                  if (p1.length != 4) {
+                    setState(() => errorMsg = 'Enter a 4-digit PIN');
+                    return;
+                  }
+                  if (p1 != p2) {
+                    setState(() => errorMsg = 'PINs do not match');
+                    return;
+                  }
+                  await store.enableAppLock(p1);
+                  if (!ctx.mounted) return;
+                  Navigator.of(ctx).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('App Lock enabled (PIN & Biometrics)'),
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.accent,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Save PIN'),
               ),
             ],
           );

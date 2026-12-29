@@ -35,6 +35,9 @@ class CalyxStore extends ChangeNotifier {
   }
 
   static const String _tokenStorageKey = 'calyx_auth_token';
+  static const String _appLockEnabledKey = 'calyx_app_lock_enabled';
+  static const String _appLockPinKey = 'calyx_app_lock_pin';
+  static const String _appLockTimeoutKey = 'calyx_app_lock_timeout_sec';
 
   final AuthService _authService;
   final ChatService _chatService;
@@ -74,6 +77,11 @@ class CalyxStore extends ChangeNotifier {
   String _userPresenceStatus = 'Available';
   bool _pushNotifications = true;
   final List<String> _openChatTabIds = <String>[];
+  bool _appLockEnabled = false;
+  String _appLockPin = '';
+  int _appLockTimeoutSeconds = 0;
+  bool _isAppLocked = false;
+  DateTime? _backgroundedAt;
 
   ThemeMode get themeMode => _themeMode;
   bool get hasCompletedOnboarding => _hasCompletedOnboarding;
@@ -162,6 +170,89 @@ class CalyxStore extends ChangeNotifier {
   List<String> get openChatTabIds => _openChatTabIds
       .where((String id) => _conversations.any((c) => c.id == id))
       .toList(growable: false);
+
+  bool get isAppLockEnabled => _appLockEnabled && _appLockPin.length == 4;
+  bool get hasAppLockPin => _appLockPin.length == 4;
+  bool get isAppLocked => _isAppLocked && isAppLockEnabled;
+  int get appLockTimeoutSeconds => _appLockTimeoutSeconds;
+  String get appLockTimeoutLabel => _appLockTimeoutSeconds == 0
+      ? 'Immediately'
+      : (_appLockTimeoutSeconds == 60 ? '1 Minute' : '5 Minutes');
+
+  Future<void> enableAppLock(String pin) async {
+    final String clean = pin.trim();
+    if (clean.length != 4) return;
+    _appLockPin = clean;
+    _appLockEnabled = true;
+    _isAppLocked = false;
+    _security = _security.copyWith(biometricAppLock: true);
+    notifyListeners();
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_appLockPinKey, clean);
+      await prefs.setBool(_appLockEnabledKey, true);
+    } catch (_) {}
+  }
+
+  Future<void> disableAppLock() async {
+    _appLockEnabled = false;
+    _isAppLocked = false;
+    _security = _security.copyWith(biometricAppLock: false);
+    notifyListeners();
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_appLockEnabledKey, false);
+    } catch (_) {}
+  }
+
+  Future<void> setAppLockTimeout(int seconds) async {
+    _appLockTimeoutSeconds = seconds;
+    notifyListeners();
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_appLockTimeoutKey, seconds);
+    } catch (_) {}
+  }
+
+  bool verifyAppPin(String pin) {
+    if (pin == _appLockPin) {
+      _isAppLocked = false;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  void unlockWithBiometrics() {
+    _isAppLocked = false;
+    notifyListeners();
+  }
+
+  void lockAppNow() {
+    if (isAppLockEnabled) {
+      _isAppLocked = true;
+      notifyListeners();
+    }
+  }
+
+  void handleAppLifecycleState(AppLifecycleState state) {
+    if (!isAppLockEnabled || !_hasCompletedOnboarding) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgroundedAt ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      if (_backgroundedAt != null && _incomingCall == null) {
+        final int elapsed = DateTime.now()
+            .difference(_backgroundedAt!)
+            .inSeconds;
+        if (elapsed >= _appLockTimeoutSeconds) {
+          _isAppLocked = true;
+          notifyListeners();
+        }
+      }
+      _backgroundedAt = null;
+    }
+  }
 
   void setUserPresenceStatus(String status) {
     _userPresenceStatus = status;
@@ -271,12 +362,19 @@ class CalyxStore extends ChangeNotifier {
     try {
       await ApiConfig.loadFromPrefs();
       final SharedPreferences prefs = await SharedPreferences.getInstance();
+      _appLockEnabled = prefs.getBool(_appLockEnabledKey) ?? false;
+      _appLockPin = prefs.getString(_appLockPinKey) ?? '';
+      _appLockTimeoutSeconds = prefs.getInt(_appLockTimeoutKey) ?? 0;
+      _security = _security.copyWith(biometricAppLock: isAppLockEnabled);
       final String? savedToken = prefs.getString(_tokenStorageKey);
       if (savedToken != null && savedToken.isNotEmpty) {
         final UserAccount user = await _authService.fetchMe(savedToken);
         _authToken = savedToken;
         _currentUser = user;
         _hasCompletedOnboarding = true;
+        if (isAppLockEnabled) {
+          _isAppLocked = true;
+        }
         await _syncChatsAndConnectWs();
       }
     } catch (_) {

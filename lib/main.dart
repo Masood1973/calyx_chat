@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data/calyx_store.dart';
+import 'screens/app_lock_screen.dart';
 import 'screens/call_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
@@ -20,13 +21,15 @@ class CalyxChatApp extends StatefulWidget {
   State<CalyxChatApp> createState() => _CalyxChatAppState();
 }
 
-class _CalyxChatAppState extends State<CalyxChatApp> {
+class _CalyxChatAppState extends State<CalyxChatApp>
+    with WidgetsBindingObserver {
   late final CalyxStore _store;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _store = CalyxStore();
     if (widget.initialSkipOnboarding) {
       _store.completeOnboarding();
@@ -36,7 +39,13 @@ class _CalyxChatAppState extends State<CalyxChatApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _store.handleAppLifecycleState(state);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _store.dispose();
     super.dispose();
   }
@@ -74,6 +83,8 @@ class _CalyxChatAppState extends State<CalyxChatApp> {
             return Stack(
               children: <Widget>[
                 if (child != null) child,
+                if (_store.isAppLocked && incoming == null)
+                  Positioned.fill(child: AppLockScreen(store: _store)),
                 if (incoming != null)
                   Positioned(
                     top: 16,
