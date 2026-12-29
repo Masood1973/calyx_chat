@@ -1386,6 +1386,21 @@ class CalyxStore extends ChangeNotifier {
 
   LoungeAudioService? _loungeAudio;
 
+  bool get isLoungeMuted => _loungeAudio?.isMuted ?? false;
+  bool get isLoungeSpeakerOn => _loungeAudio?.isSpeakerOn ?? true;
+
+  void toggleLoungeMute() {
+    if (_loungeAudio == null) return;
+    _loungeAudio!.setMuted(!_loungeAudio!.isMuted);
+    notifyListeners();
+  }
+
+  Future<void> toggleLoungeSpeaker() async {
+    if (_loungeAudio == null) return;
+    await _loungeAudio!.setSpeakerphoneOn(!_loungeAudio!.isSpeakerOn);
+    notifyListeners();
+  }
+
   void _applyServerVoiceLounge(ServerVoiceLounge lounge) {
     final List<Contact> speakers = lounge.participants.map((UserAccount u) {
       final bool online =
@@ -1476,6 +1491,13 @@ class CalyxStore extends ChangeNotifier {
       _applyServerVoiceLounge(updated);
       notifyListeners();
     } catch (_) {}
+  }
+
+  Future<void> startVoiceLoungeWithTitle(String title) async {
+    await renameVoiceLounge(title);
+    if (!_voiceLounge.isJoined) {
+      await toggleVoiceLoungeJoin();
+    }
   }
 
   void postChannelMessage(String channelId, String text) {

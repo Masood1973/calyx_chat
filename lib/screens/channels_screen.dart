@@ -135,7 +135,11 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
               // Live Voice Lounge card
               _LiveVoiceLoungeCard(
                 lounge: lounge,
+                isMuted: widget.store.isLoungeMuted,
+                isSpeakerOn: widget.store.isLoungeSpeakerOn,
                 onToggleJoin: widget.store.toggleVoiceLoungeJoin,
+                onToggleMute: widget.store.toggleLoungeMute,
+                onToggleSpeaker: widget.store.toggleLoungeSpeaker,
                 onRename: widget.store.isAuthenticated
                     ? () => _showRenameLoungeDialog(context, lounge.title)
                     : null,
@@ -772,13 +776,21 @@ class _ChannelTile extends StatelessWidget {
 class _LiveVoiceLoungeCard extends StatelessWidget {
   const _LiveVoiceLoungeCard({
     required this.lounge,
+    required this.isMuted,
+    required this.isSpeakerOn,
     required this.onToggleJoin,
+    required this.onToggleMute,
+    required this.onToggleSpeaker,
     required this.onOpenGroupCall,
     this.onRename,
   });
 
   final VoiceLounge lounge;
+  final bool isMuted;
+  final bool isSpeakerOn;
   final VoidCallback onToggleJoin;
+  final VoidCallback onToggleMute;
+  final VoidCallback onToggleSpeaker;
   final VoidCallback onOpenGroupCall;
   final VoidCallback? onRename;
 
@@ -901,7 +913,7 @@ class _LiveVoiceLoungeCard extends StatelessWidget {
                         : null,
                   ),
                   child: Text(
-                    lounge.isJoined ? '✓ In Voice Room' : '+ Join Room',
+                    lounge.isJoined ? '✓ Leave Room' : '+ Join Room',
                     style: TextStyle(
                       color: lounge.isJoined ? c.accent : Colors.white,
                       fontSize: 12.5,
@@ -910,6 +922,56 @@ class _LiveVoiceLoungeCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (lounge.isJoined) ...<Widget>[
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: onToggleMute,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: isMuted
+                          ? c.danger.withValues(alpha: 0.16)
+                          : c.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isMuted
+                            ? c.danger.withValues(alpha: 0.5)
+                            : c.cardBorder,
+                      ),
+                    ),
+                    child: Icon(
+                      isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                      size: 16,
+                      color: isMuted ? c.danger : c.accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: onToggleSpeaker,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: isSpeakerOn ? c.accentSoft : c.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSpeakerOn
+                            ? c.accent.withValues(alpha: 0.45)
+                            : c.cardBorder,
+                      ),
+                    ),
+                    child: Icon(
+                      isSpeakerOn
+                          ? Icons.volume_up_rounded
+                          : Icons.hearing_rounded,
+                      size: 16,
+                      color: isSpeakerOn ? c.accent : c.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
               const Spacer(),
               Icon(Icons.headphones_rounded, size: 14, color: c.textSecondary),
               const SizedBox(width: 5),

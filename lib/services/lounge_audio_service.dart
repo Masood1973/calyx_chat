@@ -18,17 +18,26 @@ class LoungeAudioService {
 
   MediaStream? _localStream;
   final Map<String, RTCPeerConnection> _peers = <String, RTCPeerConnection>{};
+  final Map<String, RTCVideoRenderer> _remoteRenderers =
+      <String, RTCVideoRenderer>{};
   final Map<String, bool> _remoteDescSet = <String, bool>{};
   final Map<String, List<RTCIceCandidate>> _pendingIce =
       <String, List<RTCIceCandidate>>{};
   StreamSubscription<Map<String, dynamic>>? _signalSub;
   bool _disposed = false;
   bool _muted = false;
+  bool _speakerOn = true;
 
   bool get isMuted => _muted;
+  bool get isSpeakerOn => _speakerOn;
+  List<RTCVideoRenderer> get remoteRenderers =>
+      _remoteRenderers.values.toList(growable: false);
 
   Future<void> start(List<String> initialParticipantIds) async {
     if (_disposed) return;
+    // Subscribe before async permission/mic setup so no peer offer is missed.
+    _signalSub ??= store.callSignals.listen(_handleSignal);
+
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
         await _permChannel.invokeMethod<bool>(
@@ -39,7 +48,14 @@ class LoungeAudioService {
     }
     try {
       _localStream = await navigator.mediaDevices.getUserMedia(
-        <String, dynamic>{'audio': true, 'video': false},
+        <String, dynamic>{
+          'audio': <String, dynamic>{
+            'echoCancellation': true,
+            'noiseSuppression': true,
+            'autoGainControl': true,
+          },
+          'video': false,
+        },
       );
     } catch (_) {
       // Receive-only if microphone unavailable
@@ -48,7 +64,7 @@ class LoungeAudioService {
       await _cleanupLocalStream();
       return;
     }
-    _signalSub = store.callSignals.listen(_handleSignal);
+    await setSpeakerphoneOn(_speakerOn);
     await syncParticipants(initialParticipantIds);
   }
 
@@ -89,6 +105,17 @@ class LoungeAudioService {
     _peers[peerId] = pc;
     _remoteDescSet[peerId] = false;
     _pendingIce[peerId] = <RTCIceCandidate>[];
+
+    final RTCVideoRenderer renderer = RTCVideoRenderer();
+    await renderer.initialize();
+    _remoteRenderers[peerId] = renderer;
+
+    pc.onTrack = (RTCTrackEvent event) {
+      if (_disposed) return;
+      if (event.streams.isNotEmpty) {
+        renderer.srcObject = event.streams.first;
+      }
+    };
 
     if (_localStream != null) {
       for (final MediaStreamTrack track in _localStream!.getAudioTracks()) {
@@ -204,10 +231,31 @@ class LoungeAudioService {
     }
   }
 
+  Future<void> setSpeakerphoneOn(bool enabled) async {
+    _speakerOn = enabled;
+    if (kIsWeb) return;
+    try {
+      await Helper.setSpeakerphoneOn(enabled);
+    } catch (_) {}
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _permChannel.invokeMethod<bool>(
+          'setSpeakerMode',
+          <String, dynamic>{'speaker': enabled},
+        );
+      } catch (_) {}
+    }
+  }
+
   Future<void> _closePeer(String peerId) async {
     final RTCPeerConnection? pc = _peers.remove(peerId);
+    final RTCVideoRenderer? renderer = _remoteRenderers.remove(peerId);
     _remoteDescSet.remove(peerId);
     _pendingIce.remove(peerId);
+    try {
+      renderer?.srcObject = null;
+      await renderer?.dispose();
+    } catch (_) {}
     try {
       await pc?.close();
     } catch (_) {}
@@ -230,5 +278,18 @@ class LoungeAudioService {
       await _closePeer(id);
     }
     await _cleanupLocalStream();
+    if (!kIsWeb) {
+      try {
+        await Helper.setSpeakerphoneOn(false);
+      } catch (_) {}
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _permChannel.invokeMethod<bool>(
+            'setSpeakerMode',
+            <String, dynamic>{'speaker': false},
+          );
+        } catch (_) {}
+      }
+    }
   }
 }

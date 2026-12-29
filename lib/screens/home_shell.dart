@@ -2332,7 +2332,7 @@ class _HomeTabView extends StatelessWidget {
               child: _HomeQuickTile(
                 icon: Icons.podcasts_rounded,
                 label: 'New Room',
-                onTap: () => store.setSection(AppSection.channels),
+                onTap: () => _showNewRoomDialog(context, store),
               ),
             ),
           ],
@@ -2431,34 +2431,99 @@ class _HomeTabView extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: <Widget>[
-                      ElevatedButton.icon(
-                        onPressed: store.toggleVoiceLoungeJoin,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: c.accent,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (lounge.isJoined) ...<Widget>[
+                            InkWell(
+                              onTap: store.toggleLoungeMute,
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.all(7),
+                                decoration: BoxDecoration(
+                                  color: store.isLoungeMuted
+                                      ? c.danger.withValues(alpha: 0.16)
+                                      : c.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: store.isLoungeMuted
+                                        ? c.danger.withValues(alpha: 0.5)
+                                        : c.cardBorder,
+                                  ),
+                                ),
+                                child: Icon(
+                                  store.isLoungeMuted
+                                      ? Icons.mic_off_rounded
+                                      : Icons.mic_rounded,
+                                  size: 16,
+                                  color: store.isLoungeMuted
+                                      ? c.danger
+                                      : c.accent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            InkWell(
+                              onTap: store.toggleLoungeSpeaker,
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.all(7),
+                                decoration: BoxDecoration(
+                                  color: store.isLoungeSpeakerOn
+                                      ? c.accentSoft
+                                      : c.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: store.isLoungeSpeakerOn
+                                        ? c.accent.withValues(alpha: 0.45)
+                                        : c.cardBorder,
+                                  ),
+                                ),
+                                child: Icon(
+                                  store.isLoungeSpeakerOn
+                                      ? Icons.volume_up_rounded
+                                      : Icons.hearing_rounded,
+                                  size: 16,
+                                  color: store.isLoungeSpeakerOn
+                                      ? c.accent
+                                      : c.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          ElevatedButton.icon(
+                            onPressed: store.toggleVoiceLoungeJoin,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: lounge.isJoined
+                                  ? c.danger
+                                  : c.accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: Icon(
+                              lounge.isJoined
+                                  ? Icons.call_end_rounded
+                                  : Icons.add_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              lounge.isJoined ? 'Leave' : 'Join Room',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        icon: Icon(
-                          lounge.isJoined
-                              ? Icons.call_end_rounded
-                              : Icons.add_rounded,
-                          size: 16,
-                        ),
-                        label: Text(
-                          lounge.isJoined ? 'Leave' : 'Join Room',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -2873,4 +2938,55 @@ class _HomeQuickTile extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _showNewRoomDialog(BuildContext context, CalyxStore store) async {
+  final TextEditingController ctrl = TextEditingController(
+    text: store.voiceLounge.title,
+  );
+  final CalyxColors c = context.calyx;
+  await showDialog<void>(
+    context: context,
+    builder: (BuildContext ctx) {
+      return AlertDialog(
+        backgroundColor: c.surface,
+        title: Text(
+          'Start Live Voice Lounge',
+          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+        ),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          style: TextStyle(color: c.textPrimary),
+          decoration: const InputDecoration(
+            labelText: 'Room Topic',
+            hintText: 'Live Voice Lounge',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              final String title = ctrl.text.trim().isEmpty
+                  ? 'Live Voice Lounge'
+                  : ctrl.text.trim();
+              Navigator.of(ctx).pop();
+              await store.startVoiceLoungeWithTitle(title);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.accent,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.podcasts_rounded, size: 17),
+            label: Text(
+              store.voiceLounge.isJoined ? 'Update Room' : 'Start & Join',
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
