@@ -667,8 +667,13 @@ class _ChatDetailViewState extends State<ChatDetailView> {
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    final Contact contact = widget.conversation.contact;
-    final List<ChatMessage> messages = widget.conversation.messages;
+    final Conversation liveConv =
+        widget.store.conversations
+            .where((Conversation conv) => conv.id == widget.conversation.id)
+            .firstOrNull ??
+        widget.conversation;
+    final Contact contact = liveConv.contact;
+    final List<ChatMessage> messages = liveConv.messages;
 
     return Column(
       children: <Widget>[

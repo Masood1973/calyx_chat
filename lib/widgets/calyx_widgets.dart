@@ -69,6 +69,35 @@ class CalyxBrandLogo extends StatelessWidget {
   }
 }
 
+class CalyxCircleImage extends StatelessWidget {
+  const CalyxCircleImage({super.key, required this.path, required this.size});
+
+  final String path;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isNetwork =
+        path.startsWith('http://') || path.startsWith('https://');
+    return ClipOval(
+      child: isNetwork
+          ? Image.network(
+              path,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Image.asset(
+                'assets/avatars/you.jpg',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
+            )
+          : Image.asset(path, width: size, height: size, fit: BoxFit.cover),
+    );
+  }
+}
+
 class CalyxAvatar extends StatelessWidget {
   const CalyxAvatar({
     super.key,
@@ -132,29 +161,7 @@ class CalyxAvatar extends StatelessWidget {
       final String path = useHd && contact.hdAvatarAsset != null
           ? contact.hdAvatarAsset!
           : contact.avatarAsset;
-      final bool isNetwork =
-          path.startsWith('http://') || path.startsWith('https://');
-      avatarContent = ClipOval(
-        child: isNetwork
-            ? Image.network(
-                path,
-                width: diameter,
-                height: diameter,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Image.asset(
-                  'assets/avatars/you.jpg',
-                  width: diameter,
-                  height: diameter,
-                  fit: BoxFit.cover,
-                ),
-              )
-            : Image.asset(
-                path,
-                width: diameter,
-                height: diameter,
-                fit: BoxFit.cover,
-              ),
-      );
+      avatarContent = CalyxCircleImage(path: path, size: diameter);
     }
 
     Widget framed = avatarContent;
@@ -589,30 +596,17 @@ class _VoiceNoteBubbleState extends State<VoiceNoteBubble> {
               const SizedBox(width: 10),
               Expanded(
                 child: SizedBox(
-                  height: 30,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: List<Widget>.generate(bars.length, (int i) {
-                      final double ratio = i / bars.length;
-                      final bool active = ratio <= _progress;
-                      return Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 1.2),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 140),
-                            height: 6 + bars[i] * 22,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? (isMe ? Colors.white : c.accent)
-                                  : (isMe
-                                        ? Colors.white.withValues(alpha: 0.35)
-                                        : c.accent.withValues(alpha: 0.3)),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
+                  height: 28,
+                  child: CustomPaint(
+                    painter: _SleekWaveformPainter(
+                      bars: bars,
+                      progress: _progress,
+                      activeColor: isMe ? Colors.white : c.accent,
+                      inactiveColor: isMe
+                          ? Colors.white.withValues(alpha: 0.34)
+                          : c.accent.withValues(alpha: 0.28),
+                    ),
+                    size: Size.infinite,
                   ),
                 ),
               ),
@@ -842,4 +836,53 @@ class _WaveformPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WaveformPainter oldDelegate) =>
       oldDelegate.phase != phase || oldDelegate.active != active;
+}
+
+class _SleekWaveformPainter extends CustomPainter {
+  const _SleekWaveformPainter({
+    required this.bars,
+    required this.progress,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final List<double> bars;
+  final double progress;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0 || bars.isEmpty) return;
+    const int count = 36;
+    final double step = size.width / count;
+    final double strokeWidth = math.min(2.4, step * 0.48);
+    final double midY = size.height / 2;
+    final Paint paint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = strokeWidth;
+
+    for (int i = 0; i < count; i++) {
+      final double norm = i / (count - 1);
+      final double srcPos = norm * (bars.length - 1);
+      final int lo = srcPos.floor();
+      final int hi = math.min(lo + 1, bars.length - 1);
+      final double frac = srcPos - lo;
+      final double amp = (bars[lo] * (1.0 - frac) + bars[hi] * frac).clamp(
+        0.18,
+        1.0,
+      );
+      final double halfH = math.max(2.2, (size.height * 0.44) * amp);
+      final double x = step * (i + 0.5);
+      paint.color = norm <= progress ? activeColor : inactiveColor;
+      canvas.drawLine(Offset(x, midY - halfH), Offset(x, midY + halfH), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SleekWaveformPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor ||
+      oldDelegate.bars != bars;
 }

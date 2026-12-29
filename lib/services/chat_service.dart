@@ -330,6 +330,27 @@ class ChatService {
     }
   }
 
+  Future<void> deleteConversationMessage(
+    String token,
+    String conversationId,
+    String messageId,
+  ) async {
+    final http.Response res = await _client
+        .delete(
+          Uri.parse(
+            '$baseUrl/api/chats/${Uri.encodeComponent(conversationId)}/messages/${Uri.encodeComponent(messageId)}',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to delete message');
+    }
+  }
+
   Future<ServerMessage> sendMessage(
     String token, {
     required String conversationId,
@@ -566,6 +587,7 @@ class ChatService {
     onTypingUpdated,
     void Function(Map<String, dynamic> signal)? onCallSignal,
     void Function(String conversationId)? onChatCleared,
+    void Function(String conversationId, String messageId)? onMessageDeleted,
     void Function(ServerVoiceLounge lounge)? onVoiceLoungeUpdated,
     void Function(UserAccount user)? onUserUpdated,
   }) {
@@ -593,6 +615,7 @@ class ChatService {
             onTypingUpdated: onTypingUpdated,
             onCallSignal: onCallSignal,
             onChatCleared: onChatCleared,
+            onMessageDeleted: onMessageDeleted,
             onVoiceLoungeUpdated: onVoiceLoungeUpdated,
             onUserUpdated: onUserUpdated,
           );
@@ -661,6 +684,12 @@ class ChatService {
               if (convId.isNotEmpty) {
                 onChatCleared(convId);
               }
+            } else if (type == 'message_deleted' && onMessageDeleted != null) {
+              final String convId = event['conversationId'] as String? ?? '';
+              final String msgId = event['messageId'] as String? ?? '';
+              if (convId.isNotEmpty && msgId.isNotEmpty) {
+                onMessageDeleted(convId, msgId);
+              }
             } else if (type == 'voice_lounge_updated' &&
                 onVoiceLoungeUpdated != null) {
               final ServerVoiceLounge lounge = ServerVoiceLounge.fromJson(
@@ -673,9 +702,13 @@ class ChatService {
               );
               onUserUpdated(u);
             } else if ((type == 'call_offer' ||
+                    type == 'call_ringing' ||
                     type == 'call_answer' ||
                     type == 'call_ice' ||
-                    type == 'call_end') &&
+                    type == 'call_end' ||
+                    type == 'lounge_offer' ||
+                    type == 'lounge_answer' ||
+                    type == 'lounge_ice') &&
                 onCallSignal != null) {
               onCallSignal(event);
             }

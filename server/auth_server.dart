@@ -138,9 +138,13 @@ Future<void> _handleRequest(
               }
             }
           } else if (event['type'] == 'call_offer' ||
+              event['type'] == 'call_ringing' ||
               event['type'] == 'call_answer' ||
               event['type'] == 'call_ice' ||
-              event['type'] == 'call_end') {
+              event['type'] == 'call_end' ||
+              event['type'] == 'lounge_offer' ||
+              event['type'] == 'lounge_answer' ||
+              event['type'] == 'lounge_ice') {
             final String toUserId = event['toUserId'] as String? ?? '';
             if (toUserId.isNotEmpty) {
               if (event['type'] == 'call_offer' &&
@@ -1050,6 +1054,51 @@ Future<void> _handleRequest(
       });
       return;
     }
+
+    final RegExp singleMsgRoute = RegExp(
+      r'^/api/chats/([^/]+)/messages/([^/]+)$',
+    );
+    final RegExpMatch? singleMatch = singleMsgRoute.firstMatch(path);
+    if (method == 'DELETE' && singleMatch != null) {
+      final String convId = Uri.decodeComponent(singleMatch.group(1)!);
+      final String msgId = Uri.decodeComponent(singleMatch.group(2)!);
+      final Map<String, dynamic>? conv = storage.findConversationById(convId);
+      if (conv == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Conversation not found'},
+        );
+        return;
+      }
+
+      final List<String> participants = (conv['participants'] as List<dynamic>)
+          .cast<String>();
+      if (!participants.contains(myId)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.forbidden,
+          <String, dynamic>{'error': 'Not a participant in this chat'},
+        );
+        return;
+      }
+
+      storage.deleteConversationMessage(convId, msgId);
+      for (final String uid in participants) {
+        wsHub.sendToUser(uid, <String, dynamic>{
+          'type': 'message_deleted',
+          'conversationId': convId,
+          'messageId': msgId,
+        });
+      }
+
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'ok': true,
+        'conversationId': convId,
+        'messageId': msgId,
+      });
+      return;
+    }
   }
 
   if (method == 'GET' && !path.startsWith('/api/')) {
@@ -1776,6 +1825,17 @@ class _AuthStorage {
     if (conv == null) return;
     final List<dynamic> msgs = conv['messages'] as List<dynamic>;
     msgs.clear();
+    conv['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+    _persistConversations();
+  }
+
+  void deleteConversationMessage(String convId, String msgId) {
+    final Map<String, dynamic>? conv = findConversationById(convId);
+    if (conv == null) return;
+    final List<dynamic> msgs = conv['messages'] as List<dynamic>;
+    msgs.removeWhere(
+      (dynamic m) => m is Map<String, dynamic> && m['id'] == msgId,
+    );
     conv['updatedAt'] = DateTime.now().toUtc().toIso8601String();
     _persistConversations();
   }

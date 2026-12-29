@@ -69,9 +69,7 @@ class _CallScreenState extends State<CallScreen> {
         incomingOffer: widget.incomingCall?.offerSdp,
       )..addListener(_onRtcChanged);
       _rtc!.start();
-      if (widget.incomingCall == null) {
-        SoundService.instance.startOutgoingRingtone();
-      } else {
+      if (widget.incomingCall != null) {
         SoundService.instance.stopRingtone();
       }
     } else {
@@ -93,7 +91,9 @@ class _CallScreenState extends State<CallScreen> {
 
   void _onRtcChanged() {
     if (!mounted || _rtc == null) return;
-    if (_rtc!.state == WebRtcCallState.connected && _timer == null) {
+    if (_rtc!.state == WebRtcCallState.ringing && widget.incomingCall == null) {
+      SoundService.instance.startOutgoingRingtone();
+    } else if (_rtc!.state == WebRtcCallState.connected && _timer == null) {
       SoundService.instance.stopRingtone();
       _startTimer();
     } else if (_rtc!.state == WebRtcCallState.error) {
@@ -145,7 +145,9 @@ class _CallScreenState extends State<CallScreen> {
       return _rtc!.statusMessage ??
           (_rtc!.state == WebRtcCallState.ringing
               ? 'Ringing...'
-              : 'Connecting...');
+              : (_rtc!.state == WebRtcCallState.calling
+                    ? 'Calling...'
+                    : 'Connecting...'));
     }
     final int mins = _elapsedSeconds ~/ 60;
     final int secs = _elapsedSeconds % 60;
@@ -525,9 +527,21 @@ class _CallScreenState extends State<CallScreen> {
                                     objectFit: RTCVideoViewObjectFit
                                         .RTCVideoViewObjectFitCover,
                                   )
+                                else if ((widget.store?.currentUserAvatarUrl ??
+                                        '')
+                                    .startsWith('http'))
+                                  Image.network(
+                                    widget.store!.currentUserAvatarUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Image.asset(
+                                      'assets/avatars/you.jpg',
+                                      fit: BoxFit.cover,
+                                    ),
+                                  )
                                 else
                                   Image.asset(
-                                    'assets/avatars/you.jpg',
+                                    widget.store?.currentUserAvatarUrl ??
+                                        'assets/avatars/you.jpg',
                                     fit: BoxFit.cover,
                                   ),
                                 Positioned(

@@ -7,6 +7,7 @@ import '../models/calyx_models.dart';
 import '../services/api_config.dart';
 import '../services/auth_service.dart';
 import '../services/chat_service.dart';
+import '../services/lounge_audio_service.dart';
 import '../services/sound_service.dart';
 
 enum AppSection { chats, calls, channels, files, settings }
@@ -79,6 +80,8 @@ class CalyxStore extends ChangeNotifier {
   String? get authToken => _authToken;
   UserAccount? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null && _authToken != null;
+  Timer? _incomingRingTimer;
+
   IncomingCall? get incomingCall => _incomingCall;
   Stream<Map<String, dynamic>> get callSignals => _callSignalController.stream;
 
@@ -87,6 +90,8 @@ class CalyxStore extends ChangeNotifier {
   }
 
   void clearIncomingCall({bool accepted = false}) {
+    _incomingRingTimer?.cancel();
+    _incomingRingTimer = null;
     SoundService.instance.stopRingtone();
     final IncomingCall? call = _incomingCall;
     if (call != null) {
@@ -99,6 +104,8 @@ class CalyxStore extends ChangeNotifier {
   }
 
   void rejectIncomingCall() {
+    _incomingRingTimer?.cancel();
+    _incomingRingTimer = null;
     SoundService.instance.stopRingtone();
     final IncomingCall? call = _incomingCall;
     if (call == null) return;
@@ -537,6 +544,19 @@ class CalyxStore extends ChangeNotifier {
           notifyListeners();
         }
       },
+      onMessageDeleted: (String convId, String msgId) {
+        final int idx = _conversations.indexWhere((c) => c.id == convId);
+        if (idx != -1) {
+          final List<ChatMessage> msgs = List<ChatMessage>.from(
+            _conversations[idx].messages,
+          )..removeWhere((m) => m.id == msgId);
+          _conversations[idx] = _conversations[idx].copyWith(
+            messages: msgs,
+            clearPinnedMessage: _conversations[idx].pinnedMessageId == msgId,
+          );
+          notifyListeners();
+        }
+      },
       onVoiceLoungeUpdated: (ServerVoiceLounge lounge) {
         _applyServerVoiceLounge(lounge);
         notifyListeners();
@@ -607,9 +627,33 @@ class CalyxStore extends ChangeNotifier {
             offerSdp: sdp,
           );
           SoundService.instance.startIncomingRingtone();
+          if (fromId.isNotEmpty && callId.isNotEmpty) {
+            sendCallSignal(<String, dynamic>{
+              'type': 'call_ringing',
+              'toUserId': fromId,
+              'callId': callId,
+            });
+          }
+          _incomingRingTimer?.cancel();
+          _incomingRingTimer = Timer(const Duration(seconds: 40), () {
+            if (_incomingCall?.callId == callId) {
+              SoundService.instance.stopRingtone();
+              final IncomingCall missed = _incomingCall!;
+              logCall(
+                missed.caller,
+                isVideo: missed.isVideo,
+                isIncoming: true,
+                isMissed: true,
+              );
+              _incomingCall = null;
+              notifyListeners();
+            }
+          });
           notifyListeners();
         } else if (type == 'call_end' &&
             _incomingCall?.callId == signal['callId']) {
+          _incomingRingTimer?.cancel();
+          _incomingRingTimer = null;
           SoundService.instance.stopRingtone();
           final IncomingCall missed = _incomingCall!;
           logCall(
@@ -1326,6 +1370,8 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  LoungeAudioService? _loungeAudio;
+
   void _applyServerVoiceLounge(ServerVoiceLounge lounge) {
     final List<Contact> speakers = lounge.participants.map((UserAccount u) {
       final bool online =
@@ -1353,6 +1399,14 @@ class CalyxStore extends ChangeNotifier {
       listenerCount: speakers.length,
       isJoined: joined,
     );
+    if (joined && _loungeAudio != null) {
+      _loungeAudio!.syncParticipants(
+        lounge.participants.map((UserAccount u) => u.id).toList(),
+      );
+    } else if (!joined && _loungeAudio != null) {
+      _loungeAudio!.leave();
+      _loungeAudio = null;
+    }
   }
 
   Future<void> toggleVoiceLoungeJoin() async {
@@ -1373,6 +1427,19 @@ class CalyxStore extends ChangeNotifier {
       final ServerVoiceLounge updated = joining
           ? await _chatService.joinVoiceLounge(token)
           : await _chatService.leaveVoiceLounge(token);
+      if (joining && _currentUser != null) {
+        await _loungeAudio?.leave();
+        _loungeAudio = LoungeAudioService(
+          store: this,
+          myUserId: _currentUser!.id,
+        );
+        await _loungeAudio!.start(
+          updated.participants.map((UserAccount u) => u.id).toList(),
+        );
+      } else if (!joining) {
+        await _loungeAudio?.leave();
+        _loungeAudio = null;
+      }
       _applyServerVoiceLounge(updated);
       notifyListeners();
     } catch (_) {}
@@ -1839,6 +1906,11 @@ class CalyxStore extends ChangeNotifier {
       clearPinnedMessage: _conversations[idx].pinnedMessageId == messageId,
     );
     notifyListeners();
+    if (conversationId.startsWith('dm_') && _authToken != null) {
+      _chatService
+          .deleteConversationMessage(_authToken!, conversationId, messageId)
+          .catchError((_) {});
+    }
   }
 
   void forwardMessage(String targetConversationId, ChatMessage source) {

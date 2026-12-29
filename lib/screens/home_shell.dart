@@ -298,13 +298,9 @@ class _MobileChatsList extends StatelessWidget {
               InkWell(
                 onTap: () => store.setSection(AppSection.settings),
                 borderRadius: BorderRadius.circular(18),
-                child: ClipOval(
-                  child: Image.asset(
-                    'assets/avatars/you.jpg',
-                    width: 32,
-                    height: 32,
-                    fit: BoxFit.cover,
-                  ),
+                child: CalyxCircleImage(
+                  path: store.currentUserAvatarUrl,
+                  size: 32,
                 ),
               ),
             ],
@@ -347,13 +343,9 @@ class _MobileChatsList extends StatelessWidget {
                           shape: BoxShape.circle,
                           border: Border.all(color: c.cardBorder, width: 2),
                         ),
-                        child: ClipOval(
-                          child: Image.asset(
-                            'assets/avatars/you.jpg',
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.cover,
-                          ),
+                        child: CalyxCircleImage(
+                          path: store.currentUserAvatarUrl,
+                          size: 48,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -386,7 +378,7 @@ class _MobileChatsList extends StatelessWidget {
                       contact: ct,
                       radius: 25,
                       showRing: true,
-                      showOnlineDot: i == 0,
+                      showOnlineDot: true,
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -954,7 +946,7 @@ class _RightDesktopInspector extends StatelessWidget {
           const SizedBox(height: 8),
           _ParticipantRow(
             name: store.currentUser?.name ?? 'You',
-            avatar: 'assets/avatars/you.jpg',
+            avatar: store.currentUserAvatarUrl,
             micOn: !store.isMiniCallMuted,
           ),
           const SizedBox(height: 16),
@@ -1194,7 +1186,7 @@ class _ConversationListRow extends StatelessWidget {
             CalyxAvatar(
               contact: contact,
               radius: compact ? 20 : 25,
-              showOnlineDot: contact.id == 'elena',
+              showOnlineDot: !contact.isGroup,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1218,6 +1210,17 @@ class _ConversationListRow extends StatelessWidget {
                       if (contact.isVerified) ...<Widget>[
                         const SizedBox(width: 4),
                         Icon(Icons.verified_rounded, color: c.accent, size: 15),
+                      ],
+                      if (!contact.isGroup) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Text(
+                          contact.isOnline ? 'Online' : 'Offline',
+                          style: TextStyle(
+                            color: contact.isOnline ? c.accent : c.textMuted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -1302,9 +1305,7 @@ class _ParticipantRow extends StatelessWidget {
     final CalyxColors c = context.calyx;
     return Row(
       children: <Widget>[
-        ClipOval(
-          child: Image.asset(avatar, width: 28, height: 28, fit: BoxFit.cover),
-        ),
+        CalyxCircleImage(path: avatar, size: 28),
         const SizedBox(width: 10),
         Expanded(
           child: Text(

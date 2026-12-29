@@ -1,0 +1,234 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import '../data/calyx_store.dart';
+
+class LoungeAudioService {
+  LoungeAudioService({required this.store, required this.myUserId});
+
+  static const MethodChannel _permChannel = MethodChannel(
+    'calyxchat/permissions',
+  );
+
+  final CalyxStore store;
+  final String myUserId;
+
+  MediaStream? _localStream;
+  final Map<String, RTCPeerConnection> _peers = <String, RTCPeerConnection>{};
+  final Map<String, bool> _remoteDescSet = <String, bool>{};
+  final Map<String, List<RTCIceCandidate>> _pendingIce =
+      <String, List<RTCIceCandidate>>{};
+  StreamSubscription<Map<String, dynamic>>? _signalSub;
+  bool _disposed = false;
+  bool _muted = false;
+
+  bool get isMuted => _muted;
+
+  Future<void> start(List<String> initialParticipantIds) async {
+    if (_disposed) return;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _permChannel.invokeMethod<bool>(
+          'requestCallPermissions',
+          <String, dynamic>{'video': false},
+        );
+      } catch (_) {}
+    }
+    try {
+      _localStream = await navigator.mediaDevices.getUserMedia(
+        <String, dynamic>{'audio': true, 'video': false},
+      );
+    } catch (_) {
+      // Receive-only if microphone unavailable
+    }
+    if (_disposed) {
+      await _cleanupLocalStream();
+      return;
+    }
+    _signalSub = store.callSignals.listen(_handleSignal);
+    await syncParticipants(initialParticipantIds);
+  }
+
+  Future<void> syncParticipants(List<String> participantIds) async {
+    if (_disposed) return;
+    final Set<String> activeOthers = participantIds
+        .where((String id) => id.isNotEmpty && id != myUserId)
+        .toSet();
+
+    // Remove peers who left
+    final List<String> toRemove = _peers.keys
+        .where((String id) => !activeOthers.contains(id))
+        .toList();
+    for (final String id in toRemove) {
+      await _closePeer(id);
+    }
+
+    // Deterministically initiate offers to peers with higher ID
+    for (final String peerId in activeOthers) {
+      if (!_peers.containsKey(peerId) && myUserId.compareTo(peerId) < 0) {
+        await _createOfferFor(peerId);
+      }
+    }
+  }
+
+  Future<RTCPeerConnection> _createPeer(String peerId) async {
+    final RTCPeerConnection pc = await createPeerConnection(<String, dynamic>{
+      'iceServers': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'urls': <String>[
+            'stun:stun.l.google.com:19302',
+            'stun:stun1.l.google.com:19302',
+            'stun:stun.cloudflare.com:3478',
+          ],
+        },
+      ],
+    });
+    _peers[peerId] = pc;
+    _remoteDescSet[peerId] = false;
+    _pendingIce[peerId] = <RTCIceCandidate>[];
+
+    if (_localStream != null) {
+      for (final MediaStreamTrack track in _localStream!.getAudioTracks()) {
+        track.enabled = !_muted;
+        await pc.addTrack(track, _localStream!);
+      }
+    }
+
+    pc.onIceCandidate = (RTCIceCandidate candidate) {
+      if (candidate.candidate == null || _disposed) return;
+      store.sendCallSignal(<String, dynamic>{
+        'type': 'lounge_ice',
+        'toUserId': peerId,
+        'candidate': candidate.toMap(),
+      });
+    };
+
+    return pc;
+  }
+
+  Future<void> _createOfferFor(String peerId) async {
+    try {
+      final RTCPeerConnection pc = await _createPeer(peerId);
+      final RTCSessionDescription offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      store.sendCallSignal(<String, dynamic>{
+        'type': 'lounge_offer',
+        'toUserId': peerId,
+        'sdp': offer.toMap(),
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _handleSignal(Map<String, dynamic> signal) async {
+    if (_disposed) return;
+    final String? type = signal['type'] as String?;
+    final String fromId = signal['fromUserId'] as String? ?? '';
+    if (fromId.isEmpty || fromId == myUserId) return;
+
+    if (type == 'lounge_offer') {
+      final Map<String, dynamic>? sdp = signal['sdp'] as Map<String, dynamic>?;
+      if (sdp == null) return;
+      try {
+        await _closePeer(fromId);
+        final RTCPeerConnection pc = await _createPeer(fromId);
+        await pc.setRemoteDescription(
+          RTCSessionDescription(sdp['sdp'] as String?, sdp['type'] as String?),
+        );
+        _remoteDescSet[fromId] = true;
+        await _flushIce(fromId);
+        final RTCSessionDescription answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        store.sendCallSignal(<String, dynamic>{
+          'type': 'lounge_answer',
+          'toUserId': fromId,
+          'sdp': answer.toMap(),
+        });
+      } catch (_) {}
+    } else if (type == 'lounge_answer') {
+      final Map<String, dynamic>? sdp = signal['sdp'] as Map<String, dynamic>?;
+      final RTCPeerConnection? pc = _peers[fromId];
+      if (sdp != null && pc != null) {
+        try {
+          await pc.setRemoteDescription(
+            RTCSessionDescription(
+              sdp['sdp'] as String?,
+              sdp['type'] as String?,
+            ),
+          );
+          _remoteDescSet[fromId] = true;
+          await _flushIce(fromId);
+        } catch (_) {}
+      }
+    } else if (type == 'lounge_ice') {
+      final Map<String, dynamic>? candMap =
+          signal['candidate'] as Map<String, dynamic>?;
+      if (candMap == null) return;
+      final RTCIceCandidate candidate = RTCIceCandidate(
+        candMap['candidate'] as String?,
+        candMap['sdpMid'] as String?,
+        candMap['sdpMLineIndex'] as int?,
+      );
+      final RTCPeerConnection? pc = _peers[fromId];
+      if (pc != null && (_remoteDescSet[fromId] ?? false)) {
+        try {
+          await pc.addCandidate(candidate);
+        } catch (_) {}
+      } else {
+        _pendingIce
+            .putIfAbsent(fromId, () => <RTCIceCandidate>[])
+            .add(candidate);
+      }
+    }
+  }
+
+  Future<void> _flushIce(String peerId) async {
+    final RTCPeerConnection? pc = _peers[peerId];
+    final List<RTCIceCandidate>? list = _pendingIce[peerId];
+    if (pc == null || list == null) return;
+    for (final RTCIceCandidate c in list) {
+      try {
+        await pc.addCandidate(c);
+      } catch (_) {}
+    }
+    list.clear();
+  }
+
+  void setMuted(bool muted) {
+    _muted = muted;
+    if (_localStream == null) return;
+    for (final MediaStreamTrack t in _localStream!.getAudioTracks()) {
+      t.enabled = !muted;
+    }
+  }
+
+  Future<void> _closePeer(String peerId) async {
+    final RTCPeerConnection? pc = _peers.remove(peerId);
+    _remoteDescSet.remove(peerId);
+    _pendingIce.remove(peerId);
+    try {
+      await pc?.close();
+    } catch (_) {}
+  }
+
+  Future<void> _cleanupLocalStream() async {
+    try {
+      _localStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
+      await _localStream?.dispose();
+    } catch (_) {}
+    _localStream = null;
+  }
+
+  Future<void> leave() async {
+    _disposed = true;
+    await _signalSub?.cancel();
+    _signalSub = null;
+    final List<String> ids = _peers.keys.toList();
+    for (final String id in ids) {
+      await _closePeer(id);
+    }
+    await _cleanupLocalStream();
+  }
+}

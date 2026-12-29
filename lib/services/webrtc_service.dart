@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 import '../data/calyx_store.dart';
 import '../services/chat_service.dart';
 
-enum WebRtcCallState { connecting, ringing, connected, ended, error }
+enum WebRtcCallState { connecting, calling, ringing, connected, ended, error }
 
 class WebRtcCallController extends ChangeNotifier {
   static const MethodChannel _permChannel = MethodChannel(
@@ -36,6 +36,7 @@ class WebRtcCallController extends ChangeNotifier {
   RTCPeerConnection? _pc;
   MediaStream? _localStream;
   StreamSubscription<Map<String, dynamic>>? _signalSub;
+  Timer? _ringTimeoutTimer;
   final List<RTCIceCandidate> _pendingIce = <RTCIceCandidate>[];
   bool _remoteDescSet = false;
 
@@ -137,13 +138,27 @@ class WebRtcCallController extends ChangeNotifier {
         // Outgoing call: create & send offer
         final RTCSessionDescription offer = await _pc!.createOffer();
         await _pc!.setLocalDescription(offer);
-        _setState(WebRtcCallState.ringing, message: 'Ringing...');
+        _setState(WebRtcCallState.calling, message: 'Calling...');
         store.sendCallSignal(<String, dynamic>{
           'type': 'call_offer',
           'toUserId': peerId,
           'callId': callId,
           'isVideo': isVideo,
           'sdp': offer.toMap(),
+        });
+        _ringTimeoutTimer?.cancel();
+        _ringTimeoutTimer = Timer(const Duration(seconds: 40), () {
+          if (_disposed) return;
+          if (_state == WebRtcCallState.calling ||
+              _state == WebRtcCallState.ringing) {
+            store.sendCallSignal(<String, dynamic>{
+              'type': 'call_end',
+              'toUserId': peerId,
+              'callId': callId,
+              'reason': 'timeout',
+            });
+            _setState(WebRtcCallState.ended, message: 'No answer');
+          }
         });
       } else {
         // Incoming call: apply remote offer & send answer
@@ -247,7 +262,14 @@ class WebRtcCallController extends ChangeNotifier {
     if (signal['callId'] != callId) return;
 
     final String? type = signal['type'] as String?;
-    if (type == 'call_answer') {
+    if (type == 'call_ringing') {
+      if (_state == WebRtcCallState.calling ||
+          _state == WebRtcCallState.connecting) {
+        _setState(WebRtcCallState.ringing, message: 'Ringing...');
+      }
+    } else if (type == 'call_answer') {
+      _ringTimeoutTimer?.cancel();
+      _ringTimeoutTimer = null;
       final Map<String, dynamic>? sdp = signal['sdp'] as Map<String, dynamic>?;
       if (sdp != null && _pc != null) {
         await _pc!.setRemoteDescription(
@@ -273,10 +295,14 @@ class WebRtcCallController extends ChangeNotifier {
         }
       }
     } else if (type == 'call_end') {
+      _ringTimeoutTimer?.cancel();
+      _ringTimeoutTimer = null;
       final String reason = signal['reason'] as String? ?? 'ended';
       final String msg = reason == 'offline'
           ? 'User is offline'
-          : (reason == 'rejected' ? 'Call declined' : 'Call ended');
+          : (reason == 'rejected'
+                ? 'Call declined'
+                : (reason == 'timeout' ? 'No answer' : 'Call ended'));
       _setState(WebRtcCallState.ended, message: msg);
     }
   }
@@ -391,6 +417,8 @@ class WebRtcCallController extends ChangeNotifier {
   }
 
   void hangUp() {
+    _ringTimeoutTimer?.cancel();
+    _ringTimeoutTimer = null;
     store.sendCallSignal(<String, dynamic>{
       'type': 'call_end',
       'toUserId': peerId,
@@ -410,6 +438,8 @@ class WebRtcCallController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _ringTimeoutTimer?.cancel();
+    _ringTimeoutTimer = null;
     if (!kIsWeb) {
       try {
         navigator.mediaDevices.ondevicechange = null;
