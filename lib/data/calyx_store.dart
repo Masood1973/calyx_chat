@@ -769,6 +769,7 @@ class CalyxStore extends ChangeNotifier {
     bool moveToTop = true,
     bool incrementUnread = false,
   }) {
+    _conversations.removeWhere((c) => c.id == 'conv_${sc.peer.id}');
     final Conversation mapped = _mapServerConversation(sc);
     final int idx = _conversations.indexWhere((c) => c.id == mapped.id);
     if (idx != -1) {
@@ -1021,13 +1022,26 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
-  void selectContactById(String contactId) {
+  Future<void> selectContactById(String contactId) async {
     final int existing = _conversations.indexWhere(
       (c) => c.contact.id == contactId,
     );
     if (existing != -1) {
       selectConversation(_conversations[existing].id);
       return;
+    }
+    if (_authToken != null && contactId.startsWith('usr_')) {
+      try {
+        final ServerConversation sc = await _chatService.startConversation(
+          _authToken!,
+          contactId,
+        );
+        _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
+        _selectedConversationId = sc.id;
+        _activeSection = AppSection.chats;
+        notifyListeners();
+        return;
+      } catch (_) {}
     }
     final Contact? contact = _contacts
         .where((c) => c.id == contactId)
