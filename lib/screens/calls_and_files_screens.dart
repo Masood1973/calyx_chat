@@ -444,6 +444,11 @@ class _CallsScreenState extends State<CallsScreen> {
                   ),
                 ),
               ...filteredRecords.map((CallRecord rec) {
+                final Contact liveContact =
+                    store.contacts
+                        .where((Contact ct) => ct.id == rec.contact.id)
+                        .firstOrNull ??
+                    rec.contact;
                 final IconData statusIcon = rec.isRejected
                     ? Icons.phone_disabled_rounded
                     : (rec.isMissed
@@ -467,7 +472,7 @@ class _CallsScreenState extends State<CallsScreen> {
                     ),
                     child: Row(
                       children: <Widget>[
-                        CalyxAvatar(contact: rec.contact, radius: 22),
+                        CalyxAvatar(contact: liveContact, radius: 22),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(

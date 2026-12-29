@@ -796,6 +796,28 @@ class CalyxStore extends ChangeNotifier {
                   : conv,
             )
             .toList();
+        _callRecords = _callRecords
+            .map(
+              (CallRecord r) => r.contact.id == u.id
+                  ? CallRecord(
+                      id: r.id,
+                      contact: r.contact.copyWith(
+                        name: u.name,
+                        handle: u.handle,
+                        bio: u.bio.isNotEmpty ? u.bio : r.contact.bio,
+                        avatarAsset: avatar,
+                      ),
+                      timeLabel: r.timeLabel,
+                      durationLabel: r.durationLabel,
+                      isVideo: r.isVideo,
+                      isIncoming: r.isIncoming,
+                      isMissed: r.isMissed,
+                      isRejected: r.isRejected,
+                      isGroup: r.isGroup,
+                    )
+                  : r,
+            )
+            .toList();
         notifyListeners();
       },
       onCallSignal: (Map<String, dynamic> signal) {
@@ -808,19 +830,23 @@ class CalyxStore extends ChangeNotifier {
           final bool isVideo = signal['isVideo'] as bool? ?? false;
           final Map<String, dynamic> sdp =
               signal['sdp'] as Map<String, dynamic>? ?? <String, dynamic>{};
-          const List<String> avatars = <String>[
-            'assets/avatars/elena.jpg',
-            'assets/avatars/david.jpg',
-            'assets/avatars/marcus.jpg',
-            'assets/avatars/sasha.jpg',
-          ];
-          final String avatar = avatars[fromId.hashCode.abs() % avatars.length];
+          final Contact? existing = _contacts
+              .where((Contact c) => c.id == fromId)
+              .firstOrNull;
+          final UserAccount? peerAcc = fromUser != null
+              ? UserAccount.fromJson(fromUser)
+              : null;
+          final String avatar =
+              existing?.avatarAsset ??
+              (peerAcc != null
+                  ? _resolveAvatarFor(peerAcc)
+                  : 'assets/branding/app_icon_light.png');
           final Contact caller = Contact(
             id: fromId,
-            name: fromUser?['name'] as String? ?? 'Calyx User',
-            handle: fromUser?['handle'] as String? ?? '@calyx.user',
-            phone: fromUser?['email'] as String? ?? '',
-            bio: 'CalyxChat Member',
+            name: peerAcc?.name ?? existing?.name ?? 'Calyx User',
+            handle: peerAcc?.handle ?? existing?.handle ?? '@calyx.user',
+            phone: peerAcc?.email ?? existing?.phone ?? '',
+            bio: existing?.bio ?? 'CalyxChat Member',
             statusText: 'Incoming call',
             avatarAsset: avatar,
             isOnline: true,
@@ -1010,6 +1036,10 @@ class CalyxStore extends ChangeNotifier {
 
   String _resolveAvatarFor(UserAccount u) {
     if (u.avatarUrl.isNotEmpty) {
+      final int idx = u.avatarUrl.indexOf('/api/uploads/');
+      if (idx != -1) {
+        return '${_chatService.baseUrl}${u.avatarUrl.substring(idx)}';
+      }
       if (u.avatarUrl.startsWith('http://') ||
           u.avatarUrl.startsWith('https://')) {
         return u.avatarUrl;
