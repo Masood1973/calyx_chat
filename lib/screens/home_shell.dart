@@ -449,7 +449,12 @@ class _MobileChatsListState extends State<_MobileChatsList> {
       _ChatTabFilter.groups =>
         allConvs.where((Conversation cv) => cv.contact.isGroup).toList(),
       _ChatTabFilter.pinned =>
-        allConvs.where((Conversation cv) => cv.isPinned).toList(),
+        allConvs
+            .where(
+              (Conversation cv) =>
+                  cv.pinnedMessageId != null || cv.contact.isFavorite,
+            )
+            .toList(),
     };
 
     return Column(
