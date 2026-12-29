@@ -103,7 +103,6 @@ class IncomingCallBanner extends StatelessWidget {
               onPressed: onDecline,
               style: IconButton.styleFrom(backgroundColor: c.danger),
               icon: const Icon(Icons.call_end_rounded, color: Colors.white),
-              tooltip: 'Decline',
             ),
             const SizedBox(width: 8),
             IconButton.filled(
@@ -113,7 +112,6 @@ class IncomingCallBanner extends StatelessWidget {
                 incoming.isVideo ? Icons.videocam_rounded : Icons.call_rounded,
                 color: Colors.white,
               ),
-              tooltip: 'Accept',
             ),
           ],
         ),
