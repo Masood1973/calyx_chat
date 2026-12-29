@@ -2,7 +2,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/foundation.dart';
+
+import '../utils/sound_source_stub.dart'
+    if (dart.library.io) '../utils/sound_source_io.dart';
 
 class SoundService {
   SoundService._();
@@ -13,28 +15,15 @@ class SoundService {
   final AudioPlayer _sentPlayer = AudioPlayer(playerId: 'calyx_msg_sent');
   final AudioPlayer _ringPlayer = AudioPlayer(playerId: 'calyx_ring');
   bool _ringing = false;
-  bool _fxModeConfigured = false;
 
   Uint8List? _msgReceivedWav;
   Uint8List? _msgSentWav;
   Uint8List? _incomingRingWav;
   Uint8List? _outgoingRingWav;
 
-  Future<void> _ensureFxMode() async {
-    if (_fxModeConfigured) return;
-    _fxModeConfigured = true;
-    if (!kIsWeb) {
-      try {
-        await _recvPlayer.setPlayerMode(PlayerMode.lowLatency);
-        await _sentPlayer.setPlayerMode(PlayerMode.lowLatency);
-      } catch (_) {}
-    }
-  }
-
   /// Modern iOS "Rebound"-inspired crisp marimba/glassy 2-note message chime.
   Future<void> playMessageReceived() async {
     try {
-      await _ensureFxMode();
       _msgReceivedWav ??= _buildHarmonicWav(
         notes: const <_HarmonicNote>[
           _HarmonicNote(
@@ -54,18 +43,17 @@ class SoundService {
         ],
         totalMs: 550,
       );
+      final Source src = await buildWavSource('msg_recv', _msgReceivedWav!);
+      await _recvPlayer.stop();
       await _recvPlayer.setVolume(1.0);
       await _recvPlayer.setReleaseMode(ReleaseMode.stop);
-      await _recvPlayer.play(
-        BytesSource(_msgReceivedWav!, mimeType: 'audio/wav'),
-      );
+      await _recvPlayer.play(src);
     } catch (_) {}
   }
 
   /// Soft modern iOS-style marimba tap when sending a message.
   Future<void> playMessageSent() async {
     try {
-      await _ensureFxMode();
       _msgSentWav ??= _buildHarmonicWav(
         notes: const <_HarmonicNote>[
           _HarmonicNote(
@@ -85,9 +73,11 @@ class SoundService {
         ],
         totalMs: 240,
       );
+      final Source src = await buildWavSource('msg_sent', _msgSentWav!);
+      await _sentPlayer.stop();
       await _sentPlayer.setVolume(1.0);
       await _sentPlayer.setReleaseMode(ReleaseMode.stop);
-      await _sentPlayer.play(BytesSource(_msgSentWav!, mimeType: 'audio/wav'));
+      await _sentPlayer.play(src);
     } catch (_) {}
   }
 
@@ -173,12 +163,11 @@ class SoundService {
         ],
         totalMs: 2850,
       );
+      final Source src = await buildWavSource('ring_in', _incomingRingWav!);
       await _ringPlayer.stop();
       await _ringPlayer.setVolume(1.0);
       await _ringPlayer.setReleaseMode(ReleaseMode.loop);
-      await _ringPlayer.play(
-        BytesSource(_incomingRingWav!, mimeType: 'audio/wav'),
-      );
+      await _ringPlayer.play(src);
     } catch (_) {
       _ringing = false;
     }
@@ -203,12 +192,11 @@ class SoundService {
         ],
         totalMs: 2600,
       );
+      final Source src = await buildWavSource('ring_out', _outgoingRingWav!);
       await _ringPlayer.stop();
       await _ringPlayer.setVolume(1.0);
       await _ringPlayer.setReleaseMode(ReleaseMode.loop);
-      await _ringPlayer.play(
-        BytesSource(_outgoingRingWav!, mimeType: 'audio/wav'),
-      );
+      await _ringPlayer.play(src);
     } catch (_) {
       _ringing = false;
     }
