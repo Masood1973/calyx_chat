@@ -2,46 +2,61 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 
 class SoundService {
   SoundService._();
 
   static final SoundService instance = SoundService._();
 
-  final AudioPlayer _fxPlayer = AudioPlayer();
-  final AudioPlayer _ringPlayer = AudioPlayer();
+  final AudioPlayer _recvPlayer = AudioPlayer(playerId: 'calyx_msg_recv');
+  final AudioPlayer _sentPlayer = AudioPlayer(playerId: 'calyx_msg_sent');
+  final AudioPlayer _ringPlayer = AudioPlayer(playerId: 'calyx_ring');
   bool _ringing = false;
+  bool _fxModeConfigured = false;
 
   Uint8List? _msgReceivedWav;
   Uint8List? _msgSentWav;
   Uint8List? _incomingRingWav;
   Uint8List? _outgoingRingWav;
 
+  Future<void> _ensureFxMode() async {
+    if (_fxModeConfigured) return;
+    _fxModeConfigured = true;
+    if (!kIsWeb) {
+      try {
+        await _recvPlayer.setPlayerMode(PlayerMode.lowLatency);
+        await _sentPlayer.setPlayerMode(PlayerMode.lowLatency);
+      } catch (_) {}
+    }
+  }
+
   /// Modern iOS "Rebound"-inspired crisp marimba/glassy 2-note message chime.
   Future<void> playMessageReceived() async {
     try {
+      await _ensureFxMode();
       _msgReceivedWav ??= _buildHarmonicWav(
         notes: const <_HarmonicNote>[
           _HarmonicNote(
             startMs: 0,
             durationMs: 260,
             freq: 1174.66, // D6
-            volume: 0.52,
+            volume: 0.55,
             decayRate: 10.0,
           ),
           _HarmonicNote(
             startMs: 95,
             durationMs: 380,
             freq: 1760.00, // A6
-            volume: 0.55,
+            volume: 0.58,
             decayRate: 8.0,
           ),
         ],
         totalMs: 550,
       );
-      await _fxPlayer.setVolume(1.0);
-      await _fxPlayer.setReleaseMode(ReleaseMode.stop);
-      await _fxPlayer.play(
+      await _recvPlayer.setVolume(1.0);
+      await _recvPlayer.setReleaseMode(ReleaseMode.stop);
+      await _recvPlayer.play(
         BytesSource(_msgReceivedWav!, mimeType: 'audio/wav'),
       );
     } catch (_) {}
@@ -50,6 +65,7 @@ class SoundService {
   /// Soft modern iOS-style marimba tap when sending a message.
   Future<void> playMessageSent() async {
     try {
+      await _ensureFxMode();
       _msgSentWav ??= _buildHarmonicWav(
         notes: const <_HarmonicNote>[
           _HarmonicNote(
@@ -69,9 +85,9 @@ class SoundService {
         ],
         totalMs: 240,
       );
-      await _fxPlayer.setVolume(1.0);
-      await _fxPlayer.setReleaseMode(ReleaseMode.stop);
-      await _fxPlayer.play(BytesSource(_msgSentWav!, mimeType: 'audio/wav'));
+      await _sentPlayer.setVolume(1.0);
+      await _sentPlayer.setReleaseMode(ReleaseMode.stop);
+      await _sentPlayer.play(BytesSource(_msgSentWav!, mimeType: 'audio/wav'));
     } catch (_) {}
   }
 
