@@ -100,6 +100,14 @@ class _CalyxChatAppState extends State<CalyxChatApp>
                             onAccept: () {
                               final IncomingCall call = incoming;
                               _store.clearIncomingCall(accepted: true);
+                              if (call.isTransfer) {
+                                _store.sendCallSignal(<String, dynamic>{
+                                  'type': 'call_transfer_accept',
+                                  'callId': call.callId,
+                                  'peerId': call.caller.id,
+                                  'isVideo': call.isVideo,
+                                });
+                              }
                               _navigatorKey.currentState?.push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => CallScreen(

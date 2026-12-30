@@ -87,9 +87,13 @@ class IncomingCallBanner extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    incoming.isVideo
-                        ? 'Incoming HD Video Call...'
-                        : 'Incoming HD Voice Call...',
+                    incoming.isTransfer
+                        ? (incoming.isVideo
+                              ? 'Transfer Active Video Call...'
+                              : 'Transfer Active Voice Call...')
+                        : (incoming.isVideo
+                              ? 'Incoming HD Video Call...'
+                              : 'Incoming HD Voice Call...'),
                     style: TextStyle(
                       color: c.accent,
                       fontSize: 12.5,

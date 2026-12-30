@@ -22,6 +22,7 @@ class WebRtcCallController extends ChangeNotifier {
     required this.isVideo,
     required this.callId,
     this.incomingOffer,
+    this.isTransferAccept = false,
   });
 
   final CalyxStore store;
@@ -29,14 +30,17 @@ class WebRtcCallController extends ChangeNotifier {
   final bool isVideo;
   final String callId;
   final Map<String, dynamic>? incomingOffer;
+  final bool isTransferAccept;
 
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
 
   RTCPeerConnection? _pc;
   MediaStream? _localStream;
+  MediaStream? _screenStream;
   StreamSubscription<Map<String, dynamic>>? _signalSub;
   Timer? _ringTimeoutTimer;
+  Timer? _remoteReactionTimer;
   final List<RTCIceCandidate> _pendingIce = <RTCIceCandidate>[];
   bool _remoteDescSet = false;
 
@@ -45,11 +49,30 @@ class WebRtcCallController extends ChangeNotifier {
   bool _hasLocalVideo = false;
   bool _hasRemoteVideo = false;
   bool _disposed = false;
+  bool _muted = false;
+  bool _isScreenSharing = false;
+  bool _remoteScreenSharing = false;
+  bool _noiseSuppression = true;
+  bool _localHandRaised = false;
+  bool _remoteHandRaised = false;
+  String _videoEffect = 'none';
+  String _remoteVideoEffect = 'none';
+  String? _remoteReaction;
+  String? _transferStatusMessage;
 
   WebRtcCallState get state => _state;
   String? get statusMessage => _statusMessage;
   bool get hasLocalVideo => _hasLocalVideo;
   bool get hasRemoteVideo => _hasRemoteVideo;
+  bool get isScreenSharing => _isScreenSharing;
+  bool get remoteScreenSharing => _remoteScreenSharing;
+  bool get noiseSuppression => _noiseSuppression;
+  bool get localHandRaised => _localHandRaised;
+  bool get remoteHandRaised => _remoteHandRaised;
+  String get videoEffect => _videoEffect;
+  String get remoteVideoEffect => _remoteVideoEffect;
+  String? get remoteReaction => _remoteReaction;
+  String? get transferStatusMessage => _transferStatusMessage;
 
   Future<bool> _ensureAndroidCallPermissions() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
@@ -146,15 +169,19 @@ class WebRtcCallController extends ChangeNotifier {
       _signalSub = store.callSignals.listen(_handleSignal);
 
       if (incomingOffer == null) {
-        // Outgoing call: create & send offer
+        // Outgoing call or call transfer accept: create & send offer
         final RTCSessionDescription offer = await _pc!.createOffer();
         await _pc!.setLocalDescription(offer);
-        _setState(WebRtcCallState.calling, message: 'Calling...');
+        _setState(
+          WebRtcCallState.calling,
+          message: isTransferAccept ? 'Transferring call...' : 'Calling...',
+        );
         store.sendCallSignal(<String, dynamic>{
           'type': 'call_offer',
           'toUserId': peerId,
           'callId': callId,
           'isVideo': isVideo,
+          if (isTransferAccept) 'isTransfer': true,
           'sdp': offer.toMap(),
         });
         _ringTimeoutTimer?.cancel();
@@ -283,7 +310,7 @@ class WebRtcCallController extends ChangeNotifier {
         return await navigator.mediaDevices.getUserMedia(<String, dynamic>{
           'audio': <String, dynamic>{
             'echoCancellation': true,
-            'noiseSuppression': true,
+            'noiseSuppression': _noiseSuppression,
             'autoGainControl': true,
           },
           'video': <String, dynamic>{
@@ -297,7 +324,11 @@ class WebRtcCallController extends ChangeNotifier {
     }
     try {
       return await navigator.mediaDevices.getUserMedia(<String, dynamic>{
-        'audio': true,
+        'audio': <String, dynamic>{
+          'echoCancellation': true,
+          'noiseSuppression': _noiseSuppression,
+          'autoGainControl': true,
+        },
         'video': wantVideo ? <String, dynamic>{'facingMode': 'user'} : false,
       });
     } catch (_) {
@@ -352,6 +383,63 @@ class WebRtcCallController extends ChangeNotifier {
           _pendingIce.add(candidate);
         }
       }
+    } else if (type == 'call_offer' &&
+        signal['isTransfer'] == true &&
+        _pc != null) {
+      final Map<String, dynamic>? sdp = signal['sdp'] as Map<String, dynamic>?;
+      if (sdp != null) {
+        await _pc!.setRemoteDescription(
+          RTCSessionDescription(sdp['sdp'] as String?, sdp['type'] as String?),
+        );
+        _remoteDescSet = true;
+        await _flushPendingIce();
+        final RTCSessionDescription answer = await _pc!.createAnswer();
+        await _pc!.setLocalDescription(answer);
+        store.sendCallSignal(<String, dynamic>{
+          'type': 'call_answer',
+          'toUserId': peerId,
+          'callId': callId,
+          'sdp': answer.toMap(),
+        });
+        _setState(WebRtcCallState.connected);
+      }
+    } else if (type == 'call_hand_raise') {
+      _remoteHandRaised = signal['raised'] == true;
+      notifyListeners();
+    } else if (type == 'call_reaction') {
+      final String? emoji = signal['emoji'] as String?;
+      if (emoji != null && emoji.isNotEmpty) {
+        _remoteReaction = emoji;
+        notifyListeners();
+        _remoteReactionTimer?.cancel();
+        _remoteReactionTimer = Timer(const Duration(seconds: 3), () {
+          if (!_disposed && _remoteReaction == emoji) {
+            _remoteReaction = null;
+            notifyListeners();
+          }
+        });
+      }
+    } else if (type == 'call_blur_state') {
+      _remoteVideoEffect =
+          (signal['effect'] as String?) ??
+          (signal['enabled'] == true ? 'blur' : 'none');
+      notifyListeners();
+    } else if (type == 'call_screen_share') {
+      _remoteScreenSharing = signal['sharing'] == true;
+      notifyListeners();
+    } else if (type == 'call_transfer_status') {
+      final String status = signal['status'] as String? ?? '';
+      _transferStatusMessage = status == 'sent'
+          ? 'Transfer prompt sent to your other device'
+          : 'No other signed-in device is currently online';
+      notifyListeners();
+    } else if (type == 'call_transfer_completed') {
+      _ringTimeoutTimer?.cancel();
+      _ringTimeoutTimer = null;
+      _setState(
+        WebRtcCallState.ended,
+        message: 'Call transferred to your other device',
+      );
     } else if (type == 'call_end') {
       _ringTimeoutTimer?.cancel();
       _ringTimeoutTimer = null;
@@ -374,6 +462,7 @@ class WebRtcCallController extends ChangeNotifier {
   }
 
   void setMuted(bool muted) {
+    _muted = muted;
     if (_localStream == null) return;
     for (final MediaStreamTrack t in _localStream!.getAudioTracks()) {
       t.enabled = !muted;
@@ -491,6 +580,207 @@ class WebRtcCallController extends ChangeNotifier {
     }
   }
 
+  Future<bool> setScreenSharing(bool enabled) async {
+    if (_disposed) return false;
+    if (enabled == _isScreenSharing) return true;
+
+    if (enabled) {
+      try {
+        final MediaStream screen = await navigator.mediaDevices.getDisplayMedia(
+          <String, dynamic>{'video': true, 'audio': false},
+        );
+        final List<MediaStreamTrack> screenTracks = screen.getVideoTracks();
+        if (screenTracks.isEmpty) {
+          await screen.dispose();
+          return false;
+        }
+        final MediaStreamTrack screenTrack = screenTracks.first;
+        screenTrack.onEnded = () {
+          if (!_disposed && _isScreenSharing) {
+            setScreenSharing(false);
+          }
+        };
+
+        _screenStream = screen;
+        localRenderer.srcObject = screen;
+        _hasLocalVideo = true;
+
+        if (_pc != null) {
+          bool replaced = false;
+          final List<RTCRtpSender> senders = await _pc!.getSenders();
+          for (final RTCRtpSender sender in senders) {
+            if (sender.track?.kind == 'video') {
+              await sender.replaceTrack(screenTrack);
+              replaced = true;
+              break;
+            }
+          }
+          if (!replaced) {
+            await _pc!.addTrack(screenTrack, screen);
+          }
+        }
+
+        _isScreenSharing = true;
+        store.sendCallSignal(<String, dynamic>{
+          'type': 'call_screen_share',
+          'toUserId': peerId,
+          'callId': callId,
+          'sharing': true,
+        });
+        notifyListeners();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    } else {
+      try {
+        _screenStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
+        await _screenStream?.dispose();
+      } catch (_) {}
+      _screenStream = null;
+
+      final MediaStreamTrack? camTrack =
+          _localStream?.getVideoTracks().isNotEmpty == true
+          ? _localStream!.getVideoTracks().first
+          : null;
+
+      if (camTrack != null && _pc != null) {
+        final List<RTCRtpSender> senders = await _pc!.getSenders();
+        for (final RTCRtpSender sender in senders) {
+          if (sender.track?.kind == 'video') {
+            await sender.replaceTrack(camTrack);
+            break;
+          }
+        }
+      }
+
+      if (_localStream != null) {
+        localRenderer.srcObject = _localStream;
+        _hasLocalVideo = camTrack != null;
+      } else {
+        localRenderer.srcObject = null;
+        _hasLocalVideo = false;
+      }
+
+      _isScreenSharing = false;
+      store.sendCallSignal(<String, dynamic>{
+        'type': 'call_screen_share',
+        'toUserId': peerId,
+        'callId': callId,
+        'sharing': false,
+      });
+      notifyListeners();
+      return true;
+    }
+  }
+
+  Future<bool> setNoiseSuppression(bool enabled) async {
+    _noiseSuppression = enabled;
+    notifyListeners();
+    if (_localStream == null || _disposed) return true;
+
+    final List<MediaStreamTrack> audioTracks = _localStream!.getAudioTracks();
+    if (audioTracks.isEmpty) return true;
+
+    try {
+      await audioTracks.first.applyConstraints(<String, dynamic>{
+        'echoCancellation': true,
+        'noiseSuppression': enabled,
+        'autoGainControl': true,
+      });
+      return true;
+    } catch (_) {
+      // Fallback: re-acquire audio track with updated noiseSuppression constraint
+      try {
+        final MediaStream newStream = await navigator.mediaDevices.getUserMedia(
+          <String, dynamic>{
+            'audio': <String, dynamic>{
+              'echoCancellation': true,
+              'noiseSuppression': enabled,
+              'autoGainControl': true,
+            },
+            'video': false,
+          },
+        );
+        final List<MediaStreamTrack> newTracks = newStream.getAudioTracks();
+        if (newTracks.isEmpty) return false;
+        final MediaStreamTrack newTrack = newTracks.first;
+        newTrack.enabled = !_muted;
+
+        for (final MediaStreamTrack oldTrack in audioTracks) {
+          await _localStream!.removeTrack(oldTrack);
+          await oldTrack.stop();
+        }
+        await _localStream!.addTrack(newTrack);
+
+        if (_pc != null) {
+          final List<RTCRtpSender> senders = await _pc!.getSenders();
+          for (final RTCRtpSender sender in senders) {
+            if (sender.track?.kind == 'audio') {
+              await sender.replaceTrack(newTrack);
+            }
+          }
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+  }
+
+  void setHandRaised(bool raised) {
+    _localHandRaised = raised;
+    store.sendCallSignal(<String, dynamic>{
+      'type': 'call_hand_raise',
+      'toUserId': peerId,
+      'callId': callId,
+      'raised': raised,
+    });
+    notifyListeners();
+  }
+
+  void sendReaction(String emoji) {
+    store.sendCallSignal(<String, dynamic>{
+      'type': 'call_reaction',
+      'toUserId': peerId,
+      'callId': callId,
+      'emoji': emoji,
+    });
+  }
+
+  void setVideoEffect(String effect) {
+    _videoEffect = effect;
+    store.sendCallSignal(<String, dynamic>{
+      'type': 'call_blur_state',
+      'toUserId': peerId,
+      'callId': callId,
+      'enabled': effect != 'none',
+      'effect': effect,
+    });
+    notifyListeners();
+  }
+
+  void requestCallTransfer({
+    required String peerName,
+    required String peerHandle,
+    required String peerAvatar,
+  }) {
+    _transferStatusMessage = null;
+    store.sendCallSignal(<String, dynamic>{
+      'type': 'call_transfer_request',
+      'callId': callId,
+      'peerId': peerId,
+      'peerName': peerName,
+      'peerHandle': peerHandle,
+      'peerAvatar': peerAvatar,
+      'isVideo': isVideo,
+    });
+  }
+
+  void clearTransferStatus() {
+    _transferStatusMessage = null;
+  }
+
   void hangUp() {
     _ringTimeoutTimer?.cancel();
     _ringTimeoutTimer = null;
@@ -519,6 +809,8 @@ class WebRtcCallController extends ChangeNotifier {
     _disposed = true;
     _ringTimeoutTimer?.cancel();
     _ringTimeoutTimer = null;
+    _remoteReactionTimer?.cancel();
+    _remoteReactionTimer = null;
     _setKeepScreenOn(false);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
@@ -531,6 +823,10 @@ class WebRtcCallController extends ChangeNotifier {
       } catch (_) {}
     }
     _signalSub?.cancel();
+    try {
+      _screenStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
+      _screenStream?.dispose();
+    } catch (_) {}
     try {
       _localStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
       _localStream?.dispose();

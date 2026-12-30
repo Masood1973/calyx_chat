@@ -142,6 +142,10 @@ Future<void> _handleRequest(
               event['type'] == 'call_answer' ||
               event['type'] == 'call_ice' ||
               event['type'] == 'call_end' ||
+              event['type'] == 'call_hand_raise' ||
+              event['type'] == 'call_reaction' ||
+              event['type'] == 'call_blur_state' ||
+              event['type'] == 'call_screen_share' ||
               event['type'] == 'lounge_offer' ||
               event['type'] == 'lounge_answer' ||
               event['type'] == 'lounge_ice') {
@@ -163,6 +167,32 @@ Future<void> _handleRequest(
                 wsHub.sendToUser(toUserId, forwarded);
               }
             }
+          } else if (event['type'] == 'call_transfer_request') {
+            final int sentCount = wsHub.sendToOtherDevices(
+              userId,
+              socket,
+              <String, dynamic>{
+                'type': 'call_transfer_offer',
+                'callId': event['callId'],
+                'peerId': event['peerId'],
+                'peerName': event['peerName'],
+                'peerHandle': event['peerHandle'],
+                'peerAvatar': event['peerAvatar'],
+                'isVideo': event['isVideo'] == true,
+                'fromUserId': userId,
+              },
+            );
+            wsHub.sendToSocket(socket, <String, dynamic>{
+              'type': 'call_transfer_status',
+              'callId': event['callId'],
+              'status': sentCount > 0 ? 'sent' : 'no_other_device',
+              'deviceCount': sentCount,
+            });
+          } else if (event['type'] == 'call_transfer_accept') {
+            wsHub.sendToOtherDevices(userId, socket, <String, dynamic>{
+              'type': 'call_transfer_completed',
+              'callId': event['callId'],
+            });
           }
         } catch (_) {}
       },
@@ -1437,6 +1467,43 @@ class _WsHub {
         _clients.containsKey(userId) || _isActiveRecently(userId, now);
     _lastActiveAt[userId] = now;
     return !wasOnline;
+  }
+
+  void sendToSocket(WebSocket socket, Map<String, dynamic> payload) {
+    try {
+      if (socket.readyState == WebSocket.open) {
+        socket.add(jsonEncode(payload));
+      }
+    } catch (_) {}
+  }
+
+  int sendToOtherDevices(
+    String userId,
+    WebSocket excludeSocket,
+    Map<String, dynamic> payload,
+  ) {
+    final Set<WebSocket>? set = _clients[userId];
+    if (set == null || set.isEmpty) return 0;
+    final String encoded = jsonEncode(payload);
+    final List<WebSocket> dead = <WebSocket>[];
+    int sent = 0;
+    for (final WebSocket ws in set) {
+      if (identical(ws, excludeSocket)) continue;
+      try {
+        if (ws.readyState == WebSocket.open) {
+          ws.add(encoded);
+          sent++;
+        } else {
+          dead.add(ws);
+        }
+      } catch (_) {
+        dead.add(ws);
+      }
+    }
+    for (final WebSocket ws in dead) {
+      unregister(userId, ws);
+    }
+    return sent;
   }
 
   void sendToUser(String userId, Map<String, dynamic> payload) {

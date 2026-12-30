@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -59,6 +60,7 @@ class _CallScreenState extends State<CallScreen> {
 
     if (_isRealCall) {
       _elapsedSeconds = 0;
+      final bool isTransferAccept = widget.incomingCall?.isTransfer == true;
       final String callId =
           widget.incomingCall?.callId ??
           'call_${DateTime.now().microsecondsSinceEpoch}';
@@ -67,7 +69,8 @@ class _CallScreenState extends State<CallScreen> {
         peerId: widget.contact.id,
         isVideo: _mode == CallMode.video,
         callId: callId,
-        incomingOffer: widget.incomingCall?.offerSdp,
+        incomingOffer: isTransferAccept ? null : widget.incomingCall?.offerSdp,
+        isTransferAccept: isTransferAccept,
       )..addListener(_onRtcChanged);
       _rtc!.start();
       if (widget.incomingCall != null) {
@@ -92,6 +95,22 @@ class _CallScreenState extends State<CallScreen> {
 
   void _onRtcChanged() {
     if (!mounted || _rtc == null) return;
+    _screenSharing = _rtc!.isScreenSharing;
+    _handRaised = _rtc!.localHandRaised;
+    _noiseSuppression = _rtc!.noiseSuppression;
+    _backgroundBlur = _rtc!.videoEffect != 'none';
+
+    final String? transferMsg = _rtc!.transferStatusMessage;
+    if (transferMsg != null) {
+      _rtc!.clearTransferStatus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(transferMsg), duration: const Duration(seconds: 3)),
+        );
+      });
+    }
+
     if (_rtc!.state == WebRtcCallState.ringing && widget.incomingCall == null) {
       SoundService.instance.startOutgoingRingtone();
     } else if (_rtc!.state == WebRtcCallState.connected && _timer == null) {
@@ -394,10 +413,44 @@ class _CallScreenState extends State<CallScreen> {
     );
   }
 
+  Widget _applyVideoEffect(Widget child, String effect) {
+    switch (effect) {
+      case 'blur':
+        return ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5),
+          child: child,
+        );
+      case 'warm':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            1.12, 0.04, 0, 0, 8,
+            0.02, 1.04, 0, 0, 2,
+            0, 0, 0.88, 0, 0,
+            0, 0, 0, 1, 0,
+          ]),
+          child: child,
+        );
+      case 'mono':
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0, 0, 0, 1, 0,
+          ]),
+          child: child,
+        );
+      default:
+        return child;
+    }
+  }
+
   Widget _buildVideoCall(BuildContext context) {
     final CalyxColors c = context.calyx;
     final String bgAsset =
         widget.contact.hdAvatarAsset ?? widget.contact.avatarAsset;
+    final bool remoteSharing = _rtc?.remoteScreenSharing == true;
+    final String remoteEffect = _rtc?.remoteVideoEffect ?? 'none';
 
     return Scaffold(
       backgroundColor: const Color(0xFF071310),
@@ -406,10 +459,15 @@ class _CallScreenState extends State<CallScreen> {
         children: <Widget>[
           // Main HD video feed
           if (_rtc != null && _rtc!.hasRemoteVideo)
-            RTCVideoView(
-              _rtc!.remoteRenderer,
-              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-              filterQuality: FilterQuality.high,
+            _applyVideoEffect(
+              RTCVideoView(
+                _rtc!.remoteRenderer,
+                objectFit: remoteSharing
+                    ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
+                    : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                filterQuality: FilterQuality.high,
+              ),
+              remoteEffect,
             )
           else
             Image.asset(
@@ -559,12 +617,22 @@ class _CallScreenState extends State<CallScreen> {
                               fit: StackFit.expand,
                               children: <Widget>[
                                 if (_rtc != null && _rtc!.hasLocalVideo)
-                                  RTCVideoView(
-                                    _rtc!.localRenderer,
-                                    mirror: _rtc!.usingFrontCamera,
-                                    objectFit: RTCVideoViewObjectFit
-                                        .RTCVideoViewObjectFitCover,
-                                    filterQuality: FilterQuality.high,
+                                  _applyVideoEffect(
+                                    RTCVideoView(
+                                      _rtc!.localRenderer,
+                                      mirror:
+                                          !_screenSharing &&
+                                          _rtc!.usingFrontCamera,
+                                      objectFit: _screenSharing
+                                          ? RTCVideoViewObjectFit
+                                                .RTCVideoViewObjectFitContain
+                                          : RTCVideoViewObjectFit
+                                                .RTCVideoViewObjectFitCover,
+                                      filterQuality: FilterQuality.high,
+                                    ),
+                                    _screenSharing
+                                        ? 'none'
+                                        : (_rtc?.videoEffect ?? 'none'),
                                   )
                                 else if ((widget.store?.currentUserAvatarUrl ??
                                         '')
@@ -595,9 +663,9 @@ class _CallScreenState extends State<CallScreen> {
                                       color: Colors.black54,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
-                                    child: const Text(
-                                      'You',
-                                      style: TextStyle(
+                                    child: Text(
+                                      _screenSharing ? 'Screen' : 'You',
+                                      style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 10.5,
                                       ),
@@ -619,19 +687,35 @@ class _CallScreenState extends State<CallScreen> {
                   ),
                 ),
                 if (_floatingReaction != null ||
+                    _rtc?.remoteReaction != null ||
                     _handRaised ||
+                    (_rtc?.remoteHandRaised == true) ||
                     _screenSharing ||
+                    (_rtc?.remoteScreenSharing == true) ||
                     _backgroundBlur)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.only(bottom: 10, left: 16, right: 16),
                     child: Wrap(
                       spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.center,
                       children: <Widget>[
                         if (_floatingReaction != null)
                           Chip(
                             label: Text(
                               _floatingReaction!,
                               style: const TextStyle(fontSize: 20),
+                            ),
+                            backgroundColor: Colors.black54,
+                          ),
+                        if (_rtc?.remoteReaction != null)
+                          Chip(
+                            label: Text(
+                              '${widget.contact.name}: ${_rtc!.remoteReaction!}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                              ),
                             ),
                             backgroundColor: Colors.black54,
                           ),
@@ -643,6 +727,14 @@ class _CallScreenState extends State<CallScreen> {
                             ),
                             backgroundColor: Color(0xCC0E7C5B),
                           ),
+                        if (_rtc?.remoteHandRaised == true)
+                          Chip(
+                            label: Text(
+                              '✋ ${widget.contact.name} raised hand',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: const Color(0xCC0E7C5B),
+                          ),
                         if (_screenSharing)
                           const Chip(
                             label: Text(
@@ -651,11 +743,23 @@ class _CallScreenState extends State<CallScreen> {
                             ),
                             backgroundColor: Colors.black54,
                           ),
-                        if (_backgroundBlur)
-                          const Chip(
+                        if (_rtc?.remoteScreenSharing == true)
+                          Chip(
                             label: Text(
-                              '✨ Blur On',
-                              style: TextStyle(color: Colors.white),
+                              '🖥️ ${widget.contact.name} is sharing',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: Colors.black54,
+                          ),
+                        if (_backgroundBlur)
+                          Chip(
+                            label: Text(
+                              _rtc?.videoEffect == 'warm'
+                                  ? '🌅 Warm Effect'
+                                  : (_rtc?.videoEffect == 'mono'
+                                        ? '🖤 Mono Effect'
+                                        : '✨ Blur On'),
+                              style: const TextStyle(color: Colors.white),
                             ),
                             backgroundColor: Colors.black54,
                           ),
@@ -758,6 +862,7 @@ class _CallScreenState extends State<CallScreen> {
                         (String emoji) => InkWell(
                           onTap: () {
                             Navigator.of(ctx).pop();
+                            _rtc?.sendReaction(emoji);
                             setState(() => _floatingReaction = emoji);
                             Future<void>.delayed(
                               const Duration(seconds: 3),
@@ -788,9 +893,21 @@ class _CallScreenState extends State<CallScreen> {
                     style: TextStyle(color: c.textPrimary),
                   ),
                   value: _screenSharing,
-                  onChanged: (bool v) {
-                    setSheetState(() {});
-                    setState(() => _screenSharing = v);
+                  onChanged: (bool v) async {
+                    if (_rtc != null) {
+                      final bool ok = await _rtc!.setScreenSharing(v);
+                      if (!ok && mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Screen sharing was cancelled or unavailable'),
+                          ),
+                        );
+                      }
+                      if (bCtx.mounted) setSheetState(() {});
+                    } else {
+                      setSheetState(() {});
+                      setState(() => _screenSharing = v);
+                    }
                   },
                 ),
                 SwitchListTile(
@@ -801,10 +918,39 @@ class _CallScreenState extends State<CallScreen> {
                   ),
                   value: _backgroundBlur,
                   onChanged: (bool v) {
+                    final String nextEffect = v ? 'blur' : 'none';
+                    _rtc?.setVideoEffect(nextEffect);
                     setSheetState(() {});
                     setState(() => _backgroundBlur = v);
                   },
                 ),
+                if (_backgroundBlur)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      children: <MapEntry<String, String>>[
+                        const MapEntry<String, String>('blur', '✨ Blur'),
+                        const MapEntry<String, String>('warm', '🌅 Warm'),
+                        const MapEntry<String, String>('mono', '🖤 Mono'),
+                      ].map((MapEntry<String, String> e) {
+                        final String current = _rtc?.videoEffect ?? 'blur';
+                        final bool selected = current == e.key;
+                        return ChoiceChip(
+                          label: Text(e.value),
+                          selected: selected,
+                          onSelected: (_) {
+                            _rtc?.setVideoEffect(e.key);
+                            setSheetState(() {});
+                            setState(() {});
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ),
                 SwitchListTile(
                   secondary: Icon(Icons.front_hand_rounded, color: c.accent),
                   title: Text(
@@ -813,6 +959,7 @@ class _CallScreenState extends State<CallScreen> {
                   ),
                   value: _handRaised,
                   onChanged: (bool v) {
+                    _rtc?.setHandRaised(v);
                     setSheetState(() {});
                     setState(() => _handRaised = v);
                   },
@@ -824,9 +971,14 @@ class _CallScreenState extends State<CallScreen> {
                     style: TextStyle(color: c.textPrimary),
                   ),
                   value: _noiseSuppression,
-                  onChanged: (bool v) {
-                    setSheetState(() {});
-                    setState(() => _noiseSuppression = v);
+                  onChanged: (bool v) async {
+                    if (_rtc != null) {
+                      await _rtc!.setNoiseSuppression(v);
+                      if (bCtx.mounted) setSheetState(() {});
+                    } else {
+                      setSheetState(() {});
+                      setState(() => _noiseSuppression = v);
+                    }
                   },
                 ),
                 ListTile(
@@ -841,13 +993,21 @@ class _CallScreenState extends State<CallScreen> {
                   ),
                   onTap: () {
                     Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Call transfer ready — open CalyxChat on your target device to hand off',
+                    if (_rtc != null) {
+                      _rtc!.requestCallTransfer(
+                        peerName: widget.contact.name,
+                        peerHandle: widget.contact.handle,
+                        peerAvatar: widget.contact.avatarAsset,
+                      );
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Call transfer is available during live calls',
+                          ),
                         ),
-                      ),
-                    );
+                      );
+                    }
                   },
                 ),
               ],

@@ -706,6 +706,13 @@ class ChatService {
                     type == 'call_answer' ||
                     type == 'call_ice' ||
                     type == 'call_end' ||
+                    type == 'call_hand_raise' ||
+                    type == 'call_reaction' ||
+                    type == 'call_blur_state' ||
+                    type == 'call_screen_share' ||
+                    type == 'call_transfer_offer' ||
+                    type == 'call_transfer_status' ||
+                    type == 'call_transfer_completed' ||
                     type == 'lounge_offer' ||
                     type == 'lounge_answer' ||
                     type == 'lounge_ice') &&

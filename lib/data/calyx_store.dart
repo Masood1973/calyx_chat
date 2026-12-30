@@ -19,12 +19,14 @@ class IncomingCall {
     required this.caller,
     required this.isVideo,
     required this.offerSdp,
+    this.isTransfer = false,
   });
 
   final String callId;
   final Contact caller;
   final bool isVideo;
   final Map<String, dynamic> offerSdp;
+  final bool isTransfer;
 }
 
 class CalyxStore extends ChangeNotifier {
@@ -822,6 +824,55 @@ class CalyxStore extends ChangeNotifier {
       },
       onCallSignal: (Map<String, dynamic> signal) {
         final String? type = signal['type'] as String?;
+        if (type == 'call_transfer_offer') {
+          final String callId = signal['callId'] as String? ?? '';
+          final String peerId = signal['peerId'] as String? ?? '';
+          final bool isVideo = signal['isVideo'] as bool? ?? false;
+          final Contact? existing = _contacts
+              .where((Contact c) => c.id == peerId)
+              .firstOrNull;
+          final String peerName =
+              (signal['peerName'] as String?)?.isNotEmpty == true
+                  ? signal['peerName'] as String
+                  : (existing?.name ?? 'Calyx User');
+          final String peerHandle =
+              (signal['peerHandle'] as String?)?.isNotEmpty == true
+                  ? signal['peerHandle'] as String
+                  : (existing?.handle ?? '@calyx.user');
+          final String peerAvatar =
+              (signal['peerAvatar'] as String?)?.isNotEmpty == true
+                  ? signal['peerAvatar'] as String
+                  : (existing?.avatarAsset ??
+                      'assets/branding/app_icon_light.png');
+          final Contact peer = Contact(
+            id: peerId,
+            name: peerName,
+            handle: peerHandle,
+            phone: existing?.phone ?? '',
+            bio: existing?.bio ?? 'CalyxChat Member',
+            statusText: 'Call Transfer',
+            avatarAsset: peerAvatar,
+            isOnline: true,
+            isVerified: true,
+            lastActiveLabel: 'Online',
+          );
+          _incomingCall = IncomingCall(
+            callId: callId,
+            caller: peer,
+            isVideo: isVideo,
+            offerSdp: const <String, dynamic>{},
+            isTransfer: true,
+          );
+          notifyListeners();
+          _callSignalController.add(signal);
+          return;
+        }
+        if (type == 'call_offer' &&
+            signal['isTransfer'] == true &&
+            _inActiveCall) {
+          _callSignalController.add(signal);
+          return;
+        }
         if (type == 'call_offer') {
           final Map<String, dynamic>? fromUser =
               signal['fromUser'] as Map<String, dynamic>?;
