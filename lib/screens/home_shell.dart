@@ -2135,7 +2135,7 @@ class _HomeTabView extends StatelessWidget {
             const CalyxBrandLogo(iconSize: 30, showWordmark: false),
             const SizedBox(width: 10),
             Text(
-              'Home',
+              'CalyxChat',
               style: TextStyle(
                 color: c.textPrimary,
                 fontSize: 22,
