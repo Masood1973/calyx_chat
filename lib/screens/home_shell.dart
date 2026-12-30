@@ -2132,17 +2132,7 @@ class _HomeTabView extends StatelessWidget {
         // Top Bar: Logo + Home + Search / Bell / Avatar
         Row(
           children: <Widget>[
-            const CalyxBrandLogo(iconSize: 30, showWordmark: false),
-            const SizedBox(width: 10),
-            Text(
-              'CalyxChat',
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.4,
-              ),
-            ),
+            const CalyxBrandLogo(iconSize: 30, fontSize: 22),
             const Spacer(),
             IconButton(
               onPressed: store.toggleThemeMode,
