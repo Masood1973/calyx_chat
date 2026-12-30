@@ -233,49 +233,68 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 // Storage & Data bar
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: c.cardBorder),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Text(
-                            'Storage & Data',
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
+                Builder(
+                  builder: (BuildContext bCtx) {
+                    final AppStorageStats stats = store.computeStorageStats();
+                    final double ratio = (stats.totalBytes / stats.quotaBytes)
+                        .clamp(0.02, 1.0);
+                    return InkWell(
+                      onTap: () => _showStorageAndDataSheet(context, store),
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Text(
+                                  'Storage & Data',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  '${CalyxStore.formatBytes(stats.totalBytes)} / 5.0 GB',
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: c.textMuted,
+                                ),
+                              ],
                             ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '1.2 GB / 5.0 GB',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 6,
+                                backgroundColor: c.surfaceElevated,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  c.accent,
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: 0.24,
-                          minHeight: 6,
-                          backgroundColor: c.surfaceElevated,
-                          valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 18),
                 const _SectionHeader(label: 'CONNECTION'),
@@ -293,7 +312,7 @@ class SettingsScreen extends StatelessWidget {
                     _SelectorRow(
                       icon: Icons.waving_hand_outlined,
                       title: 'Welcome Screen',
-                      subtitle: 'View onboarding & app overview',
+                      subtitle: 'App overview, pages showcase & share with friends',
                       valueLabel: '',
                       onTap: store.openOnboarding,
                     ),
@@ -304,6 +323,263 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _showStorageAndDataSheet(
+    BuildContext context,
+    CalyxStore store,
+  ) async {
+    final CalyxColors c = context.calyx;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext sCtx, StateSetter setSheetState) {
+          final AppStorageStats stats = store.computeStorageStats();
+          final double ratio = (stats.totalBytes / stats.quotaBytes).clamp(
+            0.01,
+            1.0,
+          );
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.72,
+            minChildSize: 0.45,
+            maxChildSize: 0.92,
+            builder: (_, ScrollController scrollCtrl) => ListView(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Icon(Icons.storage_rounded, color: c.accent),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Storage & Data Usage',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: Icon(Icons.close_rounded, color: c.textSecondary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Text(
+                            CalyxStore.formatBytes(stats.totalBytes),
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'used of 5.0 GB',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 8,
+                          backgroundColor: c.surface,
+                          valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'STORAGE BREAKDOWN',
+                  style: TextStyle(
+                    color: c.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _StorageCategoryRow(
+                  icon: Icons.photo_library_rounded,
+                  color: Colors.purpleAccent,
+                  label: 'Photos & Videos (${stats.mediaCount})',
+                  sizeLabel: CalyxStore.formatBytes(stats.mediaBytes),
+                ),
+                _StorageCategoryRow(
+                  icon: Icons.description_rounded,
+                  color: Colors.blueAccent,
+                  label: 'Documents & Files (${stats.docCount})',
+                  sizeLabel: CalyxStore.formatBytes(stats.docBytes),
+                ),
+                _StorageCategoryRow(
+                  icon: Icons.audiotrack_rounded,
+                  color: Colors.orangeAccent,
+                  label: 'Voice Notes & Audio (${stats.voiceCount})',
+                  sizeLabel: CalyxStore.formatBytes(stats.voiceBytes),
+                ),
+                _StorageCategoryRow(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  color: c.accent,
+                  label: 'Messages & App Cache (${stats.messageCount} msgs)',
+                  sizeLabel: CalyxStore.formatBytes(stats.cacheBytes),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    Text(
+                      'RECENTLY USED DATA',
+                      style: TextStyle(
+                        color: c.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () {
+                        store.clearAppCache();
+                        setSheetState(() {});
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Cleared cached media & data'),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.cleaning_services_rounded, size: 16),
+                      label: const Text('Clear Cache'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (stats.recentItems.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    child: Center(
+                      child: Text(
+                        'No recent media or files cached yet.',
+                        style: TextStyle(color: c.textSecondary, fontSize: 13),
+                      ),
+                    ),
+                  )
+                else
+                  ...stats.recentItems.map(
+                    (RecentDataUsageItem item) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: c.accent.withValues(alpha: 0.14),
+                        child: Icon(
+                          item.category == 'Audio'
+                              ? Icons.audiotrack_rounded
+                              : (item.category == 'Document'
+                                    ? Icons.description_rounded
+                                    : Icons.image_rounded),
+                          size: 17,
+                          color: c.accent,
+                        ),
+                      ),
+                      title: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        item.subtitle,
+                        style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+                      ),
+                      trailing: Text(
+                        CalyxStore.formatBytes(item.sizeBytes),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StorageCategoryRow extends StatelessWidget {
+  const _StorageCategoryRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.sizeLabel,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String sizeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, color: color, size: 19),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: c.textPrimary, fontSize: 13),
+            ),
+          ),
+          Text(
+            sizeLabel,
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

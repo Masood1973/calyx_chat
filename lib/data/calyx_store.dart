@@ -2936,4 +2936,172 @@ class CalyxStore extends ChangeNotifier {
       ),
     ];
   }
+
+  static int _parseSizeBytes(String? label) {
+    if (label == null || label.trim().isEmpty) return 0;
+    final RegExpMatch? m = RegExp(
+      r'([\d.]+)\s*(B|KB|MB|GB)',
+      caseSensitive: false,
+    ).firstMatch(label);
+    if (m == null) return 0;
+    final double val = double.tryParse(m.group(1)!) ?? 0;
+    return switch (m.group(2)!.toUpperCase()) {
+      'GB' => (val * 1024 * 1024 * 1024).round(),
+      'MB' => (val * 1024 * 1024).round(),
+      'KB' => (val * 1024).round(),
+      _ => val.round(),
+    };
+  }
+
+  static String formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  AppStorageStats computeStorageStats() {
+    int mediaBytes = 0;
+    int docBytes = 0;
+    int voiceBytes = 0;
+    int messageBytes = 0;
+    int mediaCount = 0;
+    int docCount = 0;
+    int voiceCount = 0;
+    int messageCount = 0;
+    final List<RecentDataUsageItem> recent = <RecentDataUsageItem>[];
+
+    for (final Conversation conv in _conversations) {
+      for (final ChatMessage msg in conv.messages) {
+        messageCount++;
+        final int parsed = _parseSizeBytes(msg.fileSize);
+        if (msg.type == MessageType.image || msg.type == MessageType.video) {
+          final int sz = parsed > 0 ? parsed : 380 * 1024;
+          mediaBytes += sz;
+          mediaCount++;
+          recent.add(
+            RecentDataUsageItem(
+              title: msg.fileName ?? (msg.type == MessageType.video ? 'Video clip' : 'Photo'),
+              subtitle: '${conv.contact.name} · ${msg.timestamp}',
+              sizeBytes: sz,
+              category: 'Media',
+            ),
+          );
+        } else if (msg.type == MessageType.file) {
+          final int sz = parsed > 0 ? parsed : 160 * 1024;
+          docBytes += sz;
+          docCount++;
+          recent.add(
+            RecentDataUsageItem(
+              title: msg.fileName ?? 'Document',
+              subtitle: '${conv.contact.name} · ${msg.timestamp}',
+              sizeBytes: sz,
+              category: 'Document',
+            ),
+          );
+        } else if (msg.type == MessageType.voiceNote) {
+          final int sz = parsed > 0 ? parsed : 64 * 1024;
+          voiceBytes += sz;
+          voiceCount++;
+          recent.add(
+            RecentDataUsageItem(
+              title: 'Voice Note (${msg.voiceDuration ?? '0:05'})',
+              subtitle: '${conv.contact.name} · ${msg.timestamp}',
+              sizeBytes: sz,
+              category: 'Audio',
+            ),
+          );
+        } else {
+          messageBytes += msg.text.length * 2 + 256;
+        }
+      }
+    }
+
+    for (final SharedMediaItem item in _sharedMedia) {
+      final int sz = _parseSizeBytes(item.sizeLabel);
+      if (item.isDocument) {
+        docBytes += sz;
+        docCount++;
+      } else {
+        mediaBytes += sz;
+        mediaCount++;
+      }
+      recent.add(
+        RecentDataUsageItem(
+          title: item.title,
+          subtitle: 'Shared · ${item.dateLabel}',
+          sizeBytes: sz,
+          category: item.isDocument ? 'Document' : 'Media',
+        ),
+      );
+    }
+
+    final int cacheBytes =
+        messageBytes + (_callRecords.length * 1024) + (_channels.length * 4096);
+    final int totalBytes = mediaBytes + docBytes + voiceBytes + cacheBytes;
+
+    return AppStorageStats(
+      totalBytes: totalBytes,
+      quotaBytes: 5 * 1024 * 1024 * 1024,
+      mediaBytes: mediaBytes,
+      mediaCount: mediaCount,
+      docBytes: docBytes,
+      docCount: docCount,
+      voiceBytes: voiceBytes,
+      voiceCount: voiceCount,
+      cacheBytes: cacheBytes,
+      messageCount: messageCount,
+      recentItems: recent.reversed.take(15).toList(),
+    );
+  }
+
+  void clearAppCache() {
+    _sharedMedia.clear();
+    notifyListeners();
+  }
 }
+
+class RecentDataUsageItem {
+  const RecentDataUsageItem({
+    required this.title,
+    required this.subtitle,
+    required this.sizeBytes,
+    required this.category,
+  });
+
+  final String title;
+  final String subtitle;
+  final int sizeBytes;
+  final String category;
+}
+
+class AppStorageStats {
+  const AppStorageStats({
+    required this.totalBytes,
+    required this.quotaBytes,
+    required this.mediaBytes,
+    required this.mediaCount,
+    required this.docBytes,
+    required this.docCount,
+    required this.voiceBytes,
+    required this.voiceCount,
+    required this.cacheBytes,
+    required this.messageCount,
+    required this.recentItems,
+  });
+
+  final int totalBytes;
+  final int quotaBytes;
+  final int mediaBytes;
+  final int mediaCount;
+  final int docBytes;
+  final int docCount;
+  final int voiceBytes;
+  final int voiceCount;
+  final int cacheBytes;
+  final int messageCount;
+  final List<RecentDataUsageItem> recentItems;
+}
+
