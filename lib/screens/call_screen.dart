@@ -416,9 +416,35 @@ class _CallScreenState extends State<CallScreen> {
   Widget _applyVideoEffect(Widget child, String effect) {
     switch (effect) {
       case 'blur':
-        return ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5),
-          child: child,
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            child,
+            Positioned.fill(
+              child: ClipPath(
+                clipper: const _PortraitCutoutClipper(
+                  widthFactor: 0.46,
+                  heightFactor: 0.58,
+                ),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                  child: const ColoredBox(color: Colors.transparent),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: ClipPath(
+                clipper: const _PortraitCutoutClipper(
+                  widthFactor: 0.62,
+                  heightFactor: 0.72,
+                ),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: const ColoredBox(color: Colors.transparent),
+                ),
+              ),
+            ),
+          ],
         );
       case 'warm':
         return ColorFiltered(
@@ -1281,3 +1307,31 @@ class _CallActionCircle extends StatelessWidget {
     );
   }
 }
+
+class _PortraitCutoutClipper extends CustomClipper<Path> {
+  const _PortraitCutoutClipper({
+    required this.widthFactor,
+    required this.heightFactor,
+  });
+
+  final double widthFactor;
+  final double heightFactor;
+
+  @override
+  Path getClip(Size size) {
+    final Path outer = Path()..addRect(Offset.zero & size);
+    final Rect oval = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height * 0.48),
+      width: size.width * widthFactor,
+      height: size.height * heightFactor,
+    );
+    final Path cutout = Path()..addOval(oval);
+    return Path.combine(PathOperation.difference, outer, cutout);
+  }
+
+  @override
+  bool shouldReclip(_PortraitCutoutClipper oldClipper) =>
+      oldClipper.widthFactor != widthFactor ||
+      oldClipper.heightFactor != heightFactor;
+}
+
