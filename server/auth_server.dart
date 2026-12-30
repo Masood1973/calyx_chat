@@ -1105,8 +1105,13 @@ Future<void> _handleRequest(
       final String? fileUrl = body?['fileUrl'] as String?;
       final String? mimeType = body?['mimeType'] as String?;
       final String? voiceDuration = body?['voiceDuration'] as String?;
+      final bool isViewOnce = body?['isViewOnce'] == true;
+      final Map<String, dynamic>? meta =
+          body?['meta'] is Map<String, dynamic>
+          ? Map<String, dynamic>.from(body!['meta'] as Map<String, dynamic>)
+          : null;
 
-      if (text.isEmpty && fileUrl == null) {
+      if (text.isEmpty && fileUrl == null && meta == null) {
         await _sendJson(
           request.response,
           HttpStatus.badRequest,
@@ -1147,6 +1152,8 @@ Future<void> _handleRequest(
         fileUrl: fileUrl,
         mimeType: mimeType,
         voiceDuration: voiceDuration,
+        isViewOnce: isViewOnce,
+        meta: meta,
       );
 
       for (final String uid in participants) {
@@ -1918,6 +1925,8 @@ class _AuthStorage {
     String? fileUrl,
     String? mimeType,
     String? voiceDuration,
+    bool isViewOnce = false,
+    Map<String, dynamic>? meta,
   }) {
     final Map<String, dynamic> conv = findConversationById(convId)!;
     final DateTime now = DateTime.now().toUtc();
@@ -1940,6 +1949,8 @@ class _AuthStorage {
       if (fileUrl != null) 'fileUrl': fileUrl,
       if (mimeType != null) 'mimeType': mimeType,
       if (voiceDuration != null) 'voiceDuration': voiceDuration,
+      if (isViewOnce) 'isViewOnce': true,
+      if (meta != null) 'meta': meta,
       'timestamp': '$hour12:$minute $amPm',
       'createdAt': now.toIso8601String(),
     };

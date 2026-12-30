@@ -1129,7 +1129,18 @@ class CalyxStore extends ChangeNotifier {
         'video' => MessageType.video,
         'voiceNote' => MessageType.voiceNote,
         'file' => MessageType.file,
+        'location' => MessageType.location,
+        'contactCard' => MessageType.contactCard,
+        'poll' => MessageType.poll,
+        'event' => MessageType.event,
         _ => MessageType.text,
+      };
+      final Map<String, dynamic>? meta = m.meta;
+      final List<String> pollOpts = meta?['pollOptions'] is List<dynamic>
+          ? (meta!['pollOptions'] as List<dynamic>).map((e) => '$e').toList()
+          : const <String>[];
+      final Map<String, int> pollVotes = <String, int>{
+        for (final String opt in pollOpts) opt: 0,
       };
       final String? resolvedUrl = m.fileUrl == null
           ? null
@@ -1150,6 +1161,14 @@ class CalyxStore extends ChangeNotifier {
         fileUrl: resolvedUrl,
         mimeType: m.mimeType,
         voiceDuration: m.voiceDuration,
+        isViewOnce: m.isViewOnce,
+        pollOptions: pollOpts,
+        pollVotes: pollVotes,
+        eventDateTime: meta?['eventDateTime'] as String?,
+        eventRsvpStatus: meta?['eventRsvpStatus'] as String?,
+        locationLabel: meta?['locationLabel'] as String?,
+        sharedContactName: meta?['sharedContactName'] as String?,
+        sharedContactPhone: meta?['sharedContactPhone'] as String?,
         waveform: msgType == MessageType.voiceNote
             ? const <double>[
                 0.28,
@@ -1439,6 +1458,7 @@ class CalyxStore extends ChangeNotifier {
     required String fileName,
     required List<int> bytes,
     String mimeType = 'application/octet-stream',
+    bool isViewOnce = false,
   }) async {
     final String? token = _authToken;
     if (token == null) {
@@ -1460,6 +1480,7 @@ class CalyxStore extends ChangeNotifier {
         fileSize: uploaded.fileSize,
         fileUrl: uploaded.url,
         mimeType: uploaded.mimeType,
+        isViewOnce: isViewOnce,
       );
     } catch (e) {
       if (e.toString().contains('Authentication required')) {
@@ -1476,6 +1497,7 @@ class CalyxStore extends ChangeNotifier {
     required List<int> bytes,
     required String durationLabel,
     String mimeType = 'audio/webm',
+    bool isViewOnce = false,
   }) async {
     final String? token = _authToken;
     if (token == null) {
@@ -1498,6 +1520,7 @@ class CalyxStore extends ChangeNotifier {
         fileUrl: uploaded.url,
         mimeType: uploaded.mimeType,
         voiceDuration: durationLabel,
+        isViewOnce: isViewOnce,
       );
     } catch (e) {
       if (e.toString().contains('Authentication required')) {
@@ -2079,8 +2102,22 @@ class CalyxStore extends ChangeNotifier {
   void sendPollMessage(
     String conversationId,
     String question,
-    List<String> options,
-  ) {
+    List<String> options, {
+    bool isViewOnce = false,
+  }) {
+    if (_authToken != null && conversationId.startsWith('dm_')) {
+      _chatService
+          .sendMessage(
+            _authToken!,
+            conversationId: conversationId,
+            text: question,
+            type: 'poll',
+            isViewOnce: isViewOnce,
+            meta: <String, dynamic>{'pollOptions': options},
+          )
+          .catchError((_) => ServerMessage.fromJson(const <String, dynamic>{}));
+      return;
+    }
     final Map<String, int> initialVotes = <String, int>{
       for (final String opt in options) opt: 0,
     };
@@ -2093,6 +2130,7 @@ class CalyxStore extends ChangeNotifier {
         text: question,
         timestamp: _formattedNow(),
         isMe: true,
+        isViewOnce: isViewOnce,
         type: MessageType.poll,
         pollOptions: options,
         pollVotes: initialVotes,
@@ -2116,8 +2154,25 @@ class CalyxStore extends ChangeNotifier {
   void sendEventMessage(
     String conversationId,
     String title,
-    String dateTimeLabel,
-  ) {
+    String dateTimeLabel, {
+    bool isViewOnce = false,
+  }) {
+    if (_authToken != null && conversationId.startsWith('dm_')) {
+      _chatService
+          .sendMessage(
+            _authToken!,
+            conversationId: conversationId,
+            text: title,
+            type: 'event',
+            isViewOnce: isViewOnce,
+            meta: <String, dynamic>{
+              'eventDateTime': dateTimeLabel,
+              'eventRsvpStatus': 'Going',
+            },
+          )
+          .catchError((_) => ServerMessage.fromJson(const <String, dynamic>{}));
+      return;
+    }
     _appendLocalMessage(
       conversationId,
       ChatMessage(
@@ -2127,6 +2182,7 @@ class CalyxStore extends ChangeNotifier {
         text: title,
         timestamp: _formattedNow(),
         isMe: true,
+        isViewOnce: isViewOnce,
         type: MessageType.event,
         eventDateTime: dateTimeLabel,
         eventRsvpStatus: 'Going',
@@ -2145,7 +2201,24 @@ class CalyxStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void sendLocationMessage(String conversationId, String locationLabel) {
+  void sendLocationMessage(
+    String conversationId,
+    String locationLabel, {
+    bool isViewOnce = false,
+  }) {
+    if (_authToken != null && conversationId.startsWith('dm_')) {
+      _chatService
+          .sendMessage(
+            _authToken!,
+            conversationId: conversationId,
+            text: locationLabel,
+            type: 'location',
+            isViewOnce: isViewOnce,
+            meta: <String, dynamic>{'locationLabel': locationLabel},
+          )
+          .catchError((_) => ServerMessage.fromJson(const <String, dynamic>{}));
+      return;
+    }
     _appendLocalMessage(
       conversationId,
       ChatMessage(
@@ -2155,13 +2228,38 @@ class CalyxStore extends ChangeNotifier {
         text: locationLabel,
         timestamp: _formattedNow(),
         isMe: true,
+        isViewOnce: isViewOnce,
         type: MessageType.location,
         locationLabel: locationLabel,
       ),
     );
   }
 
-  void sendContactCardMessage(String conversationId, Contact contact) {
+  void sendContactCardMessage(
+    String conversationId,
+    Contact contact, {
+    String? fullDetails,
+    bool isViewOnce = false,
+  }) {
+    final String details =
+        fullDetails ??
+        (contact.phone.isNotEmpty ? contact.phone : contact.handle);
+    if (_authToken != null && conversationId.startsWith('dm_')) {
+      _chatService
+          .sendMessage(
+            _authToken!,
+            conversationId: conversationId,
+            text: contact.name,
+            type: 'contactCard',
+            isViewOnce: isViewOnce,
+            meta: <String, dynamic>{
+              'sharedContactName': contact.name,
+              'sharedContactPhone': details,
+            },
+          )
+          .catchError((_) => ServerMessage.fromJson(const <String, dynamic>{}));
+      return;
+    }
     _appendLocalMessage(
       conversationId,
       ChatMessage(
@@ -2171,13 +2269,23 @@ class CalyxStore extends ChangeNotifier {
         text: contact.name,
         timestamp: _formattedNow(),
         isMe: true,
+        isViewOnce: isViewOnce,
         type: MessageType.contactCard,
         sharedContactName: contact.name,
-        sharedContactPhone: contact.phone.isNotEmpty
-            ? contact.phone
-            : contact.handle,
+        sharedContactPhone: details,
       ),
     );
+  }
+
+  void markViewOnceOpened(String conversationId, String messageId) {
+    final int idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) return;
+    final List<ChatMessage> msgs = _conversations[idx].messages.map((m) {
+      if (m.id != messageId) return m;
+      return m.copyWith(viewOnceOpened: true);
+    }).toList();
+    _conversations[idx] = _conversations[idx].copyWith(messages: msgs);
+    notifyListeners();
   }
 
   void toggleMessageReaction(

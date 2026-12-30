@@ -23,6 +23,8 @@ class ServerMessage {
     this.fileUrl,
     this.mimeType,
     this.voiceDuration,
+    this.isViewOnce = false,
+    this.meta,
   });
 
   factory ServerMessage.fromJson(Map<String, dynamic> json) {
@@ -40,6 +42,10 @@ class ServerMessage {
       fileUrl: json['fileUrl'] as String?,
       mimeType: json['mimeType'] as String?,
       voiceDuration: json['voiceDuration'] as String?,
+      isViewOnce: json['isViewOnce'] == true,
+      meta: json['meta'] is Map<String, dynamic>
+          ? Map<String, dynamic>.from(json['meta'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -56,6 +62,8 @@ class ServerMessage {
   final String? fileUrl;
   final String? mimeType;
   final String? voiceDuration;
+  final bool isViewOnce;
+  final Map<String, dynamic>? meta;
 }
 
 class UploadedFileResult {
@@ -361,6 +369,8 @@ class ChatService {
     String? fileUrl,
     String? mimeType,
     String? voiceDuration,
+    bool isViewOnce = false,
+    Map<String, dynamic>? meta,
   }) async {
     final http.Response res = await _client
         .post(
@@ -380,6 +390,8 @@ class ChatService {
             if (fileUrl != null) 'fileUrl': fileUrl,
             if (mimeType != null) 'mimeType': mimeType,
             if (voiceDuration != null) 'voiceDuration': voiceDuration,
+            if (isViewOnce) 'isViewOnce': true,
+            if (meta != null) 'meta': meta,
           }),
         )
         .timeout(const Duration(seconds: 8));

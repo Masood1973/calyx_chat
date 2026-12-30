@@ -215,42 +215,148 @@ class _ChatDetailViewState extends State<ChatDetailView> {
     _scrollToBottom();
   }
 
+  static const MethodChannel _mediaChannel = MethodChannel('calyxchat/media');
+
   Future<void> _showLocationDialog() async {
     final CalyxColors c = context.calyx;
     final TextEditingController ctrl = TextEditingController(
-      text: 'Current Location (Live Share · 15 min)',
+      text: 'Fetching current GPS location...',
     );
+    bool isLive = false;
+    String liveDuration = '15 min';
+    bool loadingGps = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
     await showDialog<void>(
       context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        backgroundColor: c.surface,
-        title: Text('Share Location', style: TextStyle(color: c.textPrimary)),
-        content: TextField(
-          controller: ctrl,
-          style: TextStyle(color: c.textPrimary),
-          decoration: const InputDecoration(labelText: 'Location / Address'),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final String loc = ctrl.text.trim();
-              if (loc.isNotEmpty) {
-                widget.store.sendLocationMessage(widget.conversation.id, loc);
-                _scrollToBottom();
-              }
-              Navigator.of(ctx).pop();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: c.accent,
-              foregroundColor: Colors.white,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext dCtx, StateSetter setDialogState) {
+          if (loadingGps) {
+            loadingGps = false;
+            _mediaChannel
+                .invokeMapMethod<String, dynamic>('getCurrentLocation')
+                .then((Map<String, dynamic>? loc) {
+                  if (!dCtx.mounted) return;
+                  if (loc != null &&
+                      loc['lat'] != null &&
+                      loc['lng'] != null) {
+                    final double lat = (loc['lat'] as num).toDouble();
+                    final double lng = (loc['lng'] as num).toDouble();
+                    final String mapsUrl =
+                        'https://maps.google.com/?q=${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}';
+                    setDialogState(() {
+                      ctrl.text = isLive
+                          ? 'Live Location ($liveDuration)\n$mapsUrl'
+                          : 'Current Location\n$mapsUrl';
+                    });
+                  } else {
+                    setDialogState(() {
+                      ctrl.text =
+                          'Current Location\nhttps://maps.google.com/';
+                    });
+                  }
+                })
+                .catchError((_) {
+                  if (!dCtx.mounted) return;
+                  setDialogState(() {
+                    ctrl.text = 'Current Location\nhttps://maps.google.com/';
+                  });
+                });
+          }
+
+          return AlertDialog(
+            backgroundColor: c.surface,
+            title: Text(
+              'Share Location',
+              style: TextStyle(color: c.textPrimary),
             ),
-            child: const Text('Share'),
-          ),
-        ],
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Share Live Location',
+                    style: TextStyle(color: c.textPrimary, fontSize: 14),
+                  ),
+                  value: isLive,
+                  onChanged: (bool v) {
+                    setDialogState(() {
+                      isLive = v;
+                      final String cur = ctrl.text;
+                      final String urlPart = cur.contains('https://')
+                          ? cur.substring(cur.indexOf('https://'))
+                          : 'https://maps.google.com/';
+                      ctrl.text = v
+                          ? 'Live Location ($liveDuration)\n$urlPart'
+                          : 'Current Location\n$urlPart';
+                    });
+                  },
+                ),
+                if (isLive)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Wrap(
+                      spacing: 8,
+                      children: <String>['15 min', '1 hour', '8 hours'].map((
+                        String dur,
+                      ) {
+                        return ChoiceChip(
+                          label: Text(dur),
+                          selected: liveDuration == dur,
+                          onSelected: (_) {
+                            setDialogState(() {
+                              liveDuration = dur;
+                              final String cur = ctrl.text;
+                              final String urlPart = cur.contains('https://')
+                                  ? cur.substring(cur.indexOf('https://'))
+                                  : 'https://maps.google.com/';
+                              ctrl.text = 'Live Location ($dur)\n$urlPart';
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                TextField(
+                  controller: ctrl,
+                  maxLines: 3,
+                  style: TextStyle(color: c.textPrimary, fontSize: 13),
+                  decoration: const InputDecoration(
+                    labelText: 'Google Maps Link / Address',
+                  ),
+                ),
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  final String loc = ctrl.text.trim();
+                  if (loc.isNotEmpty) {
+                    final bool vo = _viewOnceMode;
+                    widget.store.sendLocationMessage(
+                      widget.conversation.id,
+                      loc,
+                      isViewOnce: vo,
+                    );
+                    if (vo && mounted) setState(() => _viewOnceMode = false);
+                    _scrollToBottom();
+                  }
+                  Navigator.of(ctx).pop();
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.accent,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Share'),
+              ),
+            ],
+          );
+        },
       ),
     );
     ctrl.dispose();
@@ -266,39 +372,147 @@ class _ChatDetailViewState extends State<ChatDetailView> {
         title: Text('Share Contact', style: TextStyle(color: c.textPrimary)),
         content: SizedBox(
           width: 340,
-          height: 260,
-          child: contacts.isEmpty
-              ? Center(
-                  child: Text(
-                    'No contacts available to share.',
-                    style: TextStyle(color: c.textSecondary),
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: contacts.length,
-                  itemBuilder: (BuildContext _, int i) {
-                    final Contact ct = contacts[i];
-                    return ListTile(
-                      leading: CalyxAvatar(contact: ct, radius: 18),
-                      title: Text(
-                        ct.name,
-                        style: TextStyle(color: c.textPrimary),
-                      ),
-                      subtitle: Text(
-                        ct.handle,
-                        style: TextStyle(color: c.textSecondary, fontSize: 12),
-                      ),
-                      onTap: () {
-                        widget.store.sendContactCardMessage(
-                          widget.conversation.id,
-                          ct,
-                        );
-                        _scrollToBottom();
-                        Navigator.of(ctx).pop();
+          height: 300,
+          child: Column(
+            children: <Widget>[
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        try {
+                          final Map<String, dynamic>? picked =
+                              await _mediaChannel
+                                  .invokeMapMethod<String, dynamic>(
+                                    'pickPhoneContact',
+                                  );
+                          if (picked == null || !ctx.mounted) return;
+                          final String name =
+                              (picked['name'] as String?)?.trim() ?? '';
+                          final List<String> phones =
+                              (picked['phones'] as List<dynamic>? ??
+                                      <dynamic>[])
+                                  .map((e) => '$e')
+                                  .toList();
+                          final List<String> emails =
+                              (picked['emails'] as List<dynamic>? ??
+                                      <dynamic>[])
+                                  .map((e) => '$e')
+                                  .toList();
+                          final String company =
+                              (picked['company'] as String?)?.trim() ?? '';
+                          final String title =
+                              (picked['title'] as String?)?.trim() ?? '';
+                          final String address =
+                              (picked['address'] as String?)?.trim() ?? '';
+
+                          final List<String> lines = <String>[];
+                          if (phones.isNotEmpty) {
+                            lines.add('📞 ${phones.join(', ')}');
+                          }
+                          if (emails.isNotEmpty) {
+                            lines.add('✉️ ${emails.join(', ')}');
+                          }
+                          if (company.isNotEmpty || title.isNotEmpty) {
+                            lines.add(
+                              '🏢 ${<String>[title, company].where((s) => s.isNotEmpty).join(' · ')}',
+                            );
+                          }
+                          if (address.isNotEmpty) {
+                            lines.add('📍 $address');
+                          }
+
+                          final Contact phoneContact = Contact(
+                            id: 'phone_${DateTime.now().millisecondsSinceEpoch}',
+                            name: name.isNotEmpty ? name : 'Phone Contact',
+                            handle: emails.isNotEmpty
+                                ? emails.first
+                                : (phones.isNotEmpty ? phones.first : ''),
+                            phone: phones.isNotEmpty ? phones.first : '',
+                            bio: company,
+                            statusText: '',
+                            avatarAsset: 'assets/avatars/you.jpg',
+                            isOnline: false,
+                          );
+                          final bool vo = _viewOnceMode;
+                          widget.store.sendContactCardMessage(
+                            widget.conversation.id,
+                            phoneContact,
+                            fullDetails: lines.isNotEmpty
+                                ? lines.join('\n')
+                                : phoneContact.phone,
+                            isViewOnce: vo,
+                          );
+                          if (vo && mounted) {
+                            setState(() => _viewOnceMode = false);
+                          }
+                          _scrollToBottom();
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Could not read contact: $e'),
+                              ),
+                            );
+                          }
+                        }
                       },
-                    );
-                  },
+                      icon: const Icon(Icons.contacts_rounded),
+                      label: const Text('Pick from Phone Contacts'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: c.accent,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
                 ),
+              Expanded(
+                child: contacts.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No CalyxChat contacts available.',
+                          style: TextStyle(color: c.textSecondary),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: contacts.length,
+                        itemBuilder: (BuildContext _, int i) {
+                          final Contact ct = contacts[i];
+                          return ListTile(
+                            leading: CalyxAvatar(contact: ct, radius: 18),
+                            title: Text(
+                              ct.name,
+                              style: TextStyle(color: c.textPrimary),
+                            ),
+                            subtitle: Text(
+                              ct.phone.isNotEmpty ? ct.phone : ct.handle,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                            onTap: () {
+                              final bool vo = _viewOnceMode;
+                              widget.store.sendContactCardMessage(
+                                widget.conversation.id,
+                                ct,
+                                isViewOnce: vo,
+                              );
+                              if (vo && mounted) {
+                                setState(() => _viewOnceMode = false);
+                              }
+                              _scrollToBottom();
+                              Navigator.of(ctx).pop();
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
         actions: <Widget>[
           TextButton(
@@ -368,7 +582,14 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                 opt3Ctrl.text.trim(),
               ].where((s) => s.isNotEmpty).toList();
               if (q.isNotEmpty && opts.length >= 2) {
-                widget.store.sendPollMessage(widget.conversation.id, q, opts);
+                final bool vo = _viewOnceMode;
+                widget.store.sendPollMessage(
+                  widget.conversation.id,
+                  q,
+                  opts,
+                  isViewOnce: vo,
+                );
+                if (vo && mounted) setState(() => _viewOnceMode = false);
                 _scrollToBottom();
                 Navigator.of(ctx).pop();
               }
@@ -391,68 +612,151 @@ class _ChatDetailViewState extends State<ChatDetailView> {
   Future<void> _showCreateEventDialog() async {
     final CalyxColors c = context.calyx;
     final TextEditingController titleCtrl = TextEditingController();
-    final TextEditingController timeCtrl = TextEditingController(
-      text: 'Tomorrow · 5:00 PM',
-    );
+    final TextEditingController locCtrl = TextEditingController();
+    DateTime pickedDateTime = DateTime.now().add(const Duration(hours: 1));
+    bool addToPhoneCalendar =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+    String formatEventDt(DateTime dt) {
+      final int hr = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
+      final String ampm = dt.hour >= 12 ? 'PM' : 'AM';
+      final String min = dt.minute.toString().padLeft(2, '0');
+      return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} · $hr:$min $ampm';
+    }
+
     await showDialog<void>(
       context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        backgroundColor: c.surface,
-        title: Text('Create Event', style: TextStyle(color: c.textPrimary)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TextField(
-              controller: titleCtrl,
-              style: TextStyle(color: c.textPrimary),
-              decoration: const InputDecoration(labelText: 'Event Title'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: timeCtrl,
-              style: TextStyle(color: c.textPrimary),
-              decoration: const InputDecoration(labelText: 'Date & Time'),
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext dCtx, StateSetter setDialogState) => AlertDialog(
+          backgroundColor: c.surface,
+          title: Text('Create Event', style: TextStyle(color: c.textPrimary)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: titleCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(labelText: 'Event Title'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: locCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: const InputDecoration(
+                  labelText: 'Location (optional)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.calendar_today_rounded, color: c.accent),
+                title: Text(
+                  formatEventDt(pickedDateTime),
+                  style: TextStyle(color: c.textPrimary, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  'Tap to change date & time',
+                  style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+                ),
+                onTap: () async {
+                  final DateTime? date = await showDatePicker(
+                    context: dCtx,
+                    initialDate: pickedDateTime,
+                    firstDate: DateTime.now().subtract(const Duration(days: 1)),
+                    lastDate: DateTime.now().add(const Duration(days: 730)),
+                  );
+                  if (date == null || !dCtx.mounted) return;
+                  final TimeOfDay? time = await showTimePicker(
+                    context: dCtx,
+                    initialTime: TimeOfDay.fromDateTime(pickedDateTime),
+                  );
+                  if (!dCtx.mounted) return;
+                  setDialogState(() {
+                    pickedDateTime = DateTime(
+                      date.year,
+                      date.month,
+                      date.day,
+                      time?.hour ?? pickedDateTime.hour,
+                      time?.minute ?? pickedDateTime.minute,
+                    );
+                  });
+                },
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Add to Phone Calendar',
+                    style: TextStyle(color: c.textPrimary, fontSize: 13),
+                  ),
+                  value: addToPhoneCalendar,
+                  onChanged: (bool? v) =>
+                      setDialogState(() => addToPhoneCalendar = v ?? false),
+                ),
+            ],
           ),
-          ElevatedButton(
-            onPressed: () {
-              final String t = titleCtrl.text.trim();
-              final String dt = timeCtrl.text.trim();
-              if (t.isNotEmpty) {
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final String t = titleCtrl.text.trim();
+                if (t.isEmpty) return;
+                final String dtLabel = formatEventDt(pickedDateTime);
+                final String loc = locCtrl.text.trim();
+                final String fullDateLabel =
+                    loc.isNotEmpty ? '$dtLabel · $loc' : dtLabel;
+                final bool vo = _viewOnceMode;
                 widget.store.sendEventMessage(
                   widget.conversation.id,
                   t,
-                  dt.isNotEmpty ? dt : 'Upcoming',
+                  fullDateLabel,
+                  isViewOnce: vo,
                 );
+                if (vo && mounted) setState(() => _viewOnceMode = false);
                 _scrollToBottom();
-                Navigator.of(ctx).pop();
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: c.accent,
-              foregroundColor: Colors.white,
+                if (addToPhoneCalendar &&
+                    !kIsWeb &&
+                    defaultTargetPlatform == TargetPlatform.android) {
+                  try {
+                    await _mediaChannel.invokeMethod<bool>(
+                      'addCalendarEvent',
+                      <String, dynamic>{
+                        'title': t,
+                        'location': loc,
+                        'beginMillis': pickedDateTime.millisecondsSinceEpoch,
+                        'endMillis': pickedDateTime
+                            .add(const Duration(hours: 1))
+                            .millisecondsSinceEpoch,
+                      },
+                    );
+                  } catch (_) {}
+                }
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: c.accent,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Create Event'),
             ),
-            child: const Text('Create Event'),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     titleCtrl.dispose();
-    timeCtrl.dispose();
+    locCtrl.dispose();
   }
 
   Future<void> _pickAndSendAttachment({FileType? directType}) async {
     FileType? chosen = directType;
+    String? action;
 
     if (chosen == null) {
       final CalyxColors c = context.calyx;
-      final String? action = await showModalBottomSheet<String>(
+      action = await showModalBottomSheet<String>(
         context: context,
         backgroundColor: c.surface,
         shape: const RoundedRectangleBorder(
@@ -584,15 +888,64 @@ class _ChatDetailViewState extends State<ChatDetailView> {
       return;
     }
 
-    final FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: chosen,
-      withData: true,
-    );
-    if (result == null || result.files.isEmpty) return;
+    String? fileName;
+    Uint8List? bytes;
+    String mimeType = 'application/octet-stream';
 
-    final PlatformFile file = result.files.first;
-    final Uint8List? bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        action != null) {
+      final String? method = switch (action) {
+        'gallery' => 'pickGallery',
+        'camera' => 'captureCamera',
+        'document' => 'pickDocument',
+        'audio' => 'pickAudio',
+        _ => null,
+      };
+      if (method != null) {
+        try {
+          final Map<String, dynamic>? res = await _mediaChannel
+              .invokeMapMethod<String, dynamic>(method);
+          if (res == null) return;
+          fileName = res['name'] as String? ?? 'attachment';
+          final Object? rawBytes = res['bytes'];
+          if (rawBytes is Uint8List) {
+            bytes = rawBytes;
+          } else if (rawBytes is List<int>) {
+            bytes = Uint8List.fromList(rawBytes);
+          }
+          mimeType = res['mimeType'] as String? ?? mimeType;
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not open $action: $e')),
+            );
+          }
+          return;
+        }
+      }
+    }
+
+    if (bytes == null) {
+      final FilePickerResult? result = await FilePicker.platform.pickFiles(
+        type: chosen,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final PlatformFile file = result.files.first;
+      fileName = file.name;
+      bytes = file.bytes;
+      if ((bytes == null || bytes.isEmpty) &&
+          file.path != null &&
+          file.path!.isNotEmpty) {
+        try {
+          bytes = await XFile(file.path!).readAsBytes();
+        } catch (_) {}
+      }
+    }
+
+    if (bytes == null || bytes.isEmpty || fileName == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not read selected file')),
@@ -604,18 +957,22 @@ class _ChatDetailViewState extends State<ChatDetailView> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Sending ${file.name}...'),
+          content: Text('Sending $fileName...'),
           duration: const Duration(seconds: 1),
         ),
       );
     }
 
     try {
+      final bool vo = _viewOnceMode;
       await widget.store.sendFileAttachment(
         widget.conversation.id,
-        fileName: file.name,
+        fileName: fileName,
         bytes: bytes,
+        mimeType: mimeType,
+        isViewOnce: vo,
       );
+      if (vo && mounted) setState(() => _viewOnceMode = false);
       _scrollToBottom();
     } catch (e) {
       if (mounted) {
@@ -1142,6 +1499,10 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                           widget.conversation.id,
                           msg.id,
                           status,
+                        ),
+                        onOpenViewOnce: () => widget.store.markViewOnceOpened(
+                          widget.conversation.id,
+                          msg.id,
                         ),
                       ),
                     );
@@ -2117,6 +2478,7 @@ class _MessageRow extends StatelessWidget {
     this.onLongPress,
     this.onVotePoll,
     this.onRsvpEvent,
+    this.onOpenViewOnce,
   });
 
   final ChatMessage message;
@@ -2125,6 +2487,7 @@ class _MessageRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final void Function(String option)? onVotePoll;
   final void Function(String status)? onRsvpEvent;
+  final VoidCallback? onOpenViewOnce;
 
   @override
   Widget build(BuildContext context) {
@@ -2255,29 +2618,70 @@ class _MessageRow extends StatelessWidget {
           ),
         );
       case MessageType.location:
-        bubble = Container(
-          constraints: const BoxConstraints(maxWidth: 320),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: bubbleColor,
-            borderRadius: BorderRadius.circular(16),
-            border: isMe ? null : Border.all(color: c.cardBorder),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const Icon(Icons.location_on_rounded, color: Colors.redAccent),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  message.locationLabel ?? message.text,
-                  style: TextStyle(
-                    color: isMe ? c.outgoingText : c.incomingText,
-                    fontWeight: FontWeight.w600,
+        final String locText = message.locationLabel ?? message.text;
+        final int urlStart = locText.indexOf('https://');
+        final String? mapsUrl =
+            urlStart != -1 ? locText.substring(urlStart).trim() : null;
+        bubble = InkWell(
+          onTap: mapsUrl == null
+              ? null
+              : () {
+                  if (kIsWeb) {
+                    openUrlInNewTab(mapsUrl);
+                  } else if (defaultTargetPlatform == TargetPlatform.android) {
+                    const MethodChannel('calyxchat/media')
+                        .invokeMethod<bool>(
+                          'openUrl',
+                          <String, dynamic>{'url': mapsUrl},
+                        );
+                  } else {
+                    openUrlInNewTab(mapsUrl);
+                  }
+                },
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 320),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: bubbleColor,
+              borderRadius: BorderRadius.circular(16),
+              border: isMe ? null : Border.all(color: c.cardBorder),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Icon(Icons.location_on_rounded, color: Colors.redAccent),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        locText,
+                        style: TextStyle(
+                          color: isMe ? c.outgoingText : c.incomingText,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (mapsUrl != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Tap to open in Google Maps',
+                            style: TextStyle(
+                              color: isMe
+                                  ? c.outgoingText.withValues(alpha: 0.85)
+                                  : c.accent,
+                              fontSize: 11.5,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       case MessageType.contactCard:
@@ -2430,6 +2834,85 @@ class _MessageRow extends StatelessWidget {
             ],
           ),
         );
+    }
+
+    if (message.isViewOnce) {
+      final Widget innerBubble = bubble;
+      bubble = InkWell(
+        onTap: message.viewOnceOpened
+            ? null
+            : () async {
+                await showDialog<void>(
+                  context: context,
+                  builder: (BuildContext dCtx) => AlertDialog(
+                    backgroundColor: c.surface,
+                    title: Row(
+                      children: <Widget>[
+                        Icon(Icons.looks_one_rounded, color: c.accent),
+                        const SizedBox(width: 8),
+                        Text(
+                          'View Once',
+                          style: TextStyle(color: c.textPrimary),
+                        ),
+                      ],
+                    ),
+                    content: SingleChildScrollView(child: innerBubble),
+                    actions: <Widget>[
+                      TextButton(
+                        onPressed: () => Navigator.of(dCtx).pop(),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                );
+                onOpenViewOnce?.call();
+              },
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 280),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: bubbleColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: message.viewOnceOpened
+                  ? c.cardBorder
+                  : c.accent.withValues(alpha: 0.65),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                message.viewOnceOpened
+                    ? Icons.lock_open_rounded
+                    : Icons.looks_one_rounded,
+                color: message.viewOnceOpened
+                    ? c.textMuted
+                    : (isMe ? Colors.white : c.accent),
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  message.viewOnceOpened
+                      ? 'Opened · View Once'
+                      : 'View Once · Tap to view',
+                  style: TextStyle(
+                    color: message.viewOnceOpened
+                        ? c.textMuted
+                        : (isMe ? c.outgoingText : c.incomingText),
+                    fontWeight: FontWeight.w600,
+                    fontStyle: message.viewOnceOpened
+                        ? FontStyle.italic
+                        : FontStyle.normal,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     return GestureDetector(

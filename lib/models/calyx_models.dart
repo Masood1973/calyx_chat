@@ -120,6 +120,7 @@ class ChatMessage {
     this.isPinned = false,
     this.isEdited = false,
     this.isViewOnce = false,
+    this.viewOnceOpened = false,
     this.pollOptions = const <String>[],
     this.pollVotes = const <String, int>{},
     this.eventDateTime,
@@ -154,6 +155,7 @@ class ChatMessage {
   final bool isPinned;
   final bool isEdited;
   final bool isViewOnce;
+  final bool viewOnceOpened;
   final List<String> pollOptions;
   final Map<String, int> pollVotes;
   final String? eventDateTime;
@@ -170,6 +172,7 @@ class ChatMessage {
     bool? isPinned,
     bool? isEdited,
     bool? isViewOnce,
+    bool? viewOnceOpened,
     Map<String, int>? pollVotes,
     String? eventRsvpStatus,
   }) {
@@ -199,6 +202,7 @@ class ChatMessage {
       isPinned: isPinned ?? this.isPinned,
       isEdited: isEdited ?? this.isEdited,
       isViewOnce: isViewOnce ?? this.isViewOnce,
+      viewOnceOpened: viewOnceOpened ?? this.viewOnceOpened,
       pollOptions: pollOptions,
       pollVotes: pollVotes ?? this.pollVotes,
       eventDateTime: eventDateTime,
