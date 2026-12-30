@@ -1278,6 +1278,24 @@ class SharedFilesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
+    final List<({Conversation conv, ChatMessage msg})> convMedia =
+        <({Conversation conv, ChatMessage msg})>[];
+    for (final Conversation conv in store.conversations) {
+      for (final ChatMessage msg in conv.messages) {
+        if (msg.type == MessageType.image ||
+            msg.type == MessageType.video ||
+            msg.type == MessageType.file ||
+            msg.type == MessageType.voiceNote) {
+          convMedia.add((conv: conv, msg: msg));
+        }
+      }
+    }
+    final List<({Conversation conv, ChatMessage msg})> orderedConvMedia =
+        convMedia.reversed.toList();
+    final int totalCount = orderedConvMedia.isNotEmpty
+        ? orderedConvMedia.length
+        : store.sharedMedia.length;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
       child: Column(
@@ -1286,7 +1304,7 @@ class SharedFilesScreen extends StatelessWidget {
           Row(
             children: <Widget>[
               Text(
-                'Shared Files & Media (142)',
+                'Shared Files & Media ($totalCount)',
                 style: TextStyle(
                   color: c.textPrimary,
                   fontSize: 22,
@@ -1300,64 +1318,183 @@ class SharedFilesScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: GridView.builder(
-              itemCount: store.sharedMedia.length,
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 260,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-                childAspectRatio: 0.92,
-              ),
-              itemBuilder: (BuildContext context, int i) {
-                final SharedMediaItem item = store.sharedMedia[i];
-                return Container(
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: c.cardBorder),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        child: Image.asset(
-                          item.assetPath,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
+            child: totalCount == 0
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.folder_open_rounded,
+                          size: 48,
+                          color: c.textMuted,
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(10),
+                        const SizedBox(height: 10),
+                        Text(
+                          'No shared files or media yet.',
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : GridView.builder(
+                    itemCount: totalCount,
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 260,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 14,
+                          childAspectRatio: 0.92,
+                        ),
+                    itemBuilder: (BuildContext context, int i) {
+                      if (orderedConvMedia.isNotEmpty) {
+                        final item = orderedConvMedia[i];
+                        final ChatMessage msg = item.msg;
+                        final String title =
+                            msg.fileName ??
+                            (msg.type == MessageType.voiceNote
+                                ? 'Voice Note (${msg.voiceDuration ?? '0:05'})'
+                                : (msg.type == MessageType.video
+                                      ? 'Video clip'
+                                      : (msg.type == MessageType.image
+                                            ? 'Photo'
+                                            : 'Document')));
+                        final String sub =
+                            '${item.conv.contact.name} · ${msg.fileSize ?? msg.timestamp}';
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: c.cardBorder),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: msg.type == MessageType.image &&
+                                        msg.fileUrl != null &&
+                                        !msg.isViewOnce
+                                    ? Image.network(
+                                        msg.fileUrl!,
+                                        width: double.infinity,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => Center(
+                                          child: Icon(
+                                            Icons.image_rounded,
+                                            size: 40,
+                                            color: c.accent,
+                                          ),
+                                        ),
+                                      )
+                                    : Container(
+                                        width: double.infinity,
+                                        color: c.surfaceElevated,
+                                        child: Center(
+                                          child: Icon(
+                                            msg.type == MessageType.video
+                                                ? Icons.videocam_rounded
+                                                : (msg.type ==
+                                                          MessageType.voiceNote
+                                                      ? Icons.audiotrack_rounded
+                                                      : (msg.type ==
+                                                                MessageType
+                                                                    .image
+                                                            ? Icons
+                                                                  .looks_one_rounded
+                                                            : Icons
+                                                                  .description_rounded)),
+                                            size: 42,
+                                            color: c.accent,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      sub,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
+                      final SharedMediaItem item = store.sharedMedia[i];
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        clipBehavior: Clip.antiAlias,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(
-                              item.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
+                            Expanded(
+                              child: Image.asset(
+                                item.assetPath,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${item.sizeLabel} · ${item.dateLabel}',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 11.5,
+                            Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${item.sizeLabel} · ${item.dateLabel}',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),
