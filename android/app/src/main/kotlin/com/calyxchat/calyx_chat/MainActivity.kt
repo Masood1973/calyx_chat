@@ -232,6 +232,16 @@ class MainActivity : FlutterFragmentActivity() {
                         launchContactPicker()
                     }
                 }
+                "getAllPhoneContacts" -> {
+                    pendingMediaResult?.success(null)
+                    pendingMediaResult = result
+                    pendingMediaAction = "getAllPhoneContacts"
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), requestCodeContactsPerm)
+                    } else {
+                        fetchAllPhoneContacts()
+                    }
+                }
                 "addCalendarEvent" -> {
                     val title = call.argument<String>("title") ?: "CalyxChat Event"
                     val location = call.argument<String>("location") ?: ""
@@ -585,12 +595,59 @@ class MainActivity : FlutterFragmentActivity() {
             }
         } else if (requestCode == requestCodeContactsPerm) {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val action = pendingMediaAction
+            pendingMediaAction = null
             if (!granted) {
                 pendingMediaResult?.error("PERMISSION_DENIED", "Contacts permission denied", null)
                 pendingMediaResult = null
+            } else if (action == "getAllPhoneContacts") {
+                fetchAllPhoneContacts()
             } else {
                 launchContactPicker()
             }
         }
+    }
+
+    private fun fetchAllPhoneContacts() {
+        val res = pendingMediaResult
+        pendingMediaResult = null
+        if (res == null) return
+        Thread {
+            try {
+                val grouped = linkedMapOf<String, MutableMap<String, Any>>()
+                contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    ),
+                    null,
+                    null,
+                    "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val cid = c.getString(0) ?: continue
+                        val name = (c.getString(1) ?: "").trim()
+                        val num = (c.getString(2) ?: "").trim()
+                        if (name.isEmpty() || num.isEmpty()) continue
+                        val entry = grouped.getOrPut(cid) {
+                            mutableMapOf(
+                                "name" to name,
+                                "phone" to num,
+                                "phones" to mutableListOf<String>()
+                            )
+                        }
+                        @Suppress("UNCHECKED_CAST")
+                        val list = entry["phones"] as MutableList<String>
+                        if (!list.contains(num)) list.add(num)
+                    }
+                }
+                val resultList = grouped.values.toList()
+                runOnUiThread { res.success(resultList) }
+            } catch (e: Exception) {
+                runOnUiThread { res.error("CONTACTS_ERROR", e.message, null) }
+            }
+        }.start()
     }
 }

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
@@ -1811,6 +1813,40 @@ class _UserSearchDialogState extends State<_UserSearchDialog> {
                 prefixIcon: Icon(Icons.search_rounded, color: c.textMuted),
               ),
             ),
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...<Widget>[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final UserAccount? picked =
+                        await showDialog<UserAccount>(
+                          context: context,
+                          builder: (_) =>
+                              _PhoneContactsPickerDialog(store: widget.store),
+                        );
+                    if (picked != null && context.mounted) {
+                      await widget.store.startChatWithUser(picked);
+                      if (context.mounted) Navigator.of(context).pop();
+                    }
+                  },
+                  icon: Icon(Icons.contacts_rounded, color: c.accent, size: 18),
+                  label: Text(
+                    'Add from Phone Contacts',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: c.accent.withValues(alpha: 0.6)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Expanded(
               child: _loading
@@ -1876,6 +1912,327 @@ class _UserSearchDialogState extends State<_UserSearchDialog> {
                             await widget.store.startChatWithUser(u);
                             if (mounted) {
                               Navigator.of(context).pop();
+                            }
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Close', style: TextStyle(color: c.textSecondary)),
+        ),
+      ],
+    );
+  }
+}
+
+class _PhoneContactEntry {
+  const _PhoneContactEntry({
+    required this.name,
+    required this.phone,
+    required this.phones,
+    this.calyxUser,
+  });
+
+  final String name;
+  final String phone;
+  final List<String> phones;
+  final UserAccount? calyxUser;
+}
+
+class _PhoneContactsPickerDialog extends StatefulWidget {
+  const _PhoneContactsPickerDialog({required this.store});
+
+  final CalyxStore store;
+
+  @override
+  State<_PhoneContactsPickerDialog> createState() =>
+      _PhoneContactsPickerDialogState();
+}
+
+class _PhoneContactsPickerDialogState
+    extends State<_PhoneContactsPickerDialog> {
+  static const MethodChannel _mediaChannel = MethodChannel('calyxchat/media');
+  final TextEditingController _filterCtrl = TextEditingController();
+  List<_PhoneContactEntry> _all = <_PhoneContactEntry>[];
+  bool _loading = true;
+  String? _error;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadContacts();
+  }
+
+  @override
+  void dispose() {
+    _filterCtrl.dispose();
+    super.dispose();
+  }
+
+  static String _digitsOnly(String raw) {
+    return raw.replaceAll(RegExp(r'[^0-9]'), '');
+  }
+
+  static bool _phonesMatch(String a, String b) {
+    final String da = _digitsOnly(a);
+    final String db = _digitsOnly(b);
+    if (da.length < 7 || db.length < 7) return false;
+    if (da == db) return true;
+    final String tailA = da.length > 8 ? da.substring(da.length - 8) : da;
+    final String tailB = db.length > 8 ? db.substring(db.length - 8) : db;
+    return tailA == tailB;
+  }
+
+  Future<void> _loadContacts() async {
+    try {
+      final List<dynamic> results = await Future.wait<dynamic>(<Future<dynamic>>[
+        _mediaChannel.invokeListMethod<dynamic>('getAllPhoneContacts'),
+        widget.store
+            .searchRegisteredUsers('')
+            .catchError((_) => <UserAccount>[]),
+      ]);
+
+      final List<dynamic> rawContacts =
+          (results[0] as List<dynamic>?) ?? <dynamic>[];
+      final List<UserAccount> calyxUsers =
+          (results[1] as List<UserAccount>?) ?? <UserAccount>[];
+
+      final List<_PhoneContactEntry> mapped = <_PhoneContactEntry>[];
+      for (final dynamic item in rawContacts) {
+        if (item is! Map) continue;
+        final String name = (item['name'] as String? ?? '').trim();
+        final String primaryPhone = (item['phone'] as String? ?? '').trim();
+        final List<String> phones =
+            (item['phones'] as List<dynamic>? ?? <dynamic>[])
+                .map((e) => '$e')
+                .toList();
+        if (name.isEmpty || (primaryPhone.isEmpty && phones.isEmpty)) continue;
+
+        UserAccount? match;
+        for (final UserAccount u in calyxUsers) {
+          final String uPhone = u.phone.isNotEmpty ? u.phone : u.email;
+          if (uPhone.isEmpty) continue;
+          final bool hit =
+              _phonesMatch(primaryPhone, uPhone) ||
+              phones.any((String p) => _phonesMatch(p, uPhone));
+          if (hit) {
+            match = u;
+            break;
+          }
+        }
+        mapped.add(
+          _PhoneContactEntry(
+            name: name,
+            phone: primaryPhone.isNotEmpty ? primaryPhone : phones.first,
+            phones: phones,
+            calyxUser: match,
+          ),
+        );
+      }
+
+      // Show contacts who already use CalyxChat at the top
+      mapped.sort((_PhoneContactEntry a, _PhoneContactEntry b) {
+        final int ac = a.calyxUser != null ? 0 : 1;
+        final int bc = b.calyxUser != null ? 0 : 1;
+        if (ac != bc) return ac.compareTo(bc);
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+
+      if (!mounted) return;
+      setState(() {
+        _all = mapped;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not load phone contacts: $e';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _inviteContact(_PhoneContactEntry entry) async {
+    try {
+      await _mediaChannel.invokeMethod<bool>(
+        'shareText',
+        <String, dynamic>{
+          'subject': 'Join me on CalyxChat',
+          'text':
+              'Hi ${entry.name}, join me on CalyxChat for private HD calls and encrypted messaging!',
+        },
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final String q = _query.trim().toLowerCase();
+    final List<_PhoneContactEntry> filtered = q.isEmpty
+        ? _all
+        : _all
+              .where(
+                (_PhoneContactEntry e) =>
+                    e.name.toLowerCase().contains(q) ||
+                    e.phone.toLowerCase().contains(q) ||
+                    (e.calyxUser?.handle.toLowerCase().contains(q) ?? false),
+              )
+              .toList();
+
+    return AlertDialog(
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: <Widget>[
+          Icon(Icons.contacts_rounded, color: c.accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Phone Contacts',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 17,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 400,
+        height: 360,
+        child: Column(
+          children: <Widget>[
+            TextField(
+              controller: _filterCtrl,
+              onChanged: (String v) => setState(() => _query = v),
+              style: TextStyle(color: c.textPrimary, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Search phone contacts...',
+                prefixIcon: Icon(Icons.search_rounded, color: c.textMuted),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                  ? Center(
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: c.textSecondary),
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No matching phone contacts.',
+                        style: TextStyle(color: c.textSecondary),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) =>
+                          Divider(height: 1, color: c.cardBorder),
+                      itemBuilder: (BuildContext _, int i) {
+                        final _PhoneContactEntry entry = filtered[i];
+                        final UserAccount? u = entry.calyxUser;
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          leading: CircleAvatar(
+                            backgroundColor: u != null
+                                ? c.accent.withValues(alpha: 0.18)
+                                : c.surfaceElevated,
+                            child: Text(
+                              entry.name[0].toUpperCase(),
+                              style: TextStyle(
+                                color: u != null ? c.accent : c.textSecondary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          title: Row(
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  entry.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ),
+                              if (u != null) ...<Widget>[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.accent.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    'Using CalyxChat',
+                                    style: TextStyle(
+                                      color: c.accent,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text(
+                            u != null
+                                ? '${entry.phone} · ${u.handle}'
+                                : entry.phone,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                          trailing: u != null
+                              ? Icon(
+                                  Icons.chat_bubble_rounded,
+                                  color: c.accent,
+                                  size: 19,
+                                )
+                              : TextButton(
+                                  onPressed: () => _inviteContact(entry),
+                                  child: Text(
+                                    'Invite',
+                                    style: TextStyle(
+                                      color: c.accent,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                          onTap: () {
+                            if (u != null) {
+                              Navigator.of(context).pop(u);
+                            } else {
+                              _inviteContact(entry);
                             }
                           },
                         );
