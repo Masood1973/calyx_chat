@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -196,13 +198,71 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   }
 
   Future<void> _uploadShortVideo() async {
-    final FilePickerResult? res = await FilePicker.platform.pickFiles(
-      type: FileType.video,
-      withData: true,
-    );
+    FilePickerResult? res;
+    try {
+      res = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        withData: true,
+      );
+    } catch (_) {
+      try {
+        res = await FilePicker.platform.pickFiles(
+          type: FileType.any,
+          withData: true,
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not open video picker: $e')),
+          );
+        }
+        return;
+      }
+    }
     if (res == null || res.files.isEmpty) return;
     final PlatformFile file = res.files.first;
-    if (file.bytes == null) return;
+    Uint8List? bytes = file.bytes;
+    if ((bytes == null || bytes.isEmpty) && file.readStream != null) {
+      try {
+        final BytesBuilder bb = BytesBuilder(copy: false);
+        await for (final List<int> chunk in file.readStream!) {
+          bb.add(chunk);
+        }
+        bytes = bb.takeBytes();
+      } catch (_) {}
+    }
+    if ((bytes == null || bytes.isEmpty) &&
+        file.path != null &&
+        file.path!.isNotEmpty) {
+      try {
+        bytes = await XFile(file.path!).readAsBytes();
+      } catch (_) {}
+    }
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not read selected video. Please try another clip.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    const int maxBytes = 22 * 1024 * 1024;
+    if (bytes.length > maxBytes) {
+      if (mounted) {
+        final String mb = (bytes.length / (1024 * 1024)).toStringAsFixed(1);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Video is $mb MB. Please select a short clip under 22 MB.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     final TextEditingController titleCtrl = TextEditingController(
       text: file.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
@@ -239,10 +299,16 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     if (confirmed != true) return;
 
     setState(() => _busy = true);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Uploading ${file.name}...')),
+      );
+    }
+    final String ext = (file.extension ?? 'mp4').toLowerCase();
     final String? url = await widget.store.uploadLiveMedia(
       fileName: file.name,
-      bytes: file.bytes!,
-      mimeType: 'video/${file.extension ?? 'mp4'}',
+      bytes: bytes,
+      mimeType: 'video/$ext',
     );
     bool ok = false;
     if (url != null) {
@@ -256,7 +322,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          ok ? 'Short video uploaded to your Live profile!' : 'Video upload failed.',
+          ok
+              ? 'Short video uploaded to your Live profile!'
+              : 'Video upload failed. Please try a shorter clip.',
         ),
       ),
     );

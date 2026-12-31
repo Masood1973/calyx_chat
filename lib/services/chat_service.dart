@@ -299,7 +299,7 @@ class ChatService {
             'dataBase64': base64Encode(bytes),
           }),
         )
-        .timeout(const Duration(seconds: 30));
+        .timeout(const Duration(seconds: 90));
     final Map<String, dynamic> json =
         jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode == 401) {
