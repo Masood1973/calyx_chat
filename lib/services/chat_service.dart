@@ -928,6 +928,8 @@ class ChatService {
     void Function(String roomId, LiveChatMessage message)? onLiveRoomChat,
     void Function(String roomId, LiveGiftEvent gift)? onLiveRoomGift,
     void Function(String roomId, LiveReactionEvent reaction)? onLiveRoomReaction,
+    void Function(String roomId, String targetUserId, String hostName)?
+        onLiveRoomCameraRequest,
   }) {
     disconnectWebSocket();
     _manualDisconnect = false;
@@ -960,6 +962,7 @@ class ChatService {
             onLiveRoomChat: onLiveRoomChat,
             onLiveRoomGift: onLiveRoomGift,
             onLiveRoomReaction: onLiveRoomReaction,
+            onLiveRoomCameraRequest: onLiveRoomCameraRequest,
           );
         }
       });
@@ -1071,6 +1074,15 @@ class ChatService {
                     label: event['label'] as String? ?? 'Applause',
                   ),
                 );
+              }
+            } else if (type == 'live_room_camera_request' &&
+                onLiveRoomCameraRequest != null) {
+              final String roomId = event['roomId'] as String? ?? '';
+              final String targetUserId =
+                  event['targetUserId'] as String? ?? '';
+              final String hostName = event['hostName'] as String? ?? 'Host';
+              if (roomId.isNotEmpty && targetUserId.isNotEmpty) {
+                onLiveRoomCameraRequest(roomId, targetUserId, hostName);
               }
             } else if (type == 'user_updated' && onUserUpdated != null) {
               final UserAccount u = UserAccount.fromJson(

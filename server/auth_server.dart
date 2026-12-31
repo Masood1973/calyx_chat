@@ -884,6 +884,25 @@ Future<void> _handleRequest(
         final int seatIndex = (body?['seatIndex'] as num?)?.toInt() ?? -1;
         final String seatAction = (body?['action'] as String? ?? 'take').trim();
         final String? targetUserId = body?['targetUserId'] as String?;
+        if (seatAction == 'request_camera' && targetUserId != null) {
+          final Map<String, dynamic>? room = storage.getLiveRoomIfHost(roomId, myId);
+          if (room == null) {
+            await _sendJson(request.response, HttpStatus.forbidden, <String, dynamic>{
+              'error': 'Only host can request guest camera',
+            });
+            return;
+          }
+          wsHub.broadcast(<String, dynamic>{
+            'type': 'live_room_camera_request',
+            'roomId': roomId,
+            'targetUserId': targetUserId,
+            'hostName': me['name'] ?? 'Host',
+          });
+          await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+            'room': room,
+          });
+          return;
+        }
         final Map<String, dynamic>? room = storage.updateLiveRoomSeat(
           roomId: roomId,
           actorId: myId,
@@ -2029,6 +2048,7 @@ class _AuthStorage {
         'user': u == null ? null : _publicUser(u),
         'locked': s['locked'] == true,
         'muted': s['muted'] == true,
+        'hostMuted': s['hostMuted'] == true,
         'videoOn': s['videoOn'] == true,
       });
     }
@@ -2080,6 +2100,12 @@ class _AuthStorage {
       'likes': (room['likes'] as num?)?.toInt() ?? 0,
       'createdAt': room['createdAt'],
     };
+  }
+
+  Map<String, dynamic>? getLiveRoomIfHost(String roomId, String userId) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null || room['hostId'] != userId) return null;
+    return _serializeLiveRoom(room);
   }
 
   bool isBlockedFromLiveRoom(String roomId, String userId) {
@@ -2305,6 +2331,7 @@ class _AuthStorage {
       }
       seat['userId'] = actorId;
       seat['muted'] = false;
+      seat['hostMuted'] = false;
       seat['videoOn'] = room['mode'] == 'video';
       listeners.remove(actorId);
       hands.remove(actorId);
@@ -2313,6 +2340,7 @@ class _AuthStorage {
         final String? removed = seat['userId'] as String?;
         seat['userId'] = null;
         seat['muted'] = false;
+        seat['hostMuted'] = false;
         seat['videoOn'] = false;
         if (removed != null && !listeners.contains(removed)) {
           listeners.add(removed);
@@ -2327,6 +2355,7 @@ class _AuthStorage {
       if (kicked != null && kicked != actorId) {
         seat['userId'] = null;
         seat['muted'] = false;
+        seat['hostMuted'] = false;
         seat['videoOn'] = false;
         if (!listeners.contains(kicked)) listeners.add(kicked);
         if (room['bigScreenUserId'] == kicked) {
@@ -2336,18 +2365,34 @@ class _AuthStorage {
     } else if (action == 'unlock' && isHost) {
       seat['locked'] = false;
     } else if (action == 'mute') {
-      if (seat['userId'] == actorId || isHost) seat['muted'] = true;
+      if (isHost) {
+        seat['muted'] = true;
+        if (seat['userId'] != actorId) {
+          seat['hostMuted'] = true;
+        }
+      } else if (seat['userId'] == actorId) {
+        seat['muted'] = true;
+      }
     } else if (action == 'unmute') {
-      if (seat['userId'] == actorId || isHost) seat['muted'] = false;
+      if (isHost) {
+        seat['muted'] = false;
+        seat['hostMuted'] = false;
+      } else if (seat['userId'] == actorId) {
+        if (seat['hostMuted'] == true) return null;
+        seat['muted'] = false;
+      }
     } else if (action == 'video') {
-      if (seat['userId'] == actorId || isHost) {
+      if (seat['userId'] == actorId) {
         seat['videoOn'] = !(seat['videoOn'] == true);
       }
+    } else if (action == 'video_off' && isHost) {
+      seat['videoOn'] = false;
     } else if (action == 'kick' && isHost) {
       final String? kicked = seat['userId'] as String? ?? targetUserId;
       if (kicked != null && kicked != actorId) {
         seat['userId'] = null;
         seat['muted'] = false;
+        seat['hostMuted'] = false;
         seat['videoOn'] = false;
         if (!listeners.contains(kicked)) listeners.add(kicked);
         if (room['bigScreenUserId'] == kicked) {

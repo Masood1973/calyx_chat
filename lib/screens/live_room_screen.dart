@@ -1339,18 +1339,33 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
               ListTile(
                 leading: Icon(
-                  seat.muted ? Icons.mic_rounded : Icons.mic_off_rounded,
+                  seat.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                  color: seat.muted ? context.calyx.danger : null,
                 ),
-                title: Text(seat.muted ? 'Unmute Seat' : 'Mute Seat'),
+                title: Text(
+                  isHost && !isMe
+                      ? (seat.muted ? 'Allow Guest Mic' : 'Close Guest Mic')
+                      : (seat.hostMuted
+                          ? 'Mic Closed by Host'
+                          : (seat.muted ? 'Unmute Mic' : 'Mute Mic')),
+                ),
                 onTap: () {
+                  Navigator.of(ctx).pop();
+                  if (!isHost && isMe && seat.hostMuted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Host has closed your mic for this live.'),
+                      ),
+                    );
+                    return;
+                  }
                   widget.store.updateLiveSeat(
                     seatIndex: seat.index,
                     action: seat.muted ? 'unmute' : 'mute',
                   );
-                  Navigator.of(ctx).pop();
                 },
               ),
-              if (isHost || isMe)
+              if (isMe)
                 ListTile(
                   leading: Icon(
                     seat.videoOn
@@ -1366,6 +1381,42 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       action: 'video',
                     );
                     Navigator.of(ctx).pop();
+                  },
+                ),
+              if (isHost && !isMe)
+                ListTile(
+                  leading: Icon(
+                    seat.videoOn
+                        ? Icons.videocam_off_rounded
+                        : Icons.videocam_rounded,
+                    color: seat.videoOn ? context.calyx.danger : context.calyx.accent,
+                  ),
+                  title: Text(
+                    seat.videoOn
+                        ? 'Turn Guest Camera OFF'
+                        : 'Ask Guest to Turn Camera ON',
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    if (seat.videoOn) {
+                      widget.store.updateLiveSeat(
+                        seatIndex: seat.index,
+                        action: 'video_off',
+                      );
+                    } else {
+                      widget.store.updateLiveSeat(
+                        seatIndex: seat.index,
+                        action: 'request_camera',
+                        targetUserId: seat.user!.id,
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Camera ON request sent to ${seat.user!.name}!',
+                          ),
+                        ),
+                      );
+                    }
                   },
                 ),
               if (isMe)
@@ -1491,6 +1542,52 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         if (giftBanner != null) _scheduleClearGift(giftBanner.id);
         final LiveReactionEvent? reactBanner = widget.store.lastLiveReaction;
         if (reactBanner != null) _scheduleClearReaction(reactBanner);
+        final String? camReqHost =
+            widget.store.consumePendingCameraRequestHost();
+        if (camReqHost != null && mySeat != null && !mySeat.videoOn) {
+          final int targetSeatIndex = mySeat.index;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            showDialog<void>(
+              context: context,
+              builder: (BuildContext dCtx) {
+                return AlertDialog(
+                  backgroundColor: c.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  title: Row(
+                    children: <Widget>[
+                      Icon(Icons.videocam_rounded, color: c.accent),
+                      const SizedBox(width: 8),
+                      const Text('Camera Request'),
+                    ],
+                  ),
+                  content: Text(
+                    '$camReqHost is asking you to turn your Camera ON.',
+                  ),
+                  actions: <Widget>[
+                    TextButton(
+                      onPressed: () => Navigator.of(dCtx).pop(),
+                      child: const Text('Keep Off'),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        Navigator.of(dCtx).pop();
+                        widget.store.updateLiveSeat(
+                          seatIndex: targetSeatIndex,
+                          action: 'video',
+                        );
+                      },
+                      style: FilledButton.styleFrom(backgroundColor: c.accent),
+                      child: const Text('Turn Camera ON'),
+                    ),
+                  ],
+                );
+              },
+            );
+          });
+        }
 
         return Scaffold(
           backgroundColor: c.canvas,
@@ -1752,16 +1849,75 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   // Main Stage Area (4 Layouts) - tap screen to Like
                   Expanded(
                     flex: 5,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: widget.store.likeActiveLiveRoom,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
+                    child: Stack(
+                      children: <Widget>[
+                        GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTap: widget.store.likeActiveLiveRoom,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            child: _buildStageArea(room, isHost, myId, c),
+                          ),
                         ),
-                        child: _buildStageArea(room, isHost, myId, c),
-                      ),
+                        if (mySeat != null)
+                          Positioned(
+                            right: 16,
+                            bottom: 10,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                _CircleIconBtn(
+                                  icon: mySeat.muted
+                                      ? Icons.mic_off_rounded
+                                      : Icons.mic_rounded,
+                                  color: mySeat.muted ? c.danger : c.accent,
+                                  tooltip: mySeat.hostMuted && !isHost
+                                      ? 'Mic Closed by Host'
+                                      : (mySeat.muted
+                                          ? 'Unmute Mic'
+                                          : 'Mute Mic'),
+                                  onTap: () {
+                                    if (mySeat!.hostMuted && !isHost) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Host has closed your mic for this live.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    widget.store.updateLiveSeat(
+                                      seatIndex: mySeat.index,
+                                      action:
+                                          mySeat.muted ? 'unmute' : 'mute',
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                _CircleIconBtn(
+                                  icon: mySeat.videoOn
+                                      ? Icons.videocam_rounded
+                                      : Icons.videocam_off_rounded,
+                                  color: mySeat.videoOn
+                                      ? c.accent
+                                      : c.textSecondary,
+                                  tooltip: mySeat.videoOn
+                                      ? 'Turn Camera Off'
+                                      : 'Turn Camera On',
+                                  onTap: () => widget.store.updateLiveSeat(
+                                    seatIndex: mySeat!.index,
+                                    action: 'video',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
 

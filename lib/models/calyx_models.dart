@@ -569,6 +569,7 @@ class LiveSeat {
     this.user,
     this.locked = false,
     this.muted = false,
+    this.hostMuted = false,
     this.videoOn = false,
   });
 
@@ -576,6 +577,7 @@ class LiveSeat {
   final UserAccount? user;
   final bool locked;
   final bool muted;
+  final bool hostMuted;
   final bool videoOn;
 
   factory LiveSeat.fromJson(Map<String, dynamic> json) {
@@ -587,6 +589,7 @@ class LiveSeat {
           : null,
       locked: json['locked'] == true,
       muted: json['muted'] == true,
+      hostMuted: json['hostMuted'] == true,
       videoOn: json['videoOn'] == true,
     );
   }

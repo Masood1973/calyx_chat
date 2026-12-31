@@ -794,6 +794,13 @@ class CalyxStore extends ChangeNotifier {
           notifyListeners();
         }
       },
+      onLiveRoomCameraRequest:
+          (String roomId, String targetUserId, String hostName) {
+        if (_activeLiveRoomId == roomId && _currentUser?.id == targetUserId) {
+          _pendingCameraRequestHost = hostName;
+          notifyListeners();
+        }
+      },
       onUserUpdated: (UserAccount u) {
         if (u.id == _currentUser?.id) {
           _currentUser = u;
@@ -1869,6 +1876,7 @@ class CalyxStore extends ChangeNotifier {
   LiveGiftEvent? _lastLiveGift;
   LiveReactionEvent? _lastLiveReaction;
   String? _liveBlockedMessage;
+  String? _pendingCameraRequestHost;
 
   List<LiveRoom> get liveRooms => List<LiveRoom>.unmodifiable(_liveRooms);
   String? get activeLiveRoomId => _activeLiveRoomId;
@@ -1876,11 +1884,18 @@ class CalyxStore extends ChangeNotifier {
   LiveGiftEvent? get lastLiveGift => _lastLiveGift;
   LiveReactionEvent? get lastLiveReaction => _lastLiveReaction;
   String? get liveBlockedMessage => _liveBlockedMessage;
+  String? get pendingCameraRequestHost => _pendingCameraRequestHost;
 
   String? consumeLiveBlockedMessage() {
     final String? msg = _liveBlockedMessage;
     _liveBlockedMessage = null;
     return msg;
+  }
+
+  String? consumePendingCameraRequestHost() {
+    final String? host = _pendingCameraRequestHost;
+    _pendingCameraRequestHost = null;
+    return host;
   }
 
   LiveRoom? get activeLiveRoom {
