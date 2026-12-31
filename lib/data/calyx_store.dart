@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/calyx_models.dart';
@@ -1952,6 +1953,25 @@ class CalyxStore extends ChangeNotifier {
           .map((LiveSeat s) => s.user!.id)
           .toList();
       _loungeAudio!.syncParticipants(speakerIds);
+      if (myId != null) {
+        LiveSeat? mySeat;
+        for (final LiveSeat s in current.seats) {
+          if (s.user?.id == myId) {
+            mySeat = s;
+            break;
+          }
+        }
+        if (mySeat == null) {
+          if (_loungeAudio!.isVideoOn) {
+            _loungeAudio!.setVideoEnabled(false);
+          }
+        } else {
+          _loungeAudio!.setMuted(mySeat.muted);
+          if (mySeat.videoOn != _loungeAudio!.isVideoOn) {
+            _loungeAudio!.setVideoEnabled(mySeat.videoOn);
+          }
+        }
+      }
     }
   }
 
@@ -2039,6 +2059,13 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  RTCVideoRenderer? liveVideoRendererFor(String userId) {
+    final LoungeAudioService? svc = _loungeAudio;
+    if (svc == null) return null;
+    if (userId == _currentUser?.id) return svc.localVideoRenderer;
+    return svc.remoteRendererFor(userId);
+  }
+
   Future<void> _startLoungeAudioForRoom(LiveRoom room) async {
     final String? myId = _currentUser?.id;
     final String? token = _authToken;
@@ -2048,12 +2075,16 @@ class CalyxStore extends ChangeNotifier {
       _loungeAudio = LoungeAudioService(
         store: this,
         myUserId: myId,
+        onRenderersChanged: notifyListeners,
       );
       final List<String> ids = room.seats
           .where((LiveSeat s) => s.user != null)
           .map((LiveSeat s) => s.user!.id)
           .toList();
-      await _loungeAudio!.start(ids);
+      final bool initialVideo = room.seats.any(
+        (LiveSeat s) => s.user?.id == myId && s.videoOn,
+      );
+      await _loungeAudio!.start(ids, initialVideo: initialVideo);
     } catch (_) {
       await _loungeAudio?.leave();
       _loungeAudio = null;
@@ -2096,6 +2127,24 @@ class CalyxStore extends ChangeNotifier {
         targetUserId: targetUserId,
       );
       _upsertLiveRoom(room);
+      final String? myId = _currentUser?.id;
+      if (myId != null && _loungeAudio != null) {
+        LiveSeat? mySeat;
+        for (final LiveSeat s in room.seats) {
+          if (s.user?.id == myId) {
+            mySeat = s;
+            break;
+          }
+        }
+        if (mySeat == null) {
+          await _loungeAudio!.setVideoEnabled(false);
+        } else {
+          _loungeAudio!.setMuted(mySeat.muted);
+          if (mySeat.videoOn != _loungeAudio!.isVideoOn) {
+            await _loungeAudio!.setVideoEnabled(mySeat.videoOn);
+          }
+        }
+      }
       notifyListeners();
     } catch (_) {}
   }

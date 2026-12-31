@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
@@ -2645,6 +2646,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: left ?? const LiveSeat(index: 0),
               labelOverride: room.pk.leftName,
               accent: c.accent,
+              videoRenderer: left?.user == null
+                  ? null
+                  : widget.store.liveVideoRendererFor(left!.user!.id),
+              mirrorVideo: left?.user?.id == myId,
               onTap: () {
                 if (left != null) _onSeatTap(room, left, isHost, myId);
               },
@@ -2656,6 +2661,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: right ?? const LiveSeat(index: 1),
               labelOverride: room.pk.rightName,
               accent: Colors.pinkAccent,
+              videoRenderer: right?.user == null
+                  ? null
+                  : widget.store.liveVideoRendererFor(right!.user!.id),
+              mirrorVideo: right?.user?.id == myId,
               onTap: () => _onSeatTap(
                 room,
                 right ?? room.seats[1],
@@ -2690,6 +2699,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: mainSeat,
               accent: c.accent,
               isBigScreen: true,
+              videoRenderer: mainSeat.user == null
+                  ? null
+                  : widget.store.liveVideoRendererFor(mainSeat.user!.id),
+              mirrorVideo: mainSeat.user?.id == myId,
               onTap: () => _onSeatTap(room, mainSeat!, isHost, myId),
             ),
           ),
@@ -2707,6 +2720,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     seat: s,
                     accent: c.accent,
                     compact: true,
+                    videoRenderer: s.user == null
+                        ? null
+                        : widget.store.liveVideoRendererFor(s.user!.id),
+                    mirrorVideo: s.user?.id == myId,
                     onTap: () {
                       if (isHost && s.user != null) {
                         widget.store.updateLiveMode(bigScreenUserId: s.user!.id);
@@ -2729,96 +2746,149 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final LiveSeat soloSeat =
           occupied.isNotEmpty ? occupied.first : const LiveSeat(index: 0);
       final UserAccount? hostUser = soloSeat.user;
+      final RTCVideoRenderer? soloRenderer = hostUser == null
+          ? null
+          : widget.store.liveVideoRendererFor(hostUser.id);
       if (occupied.length <= 1) {
         return SizedBox.expand(
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[
-                  c.accent.withValues(alpha: 0.22),
-                  c.surface.withValues(alpha: 0.65),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: c.accent.withValues(alpha: 0.45)),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              fit: StackFit.expand,
               children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: c.accent, width: 2.5),
-                  ),
-                  child: CircleAvatar(
-                    radius: 44,
-                    backgroundColor: c.accentSoft,
-                    child: Text(
-                      (hostUser?.name ?? room.hostName).isNotEmpty
-                          ? (hostUser?.name ?? room.hostName)[0].toUpperCase()
-                          : '?',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w800,
+                if (soloSeat.videoOn && soloRenderer != null)
+                  RTCVideoView(
+                    soloRenderer,
+                    mirror: hostUser?.id == myId,
+                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[
+                          c.accent.withValues(alpha: 0.22),
+                          c.surface.withValues(alpha: 0.65),
+                        ],
                       ),
+                      borderRadius: BorderRadius.circular(20),
+                      border:
+                          Border.all(color: c.accent.withValues(alpha: 0.45)),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.accent, width: 2.5),
+                          ),
+                          child: CircleAvatar(
+                            radius: 44,
+                            backgroundColor: c.accentSoft,
+                            child: Text(
+                              (hostUser?.name ?? room.hostName).isNotEmpty
+                                  ? (hostUser?.name ?? room.hostName)[0]
+                                      .toUpperCase()
+                                  : '?',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              hostUser?.name ?? room.hostName,
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (hostUser?.isVerified == true)
+                              CalyxVerifiedBadge(
+                                tier: hostUser!.verifiedTier,
+                                size: 16,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            CalyxLevelBadge(level: hostUser?.level ?? 1),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.accent.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                room.mode == 'video'
+                                    ? 'Solo Video Live'
+                                    : 'Solo Live',
+                                style: TextStyle(
+                                  color: c.accent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Tap screen anywhere to ❤️ Like',
+                          style:
+                              TextStyle(color: c.textSecondary, fontSize: 12),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      hostUser?.name ?? room.hostName,
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (hostUser?.isVerified == true)
-                      CalyxVerifiedBadge(
-                        tier: hostUser!.verifiedTier,
-                        size: 16,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    CalyxLevelBadge(level: hostUser?.level ?? 1),
-                    const SizedBox(width: 8),
-                    Container(
+                if (soloSeat.videoOn && soloRenderer != null)
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
+                        horizontal: 10,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: c.accent.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(8),
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        room.mode == 'video' ? 'Solo Video Live' : 'Solo Live',
-                        style: TextStyle(
-                          color: c.accent,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            hostUser?.name ?? room.hostName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          CalyxLevelBadge(level: hostUser?.level ?? 1),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Tap screen anywhere to ❤️ Like',
-                  style: TextStyle(color: c.textSecondary, fontSize: 12),
-                ),
+                  ),
               ],
             ),
           ),
@@ -2838,6 +2908,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             seat: s,
             accent: c.accent,
             isHostSeat: s.user?.id == room.hostId,
+            videoRenderer: s.user == null
+                ? null
+                : widget.store.liveVideoRendererFor(s.user!.id),
+            mirrorVideo: s.user?.id == myId,
             onTap: () => _onSeatTap(room, s, isHost, myId),
           );
         },
@@ -2860,6 +2934,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           accent: c.accent,
           compact: true,
           isHostSeat: s.user?.id == room.hostId,
+          videoRenderer: s.user == null
+              ? null
+              : widget.store.liveVideoRendererFor(s.user!.id),
+          mirrorVideo: s.user?.id == myId,
           onTap: () => _onSeatTap(room, s, isHost, myId),
         );
       },
@@ -2906,6 +2984,8 @@ class _SeatTile extends StatelessWidget {
     this.isBigScreen = false,
     this.compact = false,
     this.isHostSeat = false,
+    this.videoRenderer,
+    this.mirrorVideo = false,
   });
 
   final LiveSeat seat;
@@ -2915,16 +2995,19 @@ class _SeatTile extends StatelessWidget {
   final bool isBigScreen;
   final bool compact;
   final bool isHostSeat;
+  final RTCVideoRenderer? videoRenderer;
+  final bool mirrorVideo;
 
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
     final UserAccount? user = seat.user;
+    final bool hasLiveVideo = seat.videoOn && videoRenderer != null;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(6),
+        padding: hasLiveVideo ? EdgeInsets.zero : const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: user != null
               ? accent.withValues(alpha: 0.16)
@@ -2959,52 +3042,108 @@ class _SeatTile extends StatelessWidget {
                   ),
                 ],
               )
-            : Stack(
-                children: <Widget>[
-                  if (isHostSeat)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.85),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: const Text(
-                          'Host',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    if (hasLiveVideo)
+                      RTCVideoView(
+                        videoRenderer!,
+                        mirror: mirrorVideo,
+                        objectFit:
+                            RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                      ),
+                    if (isHostSeat)
+                      Positioned(
+                        left: 6,
+                        top: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: const Text(
+                            'Host',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Stack(
-                          children: <Widget>[
-                            CircleAvatar(
-                              radius: isBigScreen ? 36 : (compact ? 20 : 28),
-                              backgroundColor: accent.withValues(alpha: 0.25),
-                              child: Text(
-                                user.name.isNotEmpty
-                                    ? user.name[0].toUpperCase()
-                                    : '?',
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize:
-                                      isBigScreen ? 24 : (compact ? 14 : 18),
+                    if (hasLiveVideo)
+                      Positioned(
+                        left: 4,
+                        right: 4,
+                        bottom: 4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                seat.muted
+                                    ? Icons.mic_off_rounded
+                                    : Icons.videocam_rounded,
+                                color: seat.muted ? c.danger : accent,
+                                size: 11,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  user.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Stack(
+                              children: <Widget>[
+                                CircleAvatar(
+                                  radius:
+                                      isBigScreen ? 36 : (compact ? 20 : 28),
+                                  backgroundColor:
+                                      accent.withValues(alpha: 0.25),
+                                  child: Text(
+                                    user.name.isNotEmpty
+                                        ? user.name[0].toUpperCase()
+                                        : '?',
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: isBigScreen
+                                          ? 24
+                                          : (compact ? 14 : 18),
+                                    ),
+                                  ),
+                                ),
                             Positioned(
                               right: 0,
                               bottom: 0,
@@ -3063,6 +3202,7 @@ class _SeatTile extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
       ),
     );
   }

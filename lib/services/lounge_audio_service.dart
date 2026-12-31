@@ -7,7 +7,11 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../data/calyx_store.dart';
 
 class LoungeAudioService {
-  LoungeAudioService({required this.store, required this.myUserId});
+  LoungeAudioService({
+    required this.store,
+    required this.myUserId,
+    this.onRenderersChanged,
+  });
 
   static const MethodChannel _permChannel = MethodChannel(
     'calyxchat/permissions',
@@ -15,8 +19,12 @@ class LoungeAudioService {
 
   final CalyxStore store;
   final String myUserId;
+  final VoidCallback? onRenderersChanged;
 
   MediaStream? _localStream;
+  MediaStream? _localVideoStream;
+  final RTCVideoRenderer _localVideoRenderer = RTCVideoRenderer();
+  bool _localRendererInitialized = false;
   final Map<String, RTCPeerConnection> _peers = <String, RTCPeerConnection>{};
   final Map<String, RTCVideoRenderer> _remoteRenderers =
       <String, RTCVideoRenderer>{};
@@ -27,13 +35,28 @@ class LoungeAudioService {
   bool _disposed = false;
   bool _muted = false;
   bool _speakerOn = true;
+  bool _videoOn = false;
 
   bool get isMuted => _muted;
   bool get isSpeakerOn => _speakerOn;
+  bool get isVideoOn => _videoOn;
+  RTCVideoRenderer? get localVideoRenderer =>
+      (_videoOn &&
+              _localRendererInitialized &&
+              _localVideoRenderer.srcObject != null)
+          ? _localVideoRenderer
+          : null;
+  RTCVideoRenderer? remoteRendererFor(String userId) {
+    final RTCVideoRenderer? r = _remoteRenderers[userId];
+    return (r != null && r.srcObject != null) ? r : null;
+  }
   List<RTCVideoRenderer> get remoteRenderers =>
       _remoteRenderers.values.toList(growable: false);
 
-  Future<void> start(List<String> initialParticipantIds) async {
+  Future<void> start(
+    List<String> initialParticipantIds, {
+    bool initialVideo = false,
+  }) async {
     if (_disposed) return;
     // Subscribe before async permission/mic setup so no peer offer is missed.
     _signalSub ??= store.callSignals.listen(_handleSignal);
@@ -42,7 +65,7 @@ class LoungeAudioService {
       try {
         await _permChannel.invokeMethod<bool>(
           'requestCallPermissions',
-          <String, dynamic>{'video': false},
+          <String, dynamic>{'video': initialVideo},
         );
       } catch (_) {}
     }
@@ -60,12 +83,86 @@ class LoungeAudioService {
     } catch (_) {
       // Receive-only if microphone unavailable
     }
+    if (initialVideo && !_disposed) {
+      await setVideoEnabled(true);
+    }
     if (_disposed) {
       await _cleanupLocalStream();
       return;
     }
     await setSpeakerphoneOn(_speakerOn);
     await syncParticipants(initialParticipantIds);
+  }
+
+  Future<bool> setVideoEnabled(bool enabled) async {
+    if (_disposed) return false;
+    if (!enabled) {
+      _videoOn = false;
+      try {
+        _localVideoStream
+            ?.getTracks()
+            .forEach((MediaStreamTrack t) => t.stop());
+        await _localVideoStream?.dispose();
+      } catch (_) {}
+      _localVideoStream = null;
+      if (_localRendererInitialized) {
+        _localVideoRenderer.srcObject = null;
+      }
+      onRenderersChanged?.call();
+      return true;
+    }
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _permChannel.invokeMethod<bool>(
+          'requestCallPermissions',
+          <String, dynamic>{'video': true},
+        );
+      } catch (_) {}
+    }
+    try {
+      if (!_localRendererInitialized) {
+        await _localVideoRenderer.initialize();
+        _localRendererInitialized = true;
+      }
+      final MediaStream camStream = await navigator.mediaDevices.getUserMedia(
+        <String, dynamic>{
+          'audio': false,
+          'video': <String, dynamic>{'facingMode': 'user'},
+        },
+      );
+      if (_disposed) {
+        camStream.getTracks().forEach((MediaStreamTrack t) => t.stop());
+        await camStream.dispose();
+        return false;
+      }
+      _localVideoStream = camStream;
+      _localVideoRenderer.srcObject = camStream;
+      _videoOn = true;
+      onRenderersChanged?.call();
+
+      final List<MediaStreamTrack> vTracks = camStream.getVideoTracks();
+      if (vTracks.isNotEmpty) {
+        for (final MapEntry<String, RTCPeerConnection> entry in _peers.entries) {
+          try {
+            await entry.value.addTrack(vTracks.first, camStream);
+            final RTCSessionDescription offer =
+                await entry.value.createOffer();
+            await entry.value.setLocalDescription(offer);
+            store.sendCallSignal(<String, dynamic>{
+              'type': 'lounge_offer',
+              'toUserId': entry.key,
+              'sdp': offer.toMap(),
+            });
+          } catch (_) {}
+        }
+      }
+      return true;
+    } catch (_) {
+      _videoOn = false;
+      onRenderersChanged?.call();
+      return false;
+    }
   }
 
   Future<void> syncParticipants(List<String> participantIds) async {
@@ -114,6 +211,7 @@ class LoungeAudioService {
       if (_disposed) return;
       if (event.streams.isNotEmpty) {
         renderer.srcObject = event.streams.first;
+        onRenderersChanged?.call();
       }
     };
 
@@ -121,6 +219,11 @@ class LoungeAudioService {
       for (final MediaStreamTrack track in _localStream!.getAudioTracks()) {
         track.enabled = !_muted;
         await pc.addTrack(track, _localStream!);
+      }
+    }
+    if (_localVideoStream != null) {
+      for (final MediaStreamTrack track in _localVideoStream!.getVideoTracks()) {
+        await pc.addTrack(track, _localVideoStream!);
       }
     }
 
@@ -267,6 +370,18 @@ class LoungeAudioService {
       await _localStream?.dispose();
     } catch (_) {}
     _localStream = null;
+    try {
+      _localVideoStream?.getTracks().forEach((MediaStreamTrack t) => t.stop());
+      await _localVideoStream?.dispose();
+    } catch (_) {}
+    _localVideoStream = null;
+    if (_localRendererInitialized) {
+      try {
+        _localVideoRenderer.srcObject = null;
+        await _localVideoRenderer.dispose();
+      } catch (_) {}
+      _localRendererInitialized = false;
+    }
   }
 
   Future<void> leave() async {
