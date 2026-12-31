@@ -287,7 +287,7 @@ class _MobileShellState extends State<_MobileShell> {
               controller: _pageController,
               allowImplicitScrolling: true,
               physics: const _AirPageScrollPhysics(
-                parent: BouncingScrollPhysics(),
+                parent: ClampingScrollPhysics(),
               ),
               dragStartBehavior: DragStartBehavior.down,
               children: <Widget>[
@@ -398,15 +398,12 @@ class _AirPageScrollPhysics extends PageScrollPhysics {
   @override
   SpringDescription get spring => SpringDescription.withDampingRatio(
     mass: 1.0,
-    stiffness: 160.0,
-    ratio: 1.0,
+    stiffness: 420.0,
+    ratio: 1.15,
   );
 
   @override
-  double get minFlingVelocity => 160.0;
-
-  @override
-  double? get dragStartDistanceMotionThreshold => 2.5;
+  double? get dragStartDistanceMotionThreshold => 4.0;
 }
 
 class _KeepAlivePage extends StatefulWidget {
