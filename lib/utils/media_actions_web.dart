@@ -206,31 +206,35 @@ Widget buildWebVideoFilePickerButton({
     _registeredViewIds.add(viewId);
     ui_web.platformViewRegistry.registerViewFactory(viewId, (int _) {
       final JSObject doc = globalContext['document']! as JSObject;
-      final JSObject labelEl = doc.callMethod<JSObject>(
+      final JSObject wrapper = doc.callMethod<JSObject>(
         'createElement'.toJS,
-        'label'.toJS,
+        'div'.toJS,
       );
-      final JSObject lStyle = labelEl['style']! as JSObject;
-      lStyle['display'] = 'flex'.toJS;
-      lStyle['alignItems'] = 'center'.toJS;
-      lStyle['justifyContent'] = 'center'.toJS;
-      lStyle['width'] = '100%'.toJS;
-      lStyle['height'] = '100%'.toJS;
-      lStyle['backgroundColor'] = '#16A34A'.toJS;
-      lStyle['color'] = '#FFFFFF'.toJS;
-      lStyle['fontFamily'] = 'sans-serif'.toJS;
-      lStyle['fontWeight'] = '700'.toJS;
-      lStyle['fontSize'] = '14px'.toJS;
-      lStyle['borderRadius'] = '12px'.toJS;
-      lStyle['cursor'] = 'pointer'.toJS;
-      lStyle['userSelect'] = 'none'.toJS;
+      final JSObject wStyle = wrapper['style']! as JSObject;
+      wStyle['position'] = 'relative'.toJS;
+      wStyle['display'] = 'flex'.toJS;
+      wStyle['alignItems'] = 'center'.toJS;
+      wStyle['justifyContent'] = 'center'.toJS;
+      wStyle['width'] = '100%'.toJS;
+      wStyle['height'] = '100%'.toJS;
+      wStyle['backgroundColor'] = '#16A34A'.toJS;
+      wStyle['color'] = '#FFFFFF'.toJS;
+      wStyle['fontFamily'] = 'sans-serif'.toJS;
+      wStyle['fontWeight'] = '700'.toJS;
+      wStyle['fontSize'] = '14px'.toJS;
+      wStyle['borderRadius'] = '12px'.toJS;
+      wStyle['overflow'] = 'hidden'.toJS;
+      wStyle['cursor'] = 'pointer'.toJS;
+      wStyle['userSelect'] = 'none'.toJS;
 
       final JSObject spanEl = doc.callMethod<JSObject>(
         'createElement'.toJS,
         'span'.toJS,
       );
       spanEl['textContent'] = label.toJS;
-      labelEl.callMethod<JSAny?>('appendChild'.toJS, spanEl);
+      final JSObject sStyle = spanEl['style']! as JSObject;
+      sStyle['pointerEvents'] = 'none'.toJS;
+      wrapper.callMethod<JSAny?>('appendChild'.toJS, spanEl);
 
       final JSObject input = doc.callMethod<JSObject>(
         'createElement'.toJS,
@@ -239,7 +243,14 @@ Widget buildWebVideoFilePickerButton({
       input['type'] = 'file'.toJS;
       input['accept'] = 'video/*'.toJS;
       final JSObject iStyle = input['style']! as JSObject;
-      iStyle['display'] = 'none'.toJS;
+      iStyle['position'] = 'absolute'.toJS;
+      iStyle['top'] = '0'.toJS;
+      iStyle['left'] = '0'.toJS;
+      iStyle['width'] = '100%'.toJS;
+      iStyle['height'] = '100%'.toJS;
+      iStyle['opacity'] = '0'.toJS;
+      iStyle['cursor'] = 'pointer'.toJS;
+      iStyle['zIndex'] = '10'.toJS;
 
       input.callMethod<JSAny?>(
         'addEventListener'.toJS,
@@ -264,12 +275,12 @@ Widget buildWebVideoFilePickerButton({
         }).toJS,
       );
 
-      labelEl.callMethod<JSAny?>('appendChild'.toJS, input);
-      return labelEl;
+      wrapper.callMethod<JSAny?>('appendChild'.toJS, input);
+      return wrapper;
     });
   }
   return SizedBox(
-    height: 46,
+    height: 48,
     width: double.infinity,
     child: HtmlElementView(viewType: viewId),
   );

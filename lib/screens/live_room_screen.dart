@@ -4292,10 +4292,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               mainAxisSize: MainAxisSize.min,
               children: pipSeats.map((LiveSeat s) {
                 return Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.only(top: 8),
                   child: SizedBox(
-                    width: 82,
-                    height: 82,
+                    width: 92,
+                    height: 92,
                     child: tileFor(s, compact: true),
                   ),
                 );
@@ -4309,28 +4309,37 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     if (room.layout == 'fluid_grid') {
       final LiveSeat? rightTop = otherSeats.isNotEmpty ? otherSeats[0] : null;
       final LiveSeat? rightBottom = otherSeats.length > 1 ? otherSeats[1] : null;
-      return Row(
-        children: <Widget>[
-          Expanded(
-            flex: 5,
-            child: tileFor(mainHostSeat, compact: false, isBig: true),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            flex: 4,
-            child: Column(
-              children: <Widget>[
-                Expanded(
-                  child: tileFor(rightTop ?? const LiveSeat(index: 1)),
+      return Center(
+        child: AspectRatio(
+          aspectRatio: 1.0,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: tileFor(mainHostSeat, compact: false, isBig: true),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  children: <Widget>[
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1.0,
+                        child: tileFor(rightTop ?? const LiveSeat(index: 1)),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1.0,
+                        child: tileFor(rightBottom ?? const LiveSeat(index: 2)),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Expanded(
-                  child: tileFor(rightBottom ?? const LiveSeat(index: 2)),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
 
@@ -4414,7 +4423,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       (LiveSeat s) => Expanded(
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 4),
-                          child: tileFor(s),
+                          child: Center(
+                            child: AspectRatio(
+                              aspectRatio: 1.0,
+                              child: tileFor(s),
+                            ),
+                          ),
                         ),
                       ),
                     )
@@ -4432,7 +4446,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       (LiveSeat s) => Expanded(
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 4),
-                          child: tileFor(s),
+                          child: Center(
+                            child: AspectRatio(
+                              aspectRatio: 1.0,
+                              child: tileFor(s),
+                            ),
+                          ),
                         ),
                       ),
                     )
@@ -4452,7 +4471,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     (LiveSeat s) => Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 4),
-                        child: tileFor(s),
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: 1.0,
+                            child: tileFor(s),
+                          ),
+                        ),
                       ),
                     ),
                   )
@@ -4472,7 +4496,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     (LiveSeat s) => Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 4),
-                        child: tileFor(s),
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: 1.0,
+                            child: tileFor(s),
+                          ),
+                        ),
                       ),
                     ),
                   )
@@ -4565,15 +4594,18 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               ),
             ),
             Positioned(
-              right: 8,
+              right: 10,
               top: 112,
               bottom: 72,
-              width: 86,
+              width: 92,
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: sideSeats.take(3).map((LiveSeat s) {
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SizedBox(
+                      width: 92,
+                      height: 92,
                       child: _SeatTile(
                         seat: s,
                         accent: c.accent,
@@ -4829,7 +4861,42 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       );
     }
 
-    // Default: 1 Host centered at top + 9 Guest seats (3x3) below
+    // Video Mode Fixed Grid: 3x3 equal square boxes (Host + 8 Guests, exact same size)
+    if (!isVoiceMode) {
+      final List<LiveSeat> fixedNine = room.seats.take(9).toList();
+      return Center(
+        child: AspectRatio(
+          aspectRatio: 1.0,
+          child: GridView.builder(
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              childAspectRatio: 1.0,
+            ),
+            itemCount: fixedNine.length,
+            itemBuilder: (BuildContext _, int idx) {
+              final LiveSeat s = fixedNine[idx];
+              return _SeatTile(
+                seat: s,
+                accent: c.accent,
+                compact: true,
+                isCircle: false,
+                isHostSeat: s.user?.id == room.hostId,
+                videoRenderer: s.user == null
+                    ? null
+                    : widget.store.liveVideoRendererFor(s.user!.id),
+                mirrorVideo: s.user?.id == myId,
+                onTap: () => _onSeatTap(room, s, isHost, myId),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    // Voice Mode Default: 1 Host centered at top + 9 Guest circles (3x3) below
     final LiveSeat hostSeat = room.seats.firstWhere(
       (LiveSeat s) => s.user?.id == room.hostId,
       orElse: () => room.seats.isNotEmpty

@@ -209,25 +209,19 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     Uint8List? bytes;
     String? sizeError;
 
-    final bool? confirmed = await showModalBottomSheet<bool>(
+    final bool? confirmed = await showDialog<bool>(
       context: context,
-      backgroundColor: context.calyx.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
       builder: (BuildContext sheetCtx) {
-        return StatefulBuilder(
-          builder: (BuildContext sCtx, StateSetter setLocal) {
-            final CalyxColors c = sCtx.calyx;
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  16,
-                  16,
-                  16 + MediaQuery.of(sCtx).viewInsets.bottom,
-                ),
+        return Dialog(
+          backgroundColor: context.calyx.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: StatefulBuilder(
+            builder: (BuildContext sCtx, StateSetter setLocal) {
+              final CalyxColors c = sCtx.calyx;
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -404,9 +398,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     ),
                   ],
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
