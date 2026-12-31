@@ -489,6 +489,8 @@ class UserAccount {
     this.avatarUrl = '',
     this.twoStepEnabled = false,
     this.coins = 500,
+    this.xp = 0,
+    this.level = 1,
     this.isVerified = false,
     this.verifiedTier = '',
   });
@@ -505,6 +507,8 @@ class UserAccount {
       avatarUrl: json['avatarUrl'] as String? ?? '',
       twoStepEnabled: json['twoStepEnabled'] as bool? ?? false,
       coins: (json['coins'] as num?)?.toInt() ?? 500,
+      xp: (json['xp'] as num?)?.toInt() ?? 0,
+      level: (json['level'] as num?)?.toInt() ?? 1,
       isVerified: json['isVerified'] == true,
       verifiedTier: json['verifiedTier'] as String? ?? '',
     );
@@ -520,6 +524,8 @@ class UserAccount {
   final String avatarUrl;
   final bool twoStepEnabled;
   final int coins;
+  final int xp;
+  final int level;
   final bool isVerified;
   final String verifiedTier;
 }

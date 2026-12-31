@@ -29,6 +29,39 @@ void openActiveLiveRoom(BuildContext context, CalyxStore store) {
   );
 }
 
+class CalyxLevelBadge extends StatelessWidget {
+  const CalyxLevelBadge({super.key, required this.level, this.compact = false});
+
+  final int level;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg = level >= 10
+        ? const Color(0xFFF59E0B)
+        : (level >= 5 ? const Color(0xFF0EA5E9) : context.calyx.accent);
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 5 : 7,
+        vertical: compact ? 1 : 2,
+      ),
+      decoration: BoxDecoration(
+        color: bg.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: bg.withValues(alpha: 0.6)),
+      ),
+      child: Text(
+        'Lv.$level',
+        style: TextStyle(
+          color: bg,
+          fontSize: compact ? 9.5 : 10.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
 class CalyxVerifiedBadge extends StatelessWidget {
   const CalyxVerifiedBadge({super.key, this.tier = '', this.size = 15});
 
@@ -142,6 +175,15 @@ Future<void> showWalletSheet(BuildContext context, CalyxStore store) async {
                                     if (verified)
                                       CalyxVerifiedBadge(tier: tier, size: 18),
                                   ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Level ${store.currentLevel} · ${store.currentXp} XP (Send or receive gifts to level up)',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
@@ -810,12 +852,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     final CalyxColors c = context.calyx;
     String selectedSide = 'left';
     const List<Map<String, dynamic>> gifts = <Map<String, dynamic>>[
-      <String, dynamic>{'name': 'Rose', 'emoji': '🌹', 'points': 10},
-      <String, dynamic>{'name': 'Spark', 'emoji': '✨', 'points': 25},
+      <String, dynamic>{'name': 'Pink Rose', 'emoji': '🌷', 'points': 1},
+      <String, dynamic>{'name': 'Red Roses', 'emoji': '🌹', 'points': 5},
+      <String, dynamic>{'name': 'Guldasta', 'emoji': '💐', 'points': 10},
       <String, dynamic>{'name': 'Calyx Lotus', 'emoji': '🪷', 'points': 50},
       <String, dynamic>{'name': 'Crown', 'emoji': '👑', 'points': 100},
-      <String, dynamic>{'name': 'Diamond', 'emoji': '💎', 'points': 250},
-      <String, dynamic>{'name': 'Rocket', 'emoji': '🚀', 'points': 500},
+      <String, dynamic>{'name': 'Diamond', 'emoji': '💎', 'points': 500},
     ];
     showModalBottomSheet<void>(
       context: context,
@@ -2185,16 +2227,31 @@ class _SeatTile extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    user.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: compact ? 11 : 13,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          user.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: compact ? 11 : 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (user.isVerified)
+                        CalyxVerifiedBadge(
+                          tier: user.verifiedTier,
+                          size: compact ? 11 : 13,
+                        ),
+                    ],
                   ),
+                  const SizedBox(height: 2),
+                  CalyxLevelBadge(level: user.level, compact: true),
                   if (isBigScreen)
                     Text(
                       'Featured on Big Screen',

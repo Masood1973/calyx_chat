@@ -1010,6 +1010,18 @@ Future<void> _handleRequest(
           'roomId': roomId,
           'gift': result['gift'],
         });
+        if (result['user'] is Map<String, dynamic>) {
+          wsHub.broadcast(<String, dynamic>{
+            'type': 'user_updated',
+            'user': result['user'],
+          });
+        }
+        if (result['hostUser'] is Map<String, dynamic>) {
+          wsHub.broadcast(<String, dynamic>{
+            'type': 'user_updated',
+            'user': result['hostUser'],
+          });
+        }
         wsHub.broadcast(<String, dynamic>{
           'type': 'live_rooms_updated',
           'rooms': storage.getLiveRooms(),
@@ -1695,7 +1707,13 @@ String _formatFileSize(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+int _levelFromXp(int xp) {
+  if (xp <= 0) return 1;
+  return 1 + sqrt(xp / 25).floor();
+}
+
 Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
+  final int xp = (user['xp'] as num?)?.toInt() ?? 0;
   return <String, dynamic>{
     'id': user['id'],
     'name': user['name'],
@@ -1707,6 +1725,8 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'createdAt': user['createdAt'],
     'twoStepEnabled': user['twoStepEnabled'] == true,
     'coins': (user['coins'] as num?)?.toInt() ?? 500,
+    'xp': xp,
+    'level': _levelFromXp(xp),
     'isVerified': user['isVerified'] == true,
     'verifiedTier': user['verifiedTier'] ?? '',
   };
@@ -2427,18 +2447,22 @@ class _AuthStorage {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
     final Map<String, dynamic>? sender = findUserById(senderId);
+    Map<String, dynamic>? hostUser;
     if (sender != null) {
       final int bal = (sender['coins'] as num?)?.toInt() ?? 500;
       if (bal < points) {
         return null;
       }
       sender['coins'] = bal - points;
+      sender['xp'] = ((sender['xp'] as num?)?.toInt() ?? 0) + points;
       final String hostId = room['hostId'] as String? ?? '';
       if (hostId.isNotEmpty && hostId != senderId) {
         final Map<String, dynamic>? host = findUserById(hostId);
         if (host != null) {
           final int hostBal = (host['coins'] as num?)?.toInt() ?? 500;
           host['coins'] = hostBal + ((points * 70) ~/ 100);
+          host['xp'] = ((host['xp'] as num?)?.toInt() ?? 0) + points;
+          hostUser = host;
         }
       }
       _persistUsers();
@@ -2469,6 +2493,7 @@ class _AuthStorage {
       'gift': gift,
       'room': _serializeLiveRoom(room),
       if (sender != null) 'user': _publicUser(sender),
+      if (hostUser != null) 'hostUser': _publicUser(hostUser),
     };
   }
 

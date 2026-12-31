@@ -2608,7 +2608,7 @@ class _HomeTabView extends StatelessWidget {
                     const Text('🪙', style: TextStyle(fontSize: 13)),
                     const SizedBox(width: 4),
                     Text(
-                      '${store.currentCoins}',
+                      '${store.currentCoins} · Lv.${store.currentLevel}',
                       style: TextStyle(
                         color: c.textPrimary,
                         fontWeight: FontWeight.w800,

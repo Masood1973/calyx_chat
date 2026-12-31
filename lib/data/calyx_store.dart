@@ -2159,6 +2159,8 @@ class CalyxStore extends ChangeNotifier {
   }
 
   int get currentCoins => _currentUser?.coins ?? 500;
+  int get currentLevel => _currentUser?.level ?? 1;
+  int get currentXp => _currentUser?.xp ?? 0;
   bool get isCurrentUserVerified => _currentUser?.isVerified ?? false;
   String get currentVerifiedTier => _currentUser?.verifiedTier ?? '';
 
