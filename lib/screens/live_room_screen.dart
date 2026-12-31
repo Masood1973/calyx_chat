@@ -3045,11 +3045,29 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ],
               ),
             ),
-            child: Stack(
-              children: <Widget>[
-                SafeArea(
-              child: Column(
-                children: <Widget>[
+            child: Builder(
+              builder: (BuildContext _) {
+                final bool isFullScreenImmersive =
+                    room.mode == 'video' || room.layout == 'stage';
+                final bool isEdgeToEdgeStage =
+                    room.layout == 'stage' ||
+                    room.layout == 'big_screen' ||
+                    room.layout == 'fluid_panel' ||
+                    room.layout == 'roundtable_1';
+                return Stack(
+                  children: <Widget>[
+                    if (isFullScreenImmersive && isEdgeToEdgeStage)
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTapDown: (TapDownDetails d) =>
+                              _onTapLikeAt(d.globalPosition),
+                          child: _buildStageArea(room, isHost, myId, c),
+                        ),
+                      ),
+                    SafeArea(
+                      child: Column(
+                        children: <Widget>[
                   // Top Header
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
@@ -3429,75 +3447,52 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                     ),
 
-                  // Main Stage Area (4 Layouts) - tap screen to Like
-                  Expanded(
-                    flex: 5,
-                    child: Stack(
-                      children: <Widget>[
-                        GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          onTapDown: (TapDownDetails d) =>
-                              _onTapLikeAt(d.globalPosition),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            child: _buildStageArea(room, isHost, myId, c),
+                  // Main Stage Area - tap screen to Like
+                  if (isFullScreenImmersive && isEdgeToEdgeStage)
+                    const Spacer()
+                  else
+                    Expanded(
+                      flex: 5,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTapDown: (TapDownDetails d) =>
+                            _onTapLikeAt(d.globalPosition),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isFullScreenImmersive ? 8 : 12,
+                            vertical: 4,
                           ),
+                          child: _buildStageArea(room, isHost, myId, c),
                         ),
-                      ],
-                    ),
-                  ),
-
-                  // Live Chat Feed (Guests & Viewers) - also supports tap-tap likes
-                  Expanded(
-                    flex: 3,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTapDown: (TapDownDetails d) =>
-                          _onTapLikeAt(d.globalPosition),
-                      child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 12),
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                      decoration: BoxDecoration(
-                        color: c.surface.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: c.cardBorder),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                Icons.chat_bubble_outline_rounded,
-                                size: 13,
-                                color: c.accent,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'Live Chat · Guests & Viewers (${room.messages.length})',
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Expanded(
+                    ),
+
+                  // Live Chat Feed: Transparent overlay in Video/Full-Screen, boxed in Voice Mode
+                  if (isFullScreenImmersive)
+                    SizedBox(
+                      height: 138,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTapDown: (TapDownDetails d) =>
+                            _onTapLikeAt(d.globalPosition),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 2, 92, 4),
+                          child: ShaderMask(
+                            shaderCallback: (Rect bounds) {
+                              return const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Colors.transparent,
+                                  Colors.white,
+                                  Colors.white,
+                                ],
+                                stops: <double>[0.0, 0.22, 1.0],
+                              ).createShader(bounds);
+                            },
+                            blendMode: BlendMode.dstIn,
                             child: room.messages.isEmpty
-                                ? Center(
-                                    child: Text(
-                                      'No messages yet — say hi below!',
-                                      style: TextStyle(
-                                        color: c.textSecondary,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  )
+                                ? const SizedBox.shrink()
                                 : ListView.builder(
                                     reverse: true,
                                     itemCount: room.messages.length,
@@ -3506,90 +3501,230 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                           room.messages.length - 1 - idx];
                                       final bool isHostMsg =
                                           msg.senderId == room.hostId;
-                                      return Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 2.5,
-                                        ),
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: <Widget>[
-                                            Expanded(
-                                              child: RichText(
-                                                text: TextSpan(
-                                                  children: <InlineSpan>[
-                                                    TextSpan(
-                                                      text: '${msg.senderName} ',
-                                                      style: TextStyle(
-                                                        color: c.accent,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        fontSize: 12.5,
+                                      return Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Container(
+                                          margin: const EdgeInsets.symmetric(
+                                            vertical: 2,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.36),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: RichText(
+                                            text: TextSpan(
+                                              children: <InlineSpan>[
+                                                TextSpan(
+                                                  text: '${msg.senderName} ',
+                                                  style: const TextStyle(
+                                                    color: Color(0xFF4ADE80),
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                                if (isHostMsg)
+                                                  WidgetSpan(
+                                                    alignment:
+                                                        PlaceholderAlignment
+                                                            .middle,
+                                                    child: Container(
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                        right: 4,
                                                       ),
-                                                    ),
-                                                    if (isHostMsg)
-                                                      WidgetSpan(
-                                                        alignment:
-                                                            PlaceholderAlignment
-                                                                .middle,
-                                                        child: Container(
-                                                          margin:
-                                                              const EdgeInsets
-                                                                  .only(
-                                                            right: 5,
-                                                          ),
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                            horizontal: 5,
-                                                            vertical: 1,
-                                                          ),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: c.accent
-                                                                .withValues(
-                                                              alpha: 0.25,
-                                                            ),
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                              4,
-                                                            ),
-                                                          ),
-                                                          child: Text(
-                                                            'Host',
-                                                            style: TextStyle(
-                                                              color: c.accent,
-                                                              fontSize: 9.5,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w800,
-                                                            ),
-                                                          ),
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 4,
+                                                        vertical: 1,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: c.accent
+                                                            .withValues(
+                                                                alpha: 0.45),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(4),
+                                                      ),
+                                                      child: const Text(
+                                                        'Host',
+                                                        style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 9,
+                                                          fontWeight:
+                                                              FontWeight.w800,
                                                         ),
                                                       ),
-                                                    TextSpan(
-                                                      text: msg.text,
-                                                      style: TextStyle(
-                                                        color: c.textPrimary,
-                                                        fontSize: 12.5,
-                                                      ),
                                                     ),
-                                                  ],
+                                                  ),
+                                                TextSpan(
+                                                  text: msg.text,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 12,
+                                                  ),
                                                 ),
-                                              ),
+                                              ],
                                             ),
-                                          ],
+                                          ),
                                         ),
                                       );
                                     },
                                   ),
                           ),
-                        ],
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      flex: 3,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTapDown: (TapDownDetails d) =>
+                            _onTapLikeAt(d.globalPosition),
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                          decoration: BoxDecoration(
+                            color: c.surface.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: c.cardBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    size: 13,
+                                    color: c.accent,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Live Chat · Guests & Viewers (${room.messages.length})',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Expanded(
+                                child: room.messages.isEmpty
+                                    ? Center(
+                                        child: Text(
+                                          'No messages yet — say hi below!',
+                                          style: TextStyle(
+                                            color: c.textSecondary,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      )
+                                    : ListView.builder(
+                                        reverse: true,
+                                        itemCount: room.messages.length,
+                                        itemBuilder: (BuildContext _, int idx) {
+                                          final LiveChatMessage msg =
+                                              room.messages[
+                                                  room.messages.length - 1 - idx];
+                                          final bool isHostMsg =
+                                              msg.senderId == room.hostId;
+                                          return Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 2.5,
+                                            ),
+                                            child: Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: <Widget>[
+                                                Expanded(
+                                                  child: RichText(
+                                                    text: TextSpan(
+                                                      children: <InlineSpan>[
+                                                        TextSpan(
+                                                          text:
+                                                              '${msg.senderName} ',
+                                                          style: TextStyle(
+                                                            color: c.accent,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            fontSize: 12.5,
+                                                          ),
+                                                        ),
+                                                        if (isHostMsg)
+                                                          WidgetSpan(
+                                                            alignment:
+                                                                PlaceholderAlignment
+                                                                    .middle,
+                                                            child: Container(
+                                                              margin:
+                                                                  const EdgeInsets
+                                                                      .only(
+                                                                right: 5,
+                                                              ),
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                horizontal: 5,
+                                                                vertical: 1,
+                                                              ),
+                                                              decoration:
+                                                                  BoxDecoration(
+                                                                color: c.accent
+                                                                    .withValues(
+                                                                  alpha: 0.25,
+                                                                ),
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
+                                                                  4,
+                                                                ),
+                                                              ),
+                                                              child: Text(
+                                                                'Host',
+                                                                style:
+                                                                    TextStyle(
+                                                                  color:
+                                                                      c.accent,
+                                                                  fontSize: 9.5,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w800,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        TextSpan(
+                                                          text: msg.text,
+                                                          style: TextStyle(
+                                                            color:
+                                                                c.textPrimary,
+                                                            fontSize: 12.5,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    ),
-                  ),
 
                   // Bottom Row: Type... + Guests + Coins + Gifts + Share + More
                   Padding(
@@ -3747,7 +3882,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
               ),
           ],
-        ),
+        );
+              },
+            ),
         ),
         );
       },
@@ -4149,8 +4286,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         children: <Widget>[
           Positioned.fill(child: tileFor(mainHostSeat, compact: false, isBig: true)),
           Positioned(
-            right: 8,
-            bottom: 8,
+            right: 10,
+            bottom: isVoiceMode ? 8 : 70,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: pipSeats.map((LiveSeat s) {
@@ -4268,8 +4405,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             ),
             Positioned(
               left: 6,
-              top: 6,
-              bottom: 6,
+              top: isVoiceMode ? 6 : 112,
+              bottom: isVoiceMode ? 6 : 206,
               width: 72,
               child: Column(
                 children: leftCol
@@ -4286,8 +4423,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             ),
             Positioned(
               right: 6,
-              top: 6,
-              bottom: 6,
+              top: isVoiceMode ? 6 : 112,
+              bottom: isVoiceMode ? 6 : 206,
               width: 72,
               child: Column(
                 children: rightCol
@@ -4402,9 +4539,66 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         }
       }
       mainSeat ??= occupied.isNotEmpty ? occupied.first : const LiveSeat(index: 0);
-      final List<LiveSeat> sideSeats = occupied
+      final List<LiveSeat> occupiedSide = occupied
           .where((LiveSeat s) => s.index != mainSeat!.index)
           .toList();
+      final List<LiveSeat> sideSeats = occupiedSide.isNotEmpty
+          ? occupiedSide
+          : room.seats
+              .where((LiveSeat s) => s.index != mainSeat!.index)
+              .take(3)
+              .toList();
+      if (!isVoiceMode) {
+        return Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: _SeatTile(
+                seat: mainSeat,
+                accent: c.accent,
+                isBigScreen: true,
+                isHostSeat: mainSeat.user?.id == room.hostId,
+                videoRenderer: mainSeat.user == null
+                    ? null
+                    : widget.store.liveVideoRendererFor(mainSeat.user!.id),
+                mirrorVideo: mainSeat.user?.id == myId,
+                onTap: () => _onSeatTap(room, mainSeat!, isHost, myId),
+              ),
+            ),
+            Positioned(
+              right: 8,
+              top: 112,
+              bottom: 72,
+              width: 86,
+              child: Column(
+                children: sideSeats.take(3).map((LiveSeat s) {
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _SeatTile(
+                        seat: s,
+                        accent: c.accent,
+                        compact: true,
+                        isHostSeat: s.user?.id == room.hostId,
+                        videoRenderer: s.user == null
+                            ? null
+                            : widget.store.liveVideoRendererFor(s.user!.id),
+                        mirrorVideo: s.user?.id == myId,
+                        onTap: () {
+                          if (isHost && s.user != null) {
+                            widget.store.updateLiveMode(bigScreenUserId: s.user!.id);
+                          } else {
+                            _onSeatTap(room, s, isHost, myId);
+                          }
+                        },
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        );
+      }
       return Row(
         children: <Widget>[
           Expanded(
