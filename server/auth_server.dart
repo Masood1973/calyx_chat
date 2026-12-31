@@ -840,6 +840,12 @@ Future<void> _handleRequest(
           method == 'GET' ? null : await _readJsonBody(request);
 
       if (action == 'join' && method == 'POST') {
+        if (storage.isBlockedFromLiveRoom(roomId, myId)) {
+          await _sendJson(request.response, HttpStatus.forbidden, <String, dynamic>{
+            'error': 'You have been blocked from this live room by the host',
+          });
+          return;
+        }
         final bool asSpeaker = body?['asSpeaker'] == true;
         final Map<String, dynamic>? room = storage.joinLiveRoom(
           roomId,
@@ -2043,6 +2049,14 @@ class _AuthStorage {
       if (u != null) handRaised.add(_publicUser(u));
     }
 
+    final List<String> blockedIds =
+        (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    final List<Map<String, dynamic>> blockedUsers = <Map<String, dynamic>>[];
+    for (final String uid in blockedIds) {
+      final Map<String, dynamic>? u = findUserById(uid);
+      if (u != null) blockedUsers.add(_publicUser(u));
+    }
+
     final Map<String, dynamic>? host =
         findUserById(room['hostId'] as String? ?? '');
 
@@ -2057,6 +2071,8 @@ class _AuthStorage {
       'seats': seats,
       'listeners': listeners,
       'handRaised': handRaised,
+      'blockedIds': blockedIds,
+      'blockedUsers': blockedUsers,
       'pk': Map<String, dynamic>.from(room['pk'] as Map<String, dynamic>),
       'messages': List<Map<String, dynamic>>.from(
         room['messages'] as List<dynamic>,
@@ -2064,6 +2080,14 @@ class _AuthStorage {
       'likes': (room['likes'] as num?)?.toInt() ?? 0,
       'createdAt': room['createdAt'],
     };
+  }
+
+  bool isBlockedFromLiveRoom(String roomId, String userId) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return false;
+    final List<String> blocked =
+        (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    return blocked.contains(userId);
   }
 
   Map<String, dynamic>? likeLiveRoom(String roomId) {
@@ -2106,6 +2130,7 @@ class _AuthStorage {
       'seats': seats,
       'listenerIds': <String>[],
       'handRaisedIds': <String>[],
+      'blockedIds': <String>[],
       'likes': 0,
       'pk': <String, dynamic>{
         'active': layout == 'pk',
@@ -2138,6 +2163,9 @@ class _AuthStorage {
   }) {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
+    final List<String> blocked =
+        (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    if (blocked.contains(userId)) return null;
     final List<Map<String, dynamic>> seats =
         (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
     final List<String> listeners =
@@ -2145,7 +2173,7 @@ class _AuthStorage {
 
     final bool alreadySeated = seats.any((Map<String, dynamic> s) => s['userId'] == userId);
     if (!alreadySeated) {
-      if (asSpeaker) {
+      if (asSpeaker && room['hostId'] == userId) {
         final Map<String, dynamic>? openSeat = seats
             .where((Map<String, dynamic> s) =>
                 s['userId'] == null && s['locked'] != true)
@@ -2231,17 +2259,46 @@ class _AuthStorage {
   }) {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
+    final List<String> blocked =
+        (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    room['blockedIds'] = blocked;
+    if (blocked.contains(actorId)) return null;
+
     final List<Map<String, dynamic>> seats =
         (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
-    if (seatIndex < 0 || seatIndex >= seats.length) return null;
-    final Map<String, dynamic> seat = seats[seatIndex];
     final bool isHost = room['hostId'] == actorId;
     final List<String> listeners =
         (room['listenerIds'] as List<dynamic>).cast<String>();
     final List<String> hands =
         (room['handRaisedIds'] as List<dynamic>).cast<String>();
 
+    if (action == 'block' && isHost && targetUserId != null && targetUserId != actorId) {
+      for (final Map<String, dynamic> s in seats) {
+        if (s['userId'] == targetUserId) {
+          s['userId'] = null;
+          s['muted'] = false;
+          s['videoOn'] = false;
+        }
+      }
+      listeners.remove(targetUserId);
+      hands.remove(targetUserId);
+      if (!blocked.contains(targetUserId)) blocked.add(targetUserId);
+      if (room['bigScreenUserId'] == targetUserId) {
+        room['bigScreenUserId'] = room['hostId'];
+      }
+      return _serializeLiveRoom(room);
+    }
+
+    if (action == 'unblock' && isHost && targetUserId != null) {
+      blocked.remove(targetUserId);
+      return _serializeLiveRoom(room);
+    }
+
+    if (seatIndex < 0 || seatIndex >= seats.length) return null;
+    final Map<String, dynamic> seat = seats[seatIndex];
+
     if (action == 'take') {
+      if (!isHost) return null;
       if (seat['locked'] == true || seat['userId'] != null) return null;
       for (final Map<String, dynamic> s in seats) {
         if (s['userId'] == actorId) s['userId'] = null;
@@ -2260,13 +2317,21 @@ class _AuthStorage {
         if (removed != null && !listeners.contains(removed)) {
           listeners.add(removed);
         }
+        if (removed != null && room['bigScreenUserId'] == removed) {
+          room['bigScreenUserId'] = room['hostId'];
+        }
       }
     } else if (action == 'lock' && isHost) {
       seat['locked'] = true;
       final String? kicked = seat['userId'] as String?;
       if (kicked != null && kicked != actorId) {
         seat['userId'] = null;
+        seat['muted'] = false;
+        seat['videoOn'] = false;
         if (!listeners.contains(kicked)) listeners.add(kicked);
+        if (room['bigScreenUserId'] == kicked) {
+          room['bigScreenUserId'] = room['hostId'];
+        }
       }
     } else if (action == 'unlock' && isHost) {
       seat['locked'] = false;
@@ -2275,14 +2340,19 @@ class _AuthStorage {
     } else if (action == 'unmute') {
       if (seat['userId'] == actorId || isHost) seat['muted'] = false;
     } else if (action == 'video') {
-      if (seat['userId'] == actorId) {
+      if (seat['userId'] == actorId || isHost) {
         seat['videoOn'] = !(seat['videoOn'] == true);
       }
     } else if (action == 'kick' && isHost) {
       final String? kicked = seat['userId'] as String? ?? targetUserId;
       if (kicked != null && kicked != actorId) {
         seat['userId'] = null;
+        seat['muted'] = false;
+        seat['videoOn'] = false;
         if (!listeners.contains(kicked)) listeners.add(kicked);
+        if (room['bigScreenUserId'] == kicked) {
+          room['bigScreenUserId'] = room['hostId'];
+        }
       }
     }
     return _serializeLiveRoom(room);
@@ -2296,6 +2366,10 @@ class _AuthStorage {
   }) {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
+    final List<String> blocked =
+        (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    if (blocked.contains(actorId)) return null;
+
     final List<String> hands =
         (room['handRaisedIds'] as List<dynamic>).cast<String>();
     final List<String> listeners =
@@ -2304,23 +2378,34 @@ class _AuthStorage {
         (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
 
     if (action == 'raise') {
-      if (!hands.contains(actorId)) hands.add(actorId);
+      final bool alreadySeated = seats.any(
+        (Map<String, dynamic> s) => s['userId'] == actorId,
+      );
+      if (!alreadySeated && !hands.contains(actorId)) {
+        hands.add(actorId);
+      }
     } else if (action == 'lower') {
       hands.remove(actorId);
-    } else if (action == 'approve' &&
+    } else if ((action == 'approve' || action == 'invite') &&
         room['hostId'] == actorId &&
-        targetUserId != null) {
+        targetUserId != null &&
+        !blocked.contains(targetUserId)) {
       hands.remove(targetUserId);
-      final Map<String, dynamic>? openSeat = seats
-          .where((Map<String, dynamic> s) =>
-              s['userId'] == null && s['locked'] != true)
-          .cast<Map<String, dynamic>?>()
-          .firstWhere((_) => true, orElse: () => null);
-      if (openSeat != null) {
-        openSeat['userId'] = targetUserId;
-        openSeat['muted'] = false;
-        openSeat['videoOn'] = room['mode'] == 'video';
-        listeners.remove(targetUserId);
+      final bool alreadySeated = seats.any(
+        (Map<String, dynamic> s) => s['userId'] == targetUserId,
+      );
+      if (!alreadySeated) {
+        final Map<String, dynamic>? openSeat = seats
+            .where((Map<String, dynamic> s) =>
+                s['userId'] == null && s['locked'] != true)
+            .cast<Map<String, dynamic>?>()
+            .firstWhere((_) => true, orElse: () => null);
+        if (openSeat != null) {
+          openSeat['userId'] = targetUserId;
+          openSeat['muted'] = false;
+          openSeat['videoOn'] = room['mode'] == 'video';
+          listeners.remove(targetUserId);
+        }
       }
     } else if (action == 'decline' &&
         room['hostId'] == actorId &&
@@ -2398,6 +2483,9 @@ class _AuthStorage {
   }) {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
+    final List<String> blocked =
+        (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    if (blocked.contains(userId)) return null;
     final Map<String, dynamic>? user = findUserById(userId);
     final Map<String, dynamic> msg = <String, dynamic>{
       'id': 'lm_${DateTime.now().microsecondsSinceEpoch}',
@@ -2446,6 +2534,9 @@ class _AuthStorage {
   }) {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
+    final List<String> blocked =
+        (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    if (blocked.contains(senderId)) return null;
     final Map<String, dynamic>? sender = findUserById(senderId);
     Map<String, dynamic>? hostUser;
     if (sender != null) {

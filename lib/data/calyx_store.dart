@@ -1868,12 +1868,20 @@ class CalyxStore extends ChangeNotifier {
   bool _isLiveMinimized = false;
   LiveGiftEvent? _lastLiveGift;
   LiveReactionEvent? _lastLiveReaction;
+  String? _liveBlockedMessage;
 
   List<LiveRoom> get liveRooms => List<LiveRoom>.unmodifiable(_liveRooms);
   String? get activeLiveRoomId => _activeLiveRoomId;
   bool get isLiveMinimized => _isLiveMinimized;
   LiveGiftEvent? get lastLiveGift => _lastLiveGift;
   LiveReactionEvent? get lastLiveReaction => _lastLiveReaction;
+  String? get liveBlockedMessage => _liveBlockedMessage;
+
+  String? consumeLiveBlockedMessage() {
+    final String? msg = _liveBlockedMessage;
+    _liveBlockedMessage = null;
+    return msg;
+  }
 
   LiveRoom? get activeLiveRoom {
     if (_activeLiveRoomId == null) return null;
@@ -1911,21 +1919,24 @@ class CalyxStore extends ChangeNotifier {
 
   void _applyLiveRoomsUpdate(List<LiveRoom> rooms) {
     _liveRooms = rooms;
+    final String? myId = _currentUser?.id;
+    final LiveRoom? current = activeLiveRoom;
     if (_activeLiveRoomId != null &&
-        !rooms.any((LiveRoom r) => r.id == _activeLiveRoomId)) {
+        (current == null ||
+            (myId != null && current.blockedIds.contains(myId)))) {
+      if (current != null && myId != null && current.blockedIds.contains(myId)) {
+        _liveBlockedMessage = 'You were blocked from this live room by the host.';
+      }
       _activeLiveRoomId = null;
       _isLiveMinimized = false;
       _loungeAudio?.leave();
       _loungeAudio = null;
-    } else if (_activeLiveRoomId != null && _loungeAudio != null) {
-      final LiveRoom? current = activeLiveRoom;
-      if (current != null) {
-        final List<String> speakerIds = current.seats
-            .where((LiveSeat s) => s.user != null)
-            .map((LiveSeat s) => s.user!.id)
-            .toList();
-        _loungeAudio!.syncParticipants(speakerIds);
-      }
+    } else if (_activeLiveRoomId != null && _loungeAudio != null && current != null) {
+      final List<String> speakerIds = current.seats
+          .where((LiveSeat s) => s.user != null)
+          .map((LiveSeat s) => s.user!.id)
+          .toList();
+      _loungeAudio!.syncParticipants(speakerIds);
     }
   }
 

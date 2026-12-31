@@ -1062,74 +1062,211 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   void _showHandQueueSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
+    final List<LiveSeat> activeGuests = room.seats
+        .where((LiveSeat s) => s.user != null && s.user!.id != room.hostId)
+        .toList();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (BuildContext ctx) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Mic Requests (${room.handRaised.length})',
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (room.handRaised.isEmpty)
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
                 Text(
-                  'No listeners waiting for a mic right now.',
-                  style: TextStyle(color: c.textSecondary),
-                )
-              else
-                ...room.handRaised.map((UserAccount u) {
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: c.accentSoft,
-                      child: Text(
-                        u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
-                        style: TextStyle(color: c.accent),
+                  'Host Controls · Requests (${room.handRaised.length})',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (room.handRaised.isEmpty)
+                  Text(
+                    'No guest requests right now.',
+                    style: TextStyle(color: c.textSecondary, fontSize: 13),
+                  )
+                else
+                  ...room.handRaised.map((UserAccount u) {
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: c.accentSoft,
+                        child: Text(
+                          u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
+                          style: TextStyle(color: c.accent),
+                        ),
                       ),
+                      title: Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(u.name, overflow: TextOverflow.ellipsis),
+                          ),
+                          if (u.isVerified)
+                            CalyxVerifiedBadge(tier: u.verifiedTier),
+                        ],
+                      ),
+                      subtitle: Text('@${u.handle} · Wants to join guest seat'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          FilledButton(
+                            onPressed: () {
+                              widget.store.updateLiveHand(
+                                action: 'approve',
+                                targetUserId: u.id,
+                              );
+                              Navigator.of(ctx).pop();
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.accent,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              minimumSize: const Size(0, 32),
+                            ),
+                            child: const Text('Accept', style: TextStyle(fontSize: 12)),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Decline',
+                            icon: Icon(Icons.cancel_rounded, color: c.textSecondary),
+                            onPressed: () {
+                              widget.store.updateLiveHand(
+                                action: 'decline',
+                                targetUserId: u.id,
+                              );
+                              Navigator.of(ctx).pop();
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Block User',
+                            icon: Icon(Icons.block_rounded, color: c.danger),
+                            onPressed: () {
+                              widget.store.updateLiveSeat(
+                                seatIndex: -1,
+                                action: 'block',
+                                targetUserId: u.id,
+                              );
+                              Navigator.of(ctx).pop();
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                if (activeGuests.isNotEmpty) ...<Widget>[
+                  const Divider(height: 22),
+                  Text(
+                    'On Guest Seats (${activeGuests.length})',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
                     ),
-                    title: Text(u.name),
-                    subtitle: Text('@${u.handle}'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        IconButton(
-                          icon: Icon(Icons.check_circle_rounded, color: c.accent),
-                          onPressed: () {
-                            widget.store.updateLiveHand(
-                              action: 'approve',
-                              targetUserId: u.id,
-                            );
-                            Navigator.of(ctx).pop();
-                          },
+                  ),
+                  const SizedBox(height: 6),
+                  ...activeGuests.map((LiveSeat s) {
+                    final UserAccount u = s.user!;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: c.accentSoft,
+                        child: Text(
+                          u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
+                          style: TextStyle(color: c.accent),
                         ),
-                        IconButton(
-                          icon: Icon(Icons.cancel_rounded, color: c.danger),
-                          onPressed: () {
-                            widget.store.updateLiveHand(
-                              action: 'decline',
-                              targetUserId: u.id,
-                            );
-                            Navigator.of(ctx).pop();
-                          },
-                        ),
-                      ],
+                      ),
+                      title: Text('${u.name} (Seat ${s.index + 1})'),
+                      subtitle: Text(s.muted ? 'Muted' : 'Speaking'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          IconButton(
+                            tooltip: s.muted ? 'Unmute' : 'Mute',
+                            icon: Icon(
+                              s.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                              color: s.muted ? c.danger : c.accent,
+                            ),
+                            onPressed: () {
+                              widget.store.updateLiveSeat(
+                                seatIndex: s.index,
+                                action: s.muted ? 'unmute' : 'mute',
+                              );
+                              Navigator.of(ctx).pop();
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Drop from Guest',
+                            icon: Icon(Icons.person_remove_rounded, color: Colors.orange),
+                            onPressed: () {
+                              widget.store.updateLiveSeat(
+                                seatIndex: s.index,
+                                action: 'kick',
+                                targetUserId: u.id,
+                              );
+                              Navigator.of(ctx).pop();
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Block from Live',
+                            icon: Icon(Icons.block_rounded, color: c.danger),
+                            onPressed: () {
+                              widget.store.updateLiveSeat(
+                                seatIndex: -1,
+                                action: 'block',
+                                targetUserId: u.id,
+                              );
+                              Navigator.of(ctx).pop();
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+                if (room.blockedUsers.isNotEmpty) ...<Widget>[
+                  const Divider(height: 22),
+                  Text(
+                    'Blocked Users (${room.blockedUsers.length})',
+                    style: TextStyle(
+                      color: c.danger,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
                     ),
-                  );
-                }),
-            ],
+                  ),
+                  const SizedBox(height: 6),
+                  ...room.blockedUsers.map((UserAccount u) {
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: c.danger.withValues(alpha: 0.15),
+                        child: Icon(Icons.block_rounded, color: c.danger, size: 18),
+                      ),
+                      title: Text(u.name),
+                      subtitle: Text('@${u.handle}'),
+                      trailing: TextButton(
+                        onPressed: () {
+                          widget.store.updateLiveSeat(
+                            seatIndex: -1,
+                            action: 'unblock',
+                            targetUserId: u.id,
+                          );
+                          Navigator.of(ctx).pop();
+                        },
+                        child: const Text('Unblock'),
+                      ),
+                    );
+                  }),
+                ],
+              ],
+            ),
           ),
         );
       },
@@ -1141,10 +1278,33 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       if (seat.locked) {
         if (isHost) {
           widget.store.updateLiveSeat(seatIndex: seat.index, action: 'unlock');
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('This guest seat is locked by the host.')),
+          );
         }
         return;
       }
-      widget.store.updateLiveSeat(seatIndex: seat.index, action: 'take');
+      if (isHost) {
+        widget.store.updateLiveSeat(seatIndex: seat.index, action: 'take');
+      } else {
+        final bool alreadyRequested =
+            room.handRaised.any((UserAccount u) => u.id == myId);
+        if (alreadyRequested) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Guest request already sent. Waiting for host to accept.'),
+            ),
+          );
+        } else {
+          widget.store.updateLiveHand(action: 'raise');
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Guest seat request sent to host!'),
+            ),
+          );
+        }
+      }
       return;
     }
 
@@ -1190,6 +1350,24 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   Navigator.of(ctx).pop();
                 },
               ),
+              if (isHost || isMe)
+                ListTile(
+                  leading: Icon(
+                    seat.videoOn
+                        ? Icons.videocam_off_rounded
+                        : Icons.videocam_rounded,
+                  ),
+                  title: Text(
+                    seat.videoOn ? 'Turn Camera Off' : 'Turn Camera On',
+                  ),
+                  onTap: () {
+                    widget.store.updateLiveSeat(
+                      seatIndex: seat.index,
+                      action: 'video',
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
               if (isMe)
                 ListTile(
                   leading: const Icon(Icons.exit_to_app_rounded),
@@ -1204,15 +1382,34 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
               if (isHost && !isMe)
                 ListTile(
-                  leading: Icon(
+                  leading: const Icon(
                     Icons.person_remove_rounded,
-                    color: context.calyx.danger,
+                    color: Colors.orange,
                   ),
-                  title: const Text('Remove from Seat'),
+                  title: const Text('Drop from Guest Seat'),
                   onTap: () {
                     widget.store.updateLiveSeat(
                       seatIndex: seat.index,
                       action: 'kick',
+                      targetUserId: seat.user!.id,
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              if (isHost && !isMe)
+                ListTile(
+                  leading: Icon(
+                    Icons.block_rounded,
+                    color: context.calyx.danger,
+                  ),
+                  title: Text(
+                    'Block from Live Room',
+                    style: TextStyle(color: context.calyx.danger),
+                  ),
+                  onTap: () {
+                    widget.store.updateLiveSeat(
+                      seatIndex: -1,
+                      action: 'block',
                       targetUserId: seat.user!.id,
                     );
                     Navigator.of(ctx).pop();
@@ -1245,13 +1442,36 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       builder: (BuildContext context, _) {
         final LiveRoom? room = widget.store.activeLiveRoom;
         if (room == null) {
+          final String? blockedMsg = widget.store.consumeLiveBlockedMessage();
           return Scaffold(
             backgroundColor: c.canvas,
             appBar: AppBar(title: const Text('Calyx Live')),
             body: Center(
-              child: ElevatedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Live Ended · Back to CalyxChat'),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (blockedMsg != null) ...<Widget>[
+                      Icon(Icons.block_rounded, color: c.danger, size: 48),
+                      const SizedBox(height: 12),
+                      Text(
+                        blockedMsg,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                    ],
+                    ElevatedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Live Ended · Back to CalyxChat'),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -1896,19 +2116,20 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   void _showViewersSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
-    final List<UserAccount> speakers = room.seats
-        .where((LiveSeat s) => s.user != null)
-        .map((LiveSeat s) => s.user!)
-        .toList();
+    final String myId = widget.store.currentUser?.id ?? '';
+    final bool isHost = room.hostId == myId;
+    final List<LiveSeat> speakerSeats =
+        room.seats.where((LiveSeat s) => s.user != null).toList();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (BuildContext ctx) {
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1923,9 +2144,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (speakers.isNotEmpty) ...<Widget>[
+                if (speakerSeats.isNotEmpty) ...<Widget>[
                   Text(
-                    'On Stage (${speakers.length})',
+                    'On Stage (${speakerSeats.length})',
                     style: TextStyle(
                       color: c.accent,
                       fontSize: 12,
@@ -1933,8 +2154,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  ...speakers.map(
-                    (UserAccount u) => ListTile(
+                  ...speakerSeats.map((LiveSeat s) {
+                    final UserAccount u = s.user!;
+                    final bool isGuest = u.id != room.hostId;
+                    return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
@@ -1946,14 +2169,55 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                       title: Row(
                         children: <Widget>[
-                          Text(u.name),
+                          Flexible(
+                            child: Text(u.name, overflow: TextOverflow.ellipsis),
+                          ),
                           if (u.isVerified)
                             CalyxVerifiedBadge(tier: u.verifiedTier),
                         ],
                       ),
                       subtitle: Text('@${u.handle}'),
-                    ),
-                  ),
+                      trailing: isHost && isGuest
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                IconButton(
+                                  tooltip: 'Drop from Guest',
+                                  icon: const Icon(
+                                    Icons.person_remove_rounded,
+                                    color: Colors.orange,
+                                    size: 20,
+                                  ),
+                                  onPressed: () {
+                                    widget.store.updateLiveSeat(
+                                      seatIndex: s.index,
+                                      action: 'kick',
+                                      targetUserId: u.id,
+                                    );
+                                    Navigator.of(ctx).pop();
+                                  },
+                                ),
+                                IconButton(
+                                  tooltip: 'Block from Live',
+                                  icon: Icon(
+                                    Icons.block_rounded,
+                                    color: c.danger,
+                                    size: 20,
+                                  ),
+                                  onPressed: () {
+                                    widget.store.updateLiveSeat(
+                                      seatIndex: -1,
+                                      action: 'block',
+                                      targetUserId: u.id,
+                                    );
+                                    Navigator.of(ctx).pop();
+                                  },
+                                ),
+                              ],
+                            )
+                          : null,
+                    );
+                  }),
                 ],
                 if (room.listeners.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 6),
@@ -1978,12 +2242,47 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                       title: Row(
                         children: <Widget>[
-                          Text(u.name),
+                          Flexible(
+                            child: Text(u.name, overflow: TextOverflow.ellipsis),
+                          ),
                           if (u.isVerified)
                             CalyxVerifiedBadge(tier: u.verifiedTier),
                         ],
                       ),
                       subtitle: Text('@${u.handle}'),
+                      trailing: isHost && u.id != room.hostId
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                TextButton(
+                                  onPressed: () {
+                                    widget.store.updateLiveHand(
+                                      action: 'invite',
+                                      targetUserId: u.id,
+                                    );
+                                    Navigator.of(ctx).pop();
+                                  },
+                                  child: const Text('Add Guest'),
+                                ),
+                                IconButton(
+                                  tooltip: 'Block from Live',
+                                  icon: Icon(
+                                    Icons.block_rounded,
+                                    color: c.danger,
+                                    size: 20,
+                                  ),
+                                  onPressed: () {
+                                    widget.store.updateLiveSeat(
+                                      seatIndex: -1,
+                                      action: 'block',
+                                      targetUserId: u.id,
+                                    );
+                                    Navigator.of(ctx).pop();
+                                  },
+                                ),
+                              ],
+                            )
+                          : null,
                     ),
                   ),
                 ],
