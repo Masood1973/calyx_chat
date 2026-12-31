@@ -257,7 +257,16 @@ class _MobileShellState extends State<_MobileShell> {
         child: NotificationListener<ScrollEndNotification>(
           onNotification: (ScrollEndNotification notification) {
             if (notification.depth == 0 && !_programmaticScroll) {
-              final AppSection settled = _indexToSection(_lastSectionIndex);
+              final int settledIdx =
+                  (_pageController.page ?? _lastSectionIndex.toDouble())
+                      .round()
+                      .clamp(0, 5);
+              if (_lastSectionIndex != settledIdx) {
+                _lastSectionIndex = settledIdx;
+                _navIndexNotifier.value = settledIdx;
+                _syncNavScrollToIndex(settledIdx);
+              }
+              final AppSection settled = _indexToSection(settledIdx);
               if (widget.store.activeSection != settled) {
                 widget.store.setSection(settled);
               }
@@ -281,13 +290,6 @@ class _MobileShellState extends State<_MobileShell> {
                 parent: BouncingScrollPhysics(),
               ),
               dragStartBehavior: DragStartBehavior.down,
-              onPageChanged: (int idx) {
-                if (_lastSectionIndex != idx) {
-                  _lastSectionIndex = idx;
-                  _navIndexNotifier.value = idx;
-                  _syncNavScrollToIndex(idx);
-                }
-              },
               children: <Widget>[
                 _KeepAlivePage(child: _HomeTabView(store: widget.store)),
                 _KeepAlivePage(child: _MobileChatsList(store: widget.store)),
