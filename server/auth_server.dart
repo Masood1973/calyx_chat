@@ -2294,7 +2294,7 @@ class _AuthStorage {
     if (room == null) return null;
     final Map<String, dynamic>? user = findUserById(userId);
     final Map<String, dynamic> msg = <String, dynamic>{
-      'id': 'lm_${DateTime.now().millisecondsSinceEpoch}_${_randomDigits(4)}',
+      'id': 'lm_${DateTime.now().microsecondsSinceEpoch}',
       'senderId': userId,
       'senderName': user?['name'] ?? 'Guest',
       'text': text,

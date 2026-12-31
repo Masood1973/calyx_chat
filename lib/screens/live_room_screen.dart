@@ -48,7 +48,7 @@ class LiveMiniBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: <Color>[c.accentDark, c.accent],
+            colors: <Color>[c.surfaceElevated, c.accent],
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
           ),
@@ -945,7 +945,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: <Color>[
-                  c.accentDark.withValues(alpha: 0.92),
+                  c.surfaceElevated.withValues(alpha: 0.92),
                   c.canvas,
                   c.surface,
                 ],
@@ -1107,7 +1107,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: <Color>[c.accentDark, c.accent],
+                          colors: <Color>[c.surfaceElevated, c.accent],
                         ),
                         borderRadius: BorderRadius.circular(14),
                       ),
