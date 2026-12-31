@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../data/calyx_store.dart';
@@ -194,10 +196,7 @@ class _MobileShellState extends State<_MobileShell> {
         : _lastSectionIndex.toDouble();
     final double maxScroll = _navScrollController.position.maxScrollExtent;
     if (maxScroll <= 0) return;
-    // 6 tabs in 4 visible slots -> maxScroll = 2 * itemWidth.
-    // Swiping Home (0) -> Chats (1) scrolls Home off to the left;
-    // swiping Chats (1) -> Calls (2) reveals Profile on the right.
-    final double targetOffset = (page.clamp(0.0, 2.0) / 2.0) * maxScroll;
+    final double targetOffset = (page.clamp(0.0, 5.0) / 5.0) * maxScroll;
     if ((_navScrollController.offset - targetOffset).abs() > 0.5) {
       _navScrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
     }
@@ -212,7 +211,7 @@ class _MobileShellState extends State<_MobileShell> {
       _pageController
           .animateToPage(
             target,
-            duration: const Duration(milliseconds: 280),
+            duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
           )
           .whenComplete(() {
@@ -229,7 +228,7 @@ class _MobileShellState extends State<_MobileShell> {
       _pageController
           .animateToPage(
             idx,
-            duration: const Duration(milliseconds: 280),
+            duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
           )
           .whenComplete(() {
@@ -241,28 +240,57 @@ class _MobileShellState extends State<_MobileShell> {
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    final int navIndex = _sectionToIndex(widget.store.activeSection);
+    final int navIndex = _lastSectionIndex;
 
     return Scaffold(
       backgroundColor: c.canvas,
       body: SafeArea(
         bottom: false,
-        child: PageView(
-          controller: _pageController,
-          onPageChanged: (int idx) {
-            _lastSectionIndex = idx;
-            if (!_programmaticScroll) {
-              widget.store.setSection(_indexToSection(idx));
+        child: NotificationListener<ScrollEndNotification>(
+          onNotification: (ScrollEndNotification notification) {
+            if (notification.depth == 0 && !_programmaticScroll) {
+              final AppSection settled = _indexToSection(_lastSectionIndex);
+              if (widget.store.activeSection != settled) {
+                widget.store.setSection(settled);
+              }
             }
+            return false;
           },
-          children: <Widget>[
-            _HomeTabView(store: widget.store),
-            _MobileChatsList(store: widget.store),
-            CallsScreen(store: widget.store),
-            ChannelsScreen(store: widget.store),
-            SettingsScreen(store: widget.store),
-            ProfileScreen(store: widget.store),
-          ],
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              dragDevices: const <PointerDeviceKind>{
+                PointerDeviceKind.touch,
+                PointerDeviceKind.mouse,
+                PointerDeviceKind.trackpad,
+                PointerDeviceKind.stylus,
+              },
+              scrollbars: false,
+            ),
+            child: PageView(
+              controller: _pageController,
+              physics: const _AirPageScrollPhysics(
+                parent: BouncingScrollPhysics(
+                  decelerationRate: ScrollDecelerationRate.fast,
+                ),
+              ),
+              dragStartBehavior: DragStartBehavior.down,
+              onPageChanged: (int idx) {
+                if (_lastSectionIndex != idx) {
+                  setState(() {
+                    _lastSectionIndex = idx;
+                  });
+                }
+              },
+              children: <Widget>[
+                _KeepAlivePage(child: _HomeTabView(store: widget.store)),
+                _KeepAlivePage(child: _MobileChatsList(store: widget.store)),
+                _KeepAlivePage(child: CallsScreen(store: widget.store)),
+                _KeepAlivePage(child: ChannelsScreen(store: widget.store)),
+                _KeepAlivePage(child: SettingsScreen(store: widget.store)),
+                _KeepAlivePage(child: ProfileScreen(store: widget.store)),
+              ],
+            ),
+          ),
         ),
       ),
       bottomNavigationBar: Container(
@@ -342,6 +370,49 @@ class _MobileShellState extends State<_MobileShell> {
         ),
       ),
     );
+  }
+}
+
+class _AirPageScrollPhysics extends PageScrollPhysics {
+  const _AirPageScrollPhysics({super.parent});
+
+  @override
+  _AirPageScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _AirPageScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  SpringDescription get spring => SpringDescription.withDampingRatio(
+    mass: 0.55,
+    stiffness: 260.0,
+    ratio: 1.05,
+  );
+
+  @override
+  double get minFlingVelocity => 160.0;
+
+  @override
+  double? get dragStartDistanceMotionThreshold => 2.5;
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  const _KeepAlivePage({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin<_KeepAlivePage> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
