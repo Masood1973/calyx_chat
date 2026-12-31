@@ -701,6 +701,7 @@ class LiveRoom {
     this.handRaised = const <UserAccount>[],
     this.pk = const LivePkState(),
     this.messages = const <LiveChatMessage>[],
+    this.likes = 0,
   });
 
   final String id;
@@ -715,6 +716,7 @@ class LiveRoom {
   final List<UserAccount> handRaised;
   final LivePkState pk;
   final List<LiveChatMessage> messages;
+  final int likes;
 
   int get participantCount =>
       seats.where((LiveSeat s) => s.user != null).length + listeners.length;
@@ -754,6 +756,7 @@ class LiveRoom {
           .whereType<Map<String, dynamic>>()
           .map(LiveChatMessage.fromJson)
           .toList(),
+      likes: (json['likes'] as num?)?.toInt() ?? 0,
     );
   }
 }

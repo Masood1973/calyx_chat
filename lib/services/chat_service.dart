@@ -769,21 +769,50 @@ class ChatService {
     return LiveRoom.fromJson(json['room'] as Map<String, dynamic>);
   }
 
-  Future<void> sendLiveRoomChat(
+  Future<LiveChatMessage?> sendLiveRoomChat(
     String token, {
     required String roomId,
     required String text,
   }) async {
-    await _client
+    final http.Response res = await _client
         .post(
           Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/chat'),
           headers: <String, String>{
             'Authorization': 'Bearer $token',
             'Content-Type': 'application/json',
+            'Accept': 'application/json',
           },
           body: jsonEncode(<String, dynamic>{'text': text}),
         )
         .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    final dynamic decoded = jsonDecode(res.body);
+    if (decoded is Map<String, dynamic> &&
+        decoded['message'] is Map<String, dynamic>) {
+      return LiveChatMessage.fromJson(
+        decoded['message'] as Map<String, dynamic>,
+      );
+    }
+    return null;
+  }
+
+  Future<LiveRoom?> likeLiveRoom(String token, String roomId) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/like'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    final dynamic decoded = jsonDecode(res.body);
+    if (decoded is Map<String, dynamic> &&
+        decoded['room'] is Map<String, dynamic>) {
+      return LiveRoom.fromJson(decoded['room'] as Map<String, dynamic>);
+    }
+    return null;
   }
 
   Future<UserAccount?> sendLiveRoomGift(

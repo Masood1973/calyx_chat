@@ -1249,33 +1249,33 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 children: <Widget>[
                   // Top Header
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                    child: Row(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.redAccent,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'LIVE',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
+                        Row(
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.redAccent,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Text(
+                                'LIVE',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
                                 room.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -1285,48 +1285,134 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   fontSize: 15,
                                 ),
                               ),
-                              Text(
-                                'Host: ${room.hostName} · ${room.participantCount} in room',
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 11.5,
+                            ),
+                            IconButton(
+                              tooltip: 'Share Live Link',
+                              icon: Icon(Icons.share_rounded, color: c.accent),
+                              onPressed: () {
+                                final String link =
+                                    'https://calyxchat-app.cloud.run/?live=${room.id}';
+                                Clipboard.setData(ClipboardData(text: link));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Live invite link copied: $link',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'Minimize to Floating Bar',
+                              icon: Icon(
+                                Icons.picture_in_picture_alt_rounded,
+                                color: c.textPrimary,
+                              ),
+                              onPressed: () {
+                                widget.store.setLiveMinimized(true);
+                                Navigator.of(context).pop();
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'Leave Live Room',
+                              icon: Icon(Icons.close_rounded, color: c.danger),
+                              onPressed: () async {
+                                await widget.store.leaveActiveLiveRoom();
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: <Widget>[
+                            Text(
+                              'Host: ${room.hostName}',
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => _showViewersSheet(room),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.surface.withValues(alpha: 0.85),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: c.cardBorder),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.visibility_rounded,
+                                      size: 13,
+                                      color: c.accent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${room.participantCount} watching',
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Share Live Link',
-                          icon: Icon(Icons.share_rounded, color: c.accent),
-                          onPressed: () {
-                            final String link =
-                                'https://calyxchat-app.cloud.run/?live=${room.id}';
-                            Clipboard.setData(ClipboardData(text: link));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Live invite link copied: $link'),
+                            ),
+                            const SizedBox(width: 6),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: widget.store.likeActiveLiveRoom,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.pinkAccent.withValues(
+                                    alpha: 0.16,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: Colors.pinkAccent.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    const Icon(
+                                      Icons.favorite_rounded,
+                                      size: 13,
+                                      color: Colors.pinkAccent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${room.likes}',
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            );
-                          },
-                        ),
-                        IconButton(
-                          tooltip: 'Minimize to Floating Bar',
-                          icon: Icon(
-                            Icons.picture_in_picture_alt_rounded,
-                            color: c.textPrimary,
-                          ),
-                          onPressed: () {
-                            widget.store.setLiveMinimized(true);
-                            Navigator.of(context).pop();
-                          },
-                        ),
-                        IconButton(
-                          tooltip: 'Leave Live Room',
-                          icon: Icon(Icons.close_rounded, color: c.danger),
-                          onPressed: () async {
-                            await widget.store.leaveActiveLiveRoom();
-                            if (context.mounted) Navigator.of(context).pop();
-                          },
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1434,60 +1520,101 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                     ),
 
-                  // Main Stage Area (4 Layouts)
+                  // Main Stage Area (4 Layouts) - double tap to Like
                   Expanded(
                     flex: 5,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
+                    child: GestureDetector(
+                      onDoubleTap: widget.store.likeActiveLiveRoom,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: _buildStageArea(room, isHost, myId, c),
                       ),
-                      child: _buildStageArea(room, isHost, myId, c),
                     ),
                   ),
 
-                  // Live Chat Feed
+                  // Live Chat Feed (Guests & Viewers)
                   Expanded(
                     flex: 3,
                     child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 12),
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                       decoration: BoxDecoration(
-                        color: c.surface.withValues(alpha: 0.78),
+                        color: c.surface.withValues(alpha: 0.85),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: c.cardBorder),
                       ),
-                      child: ListView.builder(
-                        reverse: true,
-                        itemCount: room.messages.length,
-                        itemBuilder: (BuildContext _, int idx) {
-                          final LiveChatMessage msg =
-                              room.messages[room.messages.length - 1 - idx];
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2.5),
-                            child: RichText(
-                              text: TextSpan(
-                                children: <InlineSpan>[
-                                  TextSpan(
-                                    text: '${msg.senderName}: ',
-                                    style: TextStyle(
-                                      color: c.accent,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: msg.text,
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.chat_bubble_outline_rounded,
+                                size: 13,
+                                color: c.accent,
                               ),
-                            ),
-                          );
-                        },
+                              const SizedBox(width: 5),
+                              Text(
+                                'Live Chat · Guests & Viewers (${room.messages.length})',
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Expanded(
+                            child: room.messages.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      'No messages yet — say hi below!',
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    reverse: true,
+                                    itemCount: room.messages.length,
+                                    itemBuilder: (BuildContext _, int idx) {
+                                      final LiveChatMessage msg = room.messages[
+                                          room.messages.length - 1 - idx];
+                                      return Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 2.5,
+                                        ),
+                                        child: RichText(
+                                          text: TextSpan(
+                                            children: <InlineSpan>[
+                                              TextSpan(
+                                                text: '${msg.senderName}: ',
+                                                style: TextStyle(
+                                                  color: c.accent,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 12.5,
+                                                ),
+                                              ),
+                                              TextSpan(
+                                                text: msg.text,
+                                                style: TextStyle(
+                                                  color: c.textPrimary,
+                                                  fontSize: 12.5,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -1592,6 +1719,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               active: false,
                               onTap: _showSoundboardSheet,
                             ),
+                            _DockBtn(
+                              icon: Icons.favorite_rounded,
+                              label: 'Like (${room.likes})',
+                              active: false,
+                              onTap: widget.store.likeActiveLiveRoom,
+                            ),
                           ],
                         ),
                       ],
@@ -1599,6 +1732,107 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   ),
                 ],
               ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showViewersSheet(LiveRoom room) {
+    final CalyxColors c = context.calyx;
+    final List<UserAccount> speakers = room.seats
+        .where((LiveSeat s) => s.user != null)
+        .map((LiveSeat s) => s.user!)
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Watching Live (${room.participantCount})',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (speakers.isNotEmpty) ...<Widget>[
+                  Text(
+                    'On Stage (${speakers.length})',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  ...speakers.map(
+                    (UserAccount u) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: c.accentSoft,
+                        child: Text(
+                          u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
+                          style: TextStyle(color: c.accent),
+                        ),
+                      ),
+                      title: Row(
+                        children: <Widget>[
+                          Text(u.name),
+                          if (u.isVerified)
+                            CalyxVerifiedBadge(tier: u.verifiedTier),
+                        ],
+                      ),
+                      subtitle: Text('@${u.handle}'),
+                    ),
+                  ),
+                ],
+                if (room.listeners.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Guests & Viewers (${room.listeners.length})',
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  ...room.listeners.map(
+                    (UserAccount u) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: c.canvas,
+                        child: Text(
+                          u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
+                        ),
+                      ),
+                      title: Row(
+                        children: <Widget>[
+                          Text(u.name),
+                          if (u.isVerified)
+                            CalyxVerifiedBadge(tier: u.verifiedTier),
+                        ],
+                      ),
+                      subtitle: Text('@${u.handle}'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         );

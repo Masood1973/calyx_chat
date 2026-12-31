@@ -1951,6 +1951,7 @@ class CalyxStore extends ChangeNotifier {
       handRaised: r.handRaised,
       pk: r.pk,
       messages: msgs,
+      likes: r.likes,
     );
     _liveRooms = copy;
   }
@@ -2127,7 +2128,33 @@ class CalyxStore extends ChangeNotifier {
     final String? roomId = _activeLiveRoomId;
     if (clean.isEmpty || token == null || roomId == null) return;
     try {
-      await _chatService.sendLiveRoomChat(token, roomId: roomId, text: clean);
+      final LiveChatMessage? msg = await _chatService.sendLiveRoomChat(
+        token,
+        roomId: roomId,
+        text: clean,
+      );
+      if (msg != null) {
+        _appendLiveRoomMessage(roomId, msg);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> likeActiveLiveRoom() async {
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    if (token == null || roomId == null) return;
+    try {
+      final LiveRoom? updated = await _chatService.likeLiveRoom(token, roomId);
+      if (updated != null) {
+        _upsertLiveRoom(updated);
+        _lastLiveReaction = LiveReactionEvent(
+          senderName: _currentUser?.name ?? 'You',
+          emoji: '❤️',
+          label: 'Liked',
+        );
+        notifyListeners();
+      }
     } catch (_) {}
   }
 

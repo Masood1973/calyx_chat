@@ -830,7 +830,7 @@ Future<void> _handleRequest(
     }
 
     final RegExp liveActionRe = RegExp(
-      r'^/api/live/rooms/([^/]+)/(join|leave|seat|hand|mode|chat|gift|reaction)$',
+      r'^/api/live/rooms/([^/]+)/(join|leave|seat|hand|mode|chat|gift|reaction|like)$',
     );
     final Match? liveMatch = liveActionRe.firstMatch(path);
     if (liveMatch != null) {
@@ -1030,6 +1030,26 @@ Future<void> _handleRequest(
         });
         await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
           'ok': true,
+        });
+        return;
+      }
+
+      if (action == 'like' && method == 'POST') {
+        final Map<String, dynamic>? room = storage.likeLiveRoom(roomId);
+        if (room == null) {
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Live room not found'},
+          );
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_rooms_updated',
+          'rooms': storage.getLiveRooms(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'room': room,
         });
         return;
       }
@@ -2021,8 +2041,16 @@ class _AuthStorage {
       'messages': List<Map<String, dynamic>>.from(
         room['messages'] as List<dynamic>,
       ),
+      'likes': (room['likes'] as num?)?.toInt() ?? 0,
       'createdAt': room['createdAt'],
     };
+  }
+
+  Map<String, dynamic>? likeLiveRoom(String roomId) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return null;
+    room['likes'] = ((room['likes'] as num?)?.toInt() ?? 0) + 1;
+    return _serializeLiveRoom(room);
   }
 
   List<Map<String, dynamic>> getLiveRooms() {
@@ -2058,6 +2086,7 @@ class _AuthStorage {
       'seats': seats,
       'listenerIds': <String>[],
       'handRaisedIds': <String>[],
+      'likes': 0,
       'pk': <String, dynamic>{
         'active': layout == 'pk',
         'leftName': host?['name'] ?? 'Host',
