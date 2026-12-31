@@ -4,6 +4,7 @@ import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
 import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
+import 'live_room_screen.dart';
 import 'call_screen.dart';
 
 class CallsScreen extends StatefulWidget {
@@ -279,10 +280,18 @@ class _CallsScreenState extends State<CallsScreen> {
                   Expanded(
                     child: _CallQuickCard(
                       icon: Icons.podcasts_rounded,
-                      title: 'Audio Room',
-                      subtitle: lounge.isJoined ? 'Joined' : 'Live Lounge',
-                      highlighted: lounge.isJoined,
-                      onTap: store.toggleVoiceLoungeJoin,
+                      title: 'Calyx Live',
+                      subtitle: store.activeLiveRoom != null
+                          ? 'In Live Room'
+                          : '${store.liveRooms.length} Live Rooms',
+                      highlighted: store.activeLiveRoom != null,
+                      onTap: () {
+                        if (store.activeLiveRoom != null) {
+                          openActiveLiveRoom(context, store);
+                        } else {
+                          showLiveLobbySheet(context, store);
+                        }
+                      },
                     ),
                   ),
                 ],
@@ -307,7 +316,7 @@ class _CallsScreenState extends State<CallsScreen> {
                         color: c.accentSoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(Icons.mic_rounded, color: c.accent, size: 18),
+                      child: Icon(Icons.podcasts_rounded, color: c.accent, size: 18),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -315,7 +324,7 @@ class _CallsScreenState extends State<CallsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            lounge.title,
+                            store.activeLiveRoom?.title ?? 'Calyx Live Lounge',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -325,7 +334,9 @@ class _CallsScreenState extends State<CallsScreen> {
                             ),
                           ),
                           Text(
-                            '${lounge.speakers.length} speaking · ${lounge.listenerCount} listening',
+                            store.activeLiveRoom != null
+                                ? '${store.activeLiveRoom!.participantCount} live · Tap to open'
+                                : '${store.liveRooms.length} active rooms · Voice, Video, 9-Seat & PK',
                             style: TextStyle(
                               color: c.textSecondary,
                               fontSize: 11.5,
@@ -336,9 +347,15 @@ class _CallsScreenState extends State<CallsScreen> {
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton(
-                      onPressed: store.toggleVoiceLoungeJoin,
+                      onPressed: () {
+                        if (store.activeLiveRoom != null) {
+                          openActiveLiveRoom(context, store);
+                        } else {
+                          showLiveLobbySheet(context, store);
+                        }
+                      },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: lounge.isJoined ? c.danger : c.accent,
+                        backgroundColor: c.accent,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -351,7 +368,7 @@ class _CallsScreenState extends State<CallsScreen> {
                         ),
                       ),
                       child: Text(
-                        lounge.isJoined ? 'Leave' : 'Join',
+                        store.activeLiveRoom != null ? 'Open' : 'Enter Live',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,

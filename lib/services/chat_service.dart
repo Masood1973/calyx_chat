@@ -586,6 +586,249 @@ class ChatService {
     return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
   }
 
+  Future<List<LiveRoom>> fetchLiveRooms(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/live/rooms'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to load live rooms');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> list = json['rooms'] as List<dynamic>? ?? <dynamic>[];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(LiveRoom.fromJson)
+        .toList();
+  }
+
+  Future<LiveRoom> createLiveRoom(
+    String token, {
+    required String title,
+    String mode = 'voice',
+    String layout = 'nine_seat',
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'title': title,
+            'mode': mode,
+            'layout': layout,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to create live room');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveRoom.fromJson(json['room'] as Map<String, dynamic>);
+  }
+
+  Future<LiveRoom> joinLiveRoom(
+    String token,
+    String roomId, {
+    bool asSpeaker = false,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/join'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'asSpeaker': asSpeaker}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to join live room');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveRoom.fromJson(json['room'] as Map<String, dynamic>);
+  }
+
+  Future<void> leaveLiveRoom(String token, String roomId) async {
+    await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/leave'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+  }
+
+  Future<LiveRoom> updateLiveRoomSeat(
+    String token, {
+    required String roomId,
+    required int seatIndex,
+    required String action,
+    String? targetUserId,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/seat'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'seatIndex': seatIndex,
+            'action': action,
+            if (targetUserId != null) 'targetUserId': targetUserId,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to update seat');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveRoom.fromJson(json['room'] as Map<String, dynamic>);
+  }
+
+  Future<LiveRoom> updateLiveRoomHand(
+    String token, {
+    required String roomId,
+    required String action,
+    String? targetUserId,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/hand'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'action': action,
+            if (targetUserId != null) 'targetUserId': targetUserId,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to update hand raise');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveRoom.fromJson(json['room'] as Map<String, dynamic>);
+  }
+
+  Future<LiveRoom> updateLiveRoomMode(
+    String token, {
+    required String roomId,
+    String? title,
+    String? mode,
+    String? layout,
+    String? bigScreenUserId,
+    bool? pkActive,
+    String? pkRightName,
+    bool pkReset = false,
+  }) async {
+    final http.Response res = await _client
+        .patch(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/mode'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            if (title != null) 'title': title,
+            if (mode != null) 'mode': mode,
+            if (layout != null) 'layout': layout,
+            if (bigScreenUserId != null) 'bigScreenUserId': bigScreenUserId,
+            if (pkActive != null) 'pkActive': pkActive,
+            if (pkRightName != null) 'pkRightName': pkRightName,
+            if (pkReset) 'pkReset': true,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to update live mode');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveRoom.fromJson(json['room'] as Map<String, dynamic>);
+  }
+
+  Future<void> sendLiveRoomChat(
+    String token, {
+    required String roomId,
+    required String text,
+  }) async {
+    await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/chat'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'text': text}),
+        )
+        .timeout(const Duration(seconds: 8));
+  }
+
+  Future<void> sendLiveRoomGift(
+    String token, {
+    required String roomId,
+    required String giftName,
+    required String emoji,
+    required int points,
+    required String side,
+  }) async {
+    await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/gift'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'giftName': giftName,
+            'emoji': emoji,
+            'points': points,
+            'side': side,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+  }
+
+  Future<void> sendLiveRoomReaction(
+    String token, {
+    required String roomId,
+    required String emoji,
+    required String label,
+  }) async {
+    await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/reaction'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'emoji': emoji, 'label': label}),
+        )
+        .timeout(const Duration(seconds: 8));
+  }
+
   void connectWebSocket(
     String token, {
     required void Function(
@@ -602,6 +845,10 @@ class ChatService {
     void Function(String conversationId, String messageId)? onMessageDeleted,
     void Function(ServerVoiceLounge lounge)? onVoiceLoungeUpdated,
     void Function(UserAccount user)? onUserUpdated,
+    void Function(List<LiveRoom> rooms)? onLiveRoomsUpdated,
+    void Function(String roomId, LiveChatMessage message)? onLiveRoomChat,
+    void Function(String roomId, LiveGiftEvent gift)? onLiveRoomGift,
+    void Function(String roomId, LiveReactionEvent reaction)? onLiveRoomReaction,
   }) {
     disconnectWebSocket();
     _manualDisconnect = false;
@@ -630,6 +877,10 @@ class ChatService {
             onMessageDeleted: onMessageDeleted,
             onVoiceLoungeUpdated: onVoiceLoungeUpdated,
             onUserUpdated: onUserUpdated,
+            onLiveRoomsUpdated: onLiveRoomsUpdated,
+            onLiveRoomChat: onLiveRoomChat,
+            onLiveRoomGift: onLiveRoomGift,
+            onLiveRoomReaction: onLiveRoomReaction,
           );
         }
       });
@@ -708,6 +959,40 @@ class ChatService {
                 event['lounge'] as Map<String, dynamic>,
               );
               onVoiceLoungeUpdated(lounge);
+            } else if (type == 'live_rooms_updated' &&
+                onLiveRoomsUpdated != null) {
+              final List<dynamic> raw =
+                  event['rooms'] as List<dynamic>? ?? <dynamic>[];
+              final List<LiveRoom> rooms = raw
+                  .whereType<Map<String, dynamic>>()
+                  .map(LiveRoom.fromJson)
+                  .toList();
+              onLiveRoomsUpdated(rooms);
+            } else if (type == 'live_room_chat' && onLiveRoomChat != null) {
+              final String roomId = event['roomId'] as String? ?? '';
+              final dynamic rawMsg = event['message'];
+              if (roomId.isNotEmpty && rawMsg is Map<String, dynamic>) {
+                onLiveRoomChat(roomId, LiveChatMessage.fromJson(rawMsg));
+              }
+            } else if (type == 'live_room_gift' && onLiveRoomGift != null) {
+              final String roomId = event['roomId'] as String? ?? '';
+              final dynamic rawGift = event['gift'];
+              if (roomId.isNotEmpty && rawGift is Map<String, dynamic>) {
+                onLiveRoomGift(roomId, LiveGiftEvent.fromJson(rawGift));
+              }
+            } else if (type == 'live_room_reaction' &&
+                onLiveRoomReaction != null) {
+              final String roomId = event['roomId'] as String? ?? '';
+              if (roomId.isNotEmpty) {
+                onLiveRoomReaction(
+                  roomId,
+                  LiveReactionEvent(
+                    senderName: event['senderName'] as String? ?? 'Guest',
+                    emoji: event['emoji'] as String? ?? '👏',
+                    label: event['label'] as String? ?? 'Applause',
+                  ),
+                );
+              }
             } else if (type == 'user_updated' && onUserUpdated != null) {
               final UserAccount u = UserAccount.fromJson(
                 event['user'] as Map<String, dynamic>,

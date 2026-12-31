@@ -699,6 +699,8 @@ class CalyxStore extends ChangeNotifier {
       final ServerVoiceLounge serverLounge = await _chatService
           .fetchVoiceLounge(token);
       _applyServerVoiceLounge(serverLounge);
+
+      _liveRooms = await _chatService.fetchLiveRooms(token);
     } catch (_) {
       // Keep working offline with seeded threads if server call fails
     }
@@ -771,6 +773,26 @@ class CalyxStore extends ChangeNotifier {
       onVoiceLoungeUpdated: (ServerVoiceLounge lounge) {
         _applyServerVoiceLounge(lounge);
         notifyListeners();
+      },
+      onLiveRoomsUpdated: (List<LiveRoom> rooms) {
+        _applyLiveRoomsUpdate(rooms);
+        notifyListeners();
+      },
+      onLiveRoomChat: (String roomId, LiveChatMessage msg) {
+        _appendLiveRoomMessage(roomId, msg);
+        notifyListeners();
+      },
+      onLiveRoomGift: (String roomId, LiveGiftEvent gift) {
+        if (_activeLiveRoomId == roomId) {
+          _lastLiveGift = gift;
+          notifyListeners();
+        }
+      },
+      onLiveRoomReaction: (String roomId, LiveReactionEvent reaction) {
+        if (_activeLiveRoomId == roomId) {
+          _lastLiveReaction = reaction;
+          notifyListeners();
+        }
       },
       onUserUpdated: (UserAccount u) {
         final String avatar = _resolveAvatarFor(u);
@@ -1836,6 +1858,314 @@ class CalyxStore extends ChangeNotifier {
     if (!_voiceLounge.isJoined) {
       await toggleVoiceLoungeJoin();
     }
+  }
+
+  List<LiveRoom> _liveRooms = <LiveRoom>[];
+  String? _activeLiveRoomId;
+  bool _isLiveMinimized = false;
+  LiveGiftEvent? _lastLiveGift;
+  LiveReactionEvent? _lastLiveReaction;
+
+  List<LiveRoom> get liveRooms => List<LiveRoom>.unmodifiable(_liveRooms);
+  String? get activeLiveRoomId => _activeLiveRoomId;
+  bool get isLiveMinimized => _isLiveMinimized;
+  LiveGiftEvent? get lastLiveGift => _lastLiveGift;
+  LiveReactionEvent? get lastLiveReaction => _lastLiveReaction;
+
+  LiveRoom? get activeLiveRoom {
+    if (_activeLiveRoomId == null) return null;
+    for (final LiveRoom r in _liveRooms) {
+      if (r.id == _activeLiveRoomId) return r;
+    }
+    return null;
+  }
+
+  void setLiveMinimized(bool minimized) {
+    _isLiveMinimized = minimized;
+    notifyListeners();
+  }
+
+  void clearLiveGiftBanner() {
+    _lastLiveGift = null;
+    notifyListeners();
+  }
+
+  void clearLiveReactionBanner() {
+    _lastLiveReaction = null;
+    notifyListeners();
+  }
+
+  void _upsertLiveRoom(LiveRoom room) {
+    final int idx = _liveRooms.indexWhere((LiveRoom r) => r.id == room.id);
+    if (idx == -1) {
+      _liveRooms = <LiveRoom>[room, ..._liveRooms];
+    } else {
+      final List<LiveRoom> copy = List<LiveRoom>.from(_liveRooms);
+      copy[idx] = room;
+      _liveRooms = copy;
+    }
+  }
+
+  void _applyLiveRoomsUpdate(List<LiveRoom> rooms) {
+    _liveRooms = rooms;
+    if (_activeLiveRoomId != null &&
+        !rooms.any((LiveRoom r) => r.id == _activeLiveRoomId)) {
+      _activeLiveRoomId = null;
+      _isLiveMinimized = false;
+      _loungeAudio?.leave();
+      _loungeAudio = null;
+    } else if (_activeLiveRoomId != null && _loungeAudio != null) {
+      final LiveRoom? current = activeLiveRoom;
+      if (current != null) {
+        final List<String> speakerIds = current.seats
+            .where((LiveSeat s) => s.user != null)
+            .map((LiveSeat s) => s.user!.id)
+            .toList();
+        _loungeAudio!.syncParticipants(speakerIds);
+      }
+    }
+  }
+
+  void _appendLiveRoomMessage(String roomId, LiveChatMessage msg) {
+    final int idx = _liveRooms.indexWhere((LiveRoom r) => r.id == roomId);
+    if (idx == -1) return;
+    final LiveRoom r = _liveRooms[idx];
+    if (r.messages.any((LiveChatMessage m) => m.id == msg.id)) return;
+    final List<LiveChatMessage> msgs = List<LiveChatMessage>.from(r.messages)
+      ..add(msg);
+    if (msgs.length > 50) msgs.removeRange(0, msgs.length - 50);
+    final List<LiveRoom> copy = List<LiveRoom>.from(_liveRooms);
+    copy[idx] = LiveRoom(
+      id: r.id,
+      title: r.title,
+      hostId: r.hostId,
+      hostName: r.hostName,
+      mode: r.mode,
+      layout: r.layout,
+      bigScreenUserId: r.bigScreenUserId,
+      seats: r.seats,
+      listeners: r.listeners,
+      handRaised: r.handRaised,
+      pk: r.pk,
+      messages: msgs,
+    );
+    _liveRooms = copy;
+  }
+
+  Future<void> refreshLiveRooms() async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      _liveRooms = await _chatService.fetchLiveRooms(token);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<LiveRoom?> createAndEnterLiveRoom({
+    required String title,
+    String mode = 'voice',
+    String layout = 'nine_seat',
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return null;
+    try {
+      final LiveRoom room = await _chatService.createLiveRoom(
+        token,
+        title: title,
+        mode: mode,
+        layout: layout,
+      );
+      _upsertLiveRoom(room);
+      _activeLiveRoomId = room.id;
+      _isLiveMinimized = false;
+      await _startLoungeAudioForRoom(room);
+      notifyListeners();
+      return room;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<LiveRoom?> joinLiveRoomById(
+    String roomId, {
+    bool asSpeaker = false,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return null;
+    try {
+      final LiveRoom room = await _chatService.joinLiveRoom(
+        token,
+        roomId,
+        asSpeaker: asSpeaker,
+      );
+      _upsertLiveRoom(room);
+      _activeLiveRoomId = room.id;
+      _isLiveMinimized = false;
+      await _startLoungeAudioForRoom(room);
+      notifyListeners();
+      return room;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _startLoungeAudioForRoom(LiveRoom room) async {
+    final String? myId = _currentUser?.id;
+    final String? token = _authToken;
+    if (myId == null || token == null) return;
+    try {
+      await _loungeAudio?.leave();
+      _loungeAudio = LoungeAudioService(
+        chatService: _chatService,
+        authToken: token,
+        myUserId: myId,
+        onStateChanged: notifyListeners,
+      );
+      final List<String> ids = room.seats
+          .where((LiveSeat s) => s.user != null)
+          .map((LiveSeat s) => s.user!.id)
+          .toList();
+      await _loungeAudio!.start(ids);
+    } catch (_) {
+      await _loungeAudio?.leave();
+      _loungeAudio = null;
+    }
+  }
+
+  Future<void> leaveActiveLiveRoom() async {
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    _activeLiveRoomId = null;
+    _isLiveMinimized = false;
+    _lastLiveGift = null;
+    _lastLiveReaction = null;
+    await _loungeAudio?.leave();
+    _loungeAudio = null;
+    notifyListeners();
+    if (token != null && roomId != null) {
+      try {
+        await _chatService.leaveLiveRoom(token, roomId);
+        _liveRooms = await _chatService.fetchLiveRooms(token);
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> updateLiveSeat({
+    required int seatIndex,
+    required String action,
+    String? targetUserId,
+  }) async {
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    if (token == null || roomId == null) return;
+    try {
+      final LiveRoom room = await _chatService.updateLiveRoomSeat(
+        token,
+        roomId: roomId,
+        seatIndex: seatIndex,
+        action: action,
+        targetUserId: targetUserId,
+      );
+      _upsertLiveRoom(room);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> updateLiveHand({
+    required String action,
+    String? targetUserId,
+  }) async {
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    if (token == null || roomId == null) return;
+    try {
+      final LiveRoom room = await _chatService.updateLiveRoomHand(
+        token,
+        roomId: roomId,
+        action: action,
+        targetUserId: targetUserId,
+      );
+      _upsertLiveRoom(room);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> updateLiveMode({
+    String? title,
+    String? mode,
+    String? layout,
+    String? bigScreenUserId,
+    bool? pkActive,
+    String? pkRightName,
+    bool pkReset = false,
+  }) async {
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    if (token == null || roomId == null) return;
+    try {
+      final LiveRoom room = await _chatService.updateLiveRoomMode(
+        token,
+        roomId: roomId,
+        title: title,
+        mode: mode,
+        layout: layout,
+        bigScreenUserId: bigScreenUserId,
+        pkActive: pkActive,
+        pkRightName: pkRightName,
+        pkReset: pkReset,
+      );
+      _upsertLiveRoom(room);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> sendLiveChat(String text) async {
+    final String clean = text.trim();
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    if (clean.isEmpty || token == null || roomId == null) return;
+    try {
+      await _chatService.sendLiveRoomChat(token, roomId: roomId, text: clean);
+    } catch (_) {}
+  }
+
+  Future<void> sendLiveGift({
+    required String giftName,
+    required String emoji,
+    required int points,
+    String side = 'left',
+  }) async {
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    if (token == null || roomId == null) return;
+    try {
+      await _chatService.sendLiveRoomGift(
+        token,
+        roomId: roomId,
+        giftName: giftName,
+        emoji: emoji,
+        points: points,
+        side: side,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> sendLiveReaction({
+    required String emoji,
+    required String label,
+  }) async {
+    final String? token = _authToken;
+    final String? roomId = _activeLiveRoomId;
+    if (token == null || roomId == null) return;
+    try {
+      await _chatService.sendLiveRoomReaction(
+        token,
+        roomId: roomId,
+        emoji: emoji,
+        label: label,
+      );
+    } catch (_) {}
   }
 
   void postChannelMessage(String channelId, String text) {

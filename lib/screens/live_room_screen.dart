@@ -1,0 +1,1739 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../data/calyx_store.dart';
+import '../models/calyx_models.dart';
+import '../theme/calyx_theme.dart';
+
+Future<void> showLiveLobbySheet(BuildContext context, CalyxStore store) async {
+  await store.refreshLiveRooms();
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (BuildContext ctx) {
+      return _LiveLobbySheet(store: store);
+    },
+  );
+}
+
+void openActiveLiveRoom(BuildContext context, CalyxStore store) {
+  store.setLiveMinimized(false);
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LiveRoomScreen(store: store),
+    ),
+  );
+}
+
+class LiveMiniBar extends StatelessWidget {
+  const LiveMiniBar({super.key, required this.store});
+
+  final CalyxStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final LiveRoom? room = store.activeLiveRoom;
+    if (room == null || !store.isLiveMinimized) {
+      return const SizedBox.shrink();
+    }
+    final CalyxColors c = context.calyx;
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: <Color>[c.accentDark, c.accent],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          ),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.25),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.redAccent,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'LIVE',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: InkWell(
+                onTap: () => openActiveLiveRoom(context, store),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      room.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      '${room.participantCount} in room · Tap to return',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: store.toggleLoungeMute,
+              icon: Icon(
+                store.isLoungeMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              tooltip: store.isLoungeMuted ? 'Unmute' : 'Mute',
+            ),
+            IconButton(
+              onPressed: () => openActiveLiveRoom(context, store),
+              icon: const Icon(
+                Icons.open_in_full_rounded,
+                color: Colors.white,
+                size: 19,
+              ),
+              tooltip: 'Open Live Room',
+            ),
+            IconButton(
+              onPressed: store.leaveActiveLiveRoom,
+              icon: const Icon(
+                Icons.call_end_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              tooltip: 'Leave Live',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveLobbySheet extends StatefulWidget {
+  const _LiveLobbySheet({required this.store});
+
+  final CalyxStore store;
+
+  @override
+  State<_LiveLobbySheet> createState() => _LiveLobbySheetState();
+}
+
+class _LiveLobbySheetState extends State<_LiveLobbySheet> {
+  final TextEditingController _titleCtrl = TextEditingController();
+  String _mode = 'voice';
+  String _layout = 'nine_seat';
+  bool _creating = false;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _startNewRoom() async {
+    if (_creating) return;
+    setState(() => _creating = true);
+    final String myName = widget.store.currentUser?.name ?? 'Calyx';
+    final String title = _titleCtrl.text.trim().isEmpty
+        ? '$myName Live Room'
+        : _titleCtrl.text.trim();
+    final LiveRoom? room = await widget.store.createAndEnterLiveRoom(
+      title: title,
+      mode: _mode,
+      layout: _layout,
+    );
+    if (!mounted) return;
+    setState(() => _creating = false);
+    if (room != null) {
+      Navigator.of(context).pop();
+      openActiveLiveRoom(context, widget.store);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (BuildContext context, _) {
+        final List<LiveRoom> rooms = widget.store.liveRooms;
+        final LiveRoom? active = widget.store.activeLiveRoom;
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.88,
+          ),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border.all(color: c.cardBorder),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                14,
+                18,
+                18 + MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: c.cardBorder,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: <Widget>[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: c.accentSoft,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.podcasts_rounded,
+                          color: c.accent,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Calyx Live Lounge',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Voice, Video, 9-Seat Grid, Big Screen & PK Battles',
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: widget.store.refreshLiveRooms,
+                        icon: Icon(Icons.refresh_rounded, color: c.accent),
+                        tooltip: 'Refresh Rooms',
+                      ),
+                    ],
+                  ),
+                  if (active != null) ...<Widget>[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.accentSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.accent.withValues(alpha: 0.4)),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Currently Live: ${active.title}',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${active.participantCount} in room',
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              openActiveLiveRoom(context, widget.store);
+                            },
+                            child: const Text('Return'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Text(
+                    'Start a New Live Room',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _titleCtrl,
+                    decoration: const InputDecoration(
+                      hintText: 'Room title (e.g. Evening Hangout, Quran, Tech)...',
+                      prefixIcon: Icon(Icons.edit_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Text('Voice Room'),
+                          avatar: const Icon(Icons.mic_rounded, size: 16),
+                          selected: _mode == 'voice',
+                          onSelected: (_) => setState(() => _mode = 'voice'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Text('Video Room'),
+                          avatar: const Icon(Icons.videocam_rounded, size: 16),
+                          selected: _mode == 'video',
+                          onSelected: (_) => setState(() => _mode = 'video'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      ChoiceChip(
+                        label: const Text('9-Seat Grid'),
+                        selected: _layout == 'nine_seat',
+                        onSelected: (_) => setState(() => _layout = 'nine_seat'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Big Screen'),
+                        selected: _layout == 'big_screen',
+                        onSelected: (_) => setState(() => _layout = 'big_screen'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Stage'),
+                        selected: _layout == 'stage',
+                        onSelected: (_) => setState(() => _layout = 'stage'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('PK Match'),
+                        selected: _layout == 'pk',
+                        onSelected: (_) => setState(() => _layout = 'pk'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: _creating ? null : _startNewRoom,
+                      icon: const Icon(Icons.sensors_rounded),
+                      label: Text(_creating ? 'Starting Live...' : 'Go Live Now'),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Active Live Rooms (${rooms.length})',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (rooms.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: c.canvas,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: Text(
+                        'No active Live rooms right now. Tap "Go Live Now" above to start the first room!',
+                        style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                      ),
+                    )
+                  else
+                    ...rooms.map((LiveRoom room) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: c.canvas,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            CircleAvatar(
+                              backgroundColor: c.accentSoft,
+                              child: Icon(
+                                room.mode == 'video'
+                                    ? Icons.videocam_rounded
+                                    : Icons.mic_rounded,
+                                color: c.accent,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    room.title,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Host: ${room.hostName} · ${room.participantCount} live · ${room.layout.replaceAll('_', ' ').toUpperCase()}',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: () async {
+                                final LiveRoom? joined =
+                                    await widget.store.joinLiveRoomById(room.id);
+                                if (!context.mounted) return;
+                                if (joined != null) {
+                                  Navigator.of(context).pop();
+                                  openActiveLiveRoom(context, widget.store);
+                                }
+                              },
+                              child: const Text('Join'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class LiveRoomScreen extends StatefulWidget {
+  const LiveRoomScreen({super.key, required this.store});
+
+  final CalyxStore store;
+
+  @override
+  State<LiveRoomScreen> createState() => _LiveRoomScreenState();
+}
+
+class _LiveRoomScreenState extends State<LiveRoomScreen> {
+  final TextEditingController _chatCtrl = TextEditingController();
+  Timer? _pkTimer;
+  Timer? _bannerTimer;
+  int _pkRemainingSec = 180;
+  String? _lastGiftId;
+  String? _lastReactionKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _pkTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final LiveRoom? room = widget.store.activeLiveRoom;
+      if (room == null || !room.pk.active) return;
+      final int now = DateTime.now().millisecondsSinceEpoch;
+      final int rem = ((room.pk.endsAtMs - now) / 1000).ceil().clamp(0, 3600);
+      if (mounted && rem != _pkRemainingSec) {
+        setState(() => _pkRemainingSec = rem);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pkTimer?.cancel();
+    _bannerTimer?.cancel();
+    _chatCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scheduleClearGift(String id) {
+    if (_lastGiftId == id) return;
+    _lastGiftId = id;
+    _bannerTimer?.cancel();
+    _bannerTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) widget.store.clearLiveGiftBanner();
+    });
+  }
+
+  void _scheduleClearReaction(LiveReactionEvent r) {
+    final String key = '${r.senderName}_${r.emoji}_${r.label}';
+    if (_lastReactionKey == key) return;
+    _lastReactionKey = key;
+    Timer(const Duration(seconds: 2), () {
+      if (mounted) widget.store.clearLiveReactionBanner();
+    });
+  }
+
+  String _formatPkTime(int sec) {
+    final String m = (sec ~/ 60).toString().padLeft(2, '0');
+    final String s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  void _showGiftSheet(LiveRoom room) {
+    final CalyxColors c = context.calyx;
+    String selectedSide = 'left';
+    const List<Map<String, dynamic>> gifts = <Map<String, dynamic>>[
+      <String, dynamic>{'name': 'Rose', 'emoji': '🌹', 'points': 10},
+      <String, dynamic>{'name': 'Spark', 'emoji': '✨', 'points': 25},
+      <String, dynamic>{'name': 'Calyx Lotus', 'emoji': '🪷', 'points': 50},
+      <String, dynamic>{'name': 'Crown', 'emoji': '👑', 'points': 100},
+      <String, dynamic>{'name': 'Diamond', 'emoji': '💎', 'points': 250},
+      <String, dynamic>{'name': 'Rocket', 'emoji': '🚀', 'points': 500},
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, void Function(void Function()) setLocal) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Send Calyx Gift',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (room.pk.active) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: ChoiceChip(
+                            label: Text('Team ${room.pk.leftName}'),
+                            selected: selectedSide == 'left',
+                            onSelected: (_) =>
+                                setLocal(() => selectedSide = 'left'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: Text('Team ${room.pk.rightName}'),
+                            selected: selectedSide == 'right',
+                            onSelected: (_) =>
+                                setLocal(() => selectedSide = 'right'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          childAspectRatio: 1.15,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                        ),
+                    itemCount: gifts.length,
+                    itemBuilder: (BuildContext _, int i) {
+                      final Map<String, dynamic> g = gifts[i];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          widget.store.sendLiveGift(
+                            giftName: g['name'] as String,
+                            emoji: g['emoji'] as String,
+                            points: g['points'] as int,
+                            side: selectedSide,
+                          );
+                          Navigator.of(ctx).pop();
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: c.canvas,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: c.cardBorder),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              Text(
+                                g['emoji'] as String,
+                                style: const TextStyle(fontSize: 26),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                g['name'] as String,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                '+${g['points']} pts',
+                                style: TextStyle(
+                                  color: c.accent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showSoundboardSheet() {
+    final CalyxColors c = context.calyx;
+    const List<Map<String, String>> fx = <Map<String, String>>[
+      <String, String>{'emoji': '👏', 'label': 'Applause'},
+      <String, String>{'emoji': '😂', 'label': 'Laugh'},
+      <String, String>{'emoji': '🎉', 'label': 'Cheer'},
+      <String, String>{'emoji': '🔥', 'label': 'Fire'},
+      <String, String>{'emoji': '❤️', 'label': 'Love'},
+      <String, String>{'emoji': '🥁', 'label': 'Drumroll'},
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Soundboard & Live Reactions',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: fx.map((Map<String, String> item) {
+                  return ActionChip(
+                    avatar: Text(item['emoji']!),
+                    label: Text(item['label']!),
+                    onPressed: () {
+                      widget.store.sendLiveReaction(
+                        emoji: item['emoji']!,
+                        label: item['label']!,
+                      );
+                      Navigator.of(ctx).pop();
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showHandQueueSheet(LiveRoom room) {
+    final CalyxColors c = context.calyx;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Mic Requests (${room.handRaised.length})',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (room.handRaised.isEmpty)
+                Text(
+                  'No listeners waiting for a mic right now.',
+                  style: TextStyle(color: c.textSecondary),
+                )
+              else
+                ...room.handRaised.map((UserAccount u) {
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: c.accentSoft,
+                      child: Text(
+                        u.name.isNotEmpty ? u.name[0].toUpperCase() : '?',
+                        style: TextStyle(color: c.accent),
+                      ),
+                    ),
+                    title: Text(u.name),
+                    subtitle: Text('@${u.handle}'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        IconButton(
+                          icon: Icon(Icons.check_circle_rounded, color: c.accent),
+                          onPressed: () {
+                            widget.store.updateLiveHand(
+                              action: 'approve',
+                              targetUserId: u.id,
+                            );
+                            Navigator.of(ctx).pop();
+                          },
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.cancel_rounded, color: c.danger),
+                          onPressed: () {
+                            widget.store.updateLiveHand(
+                              action: 'decline',
+                              targetUserId: u.id,
+                            );
+                            Navigator.of(ctx).pop();
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _onSeatTap(LiveRoom room, LiveSeat seat, bool isHost, String myId) {
+    if (seat.user == null) {
+      if (seat.locked) {
+        if (isHost) {
+          widget.store.updateLiveSeat(seatIndex: seat.index, action: 'unlock');
+        }
+        return;
+      }
+      widget.store.updateLiveSeat(seatIndex: seat.index, action: 'take');
+      return;
+    }
+
+    final bool isMe = seat.user!.id == myId;
+    if (!isHost && !isMe) return;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.calyx.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                title: Text(
+                  'Seat ${seat.index + 1} · ${seat.user!.name}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (isHost && room.layout == 'big_screen')
+                ListTile(
+                  leading: const Icon(Icons.featured_video_rounded),
+                  title: const Text('Move to Big Screen'),
+                  onTap: () {
+                    widget.store.updateLiveMode(bigScreenUserId: seat.user!.id);
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              ListTile(
+                leading: Icon(
+                  seat.muted ? Icons.mic_rounded : Icons.mic_off_rounded,
+                ),
+                title: Text(seat.muted ? 'Unmute Seat' : 'Mute Seat'),
+                onTap: () {
+                  widget.store.updateLiveSeat(
+                    seatIndex: seat.index,
+                    action: seat.muted ? 'unmute' : 'mute',
+                  );
+                  Navigator.of(ctx).pop();
+                },
+              ),
+              if (isMe)
+                ListTile(
+                  leading: const Icon(Icons.exit_to_app_rounded),
+                  title: const Text('Step Down to Listeners'),
+                  onTap: () {
+                    widget.store.updateLiveSeat(
+                      seatIndex: seat.index,
+                      action: 'leave',
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              if (isHost && !isMe)
+                ListTile(
+                  leading: Icon(
+                    Icons.person_remove_rounded,
+                    color: context.calyx.danger,
+                  ),
+                  title: const Text('Remove from Seat'),
+                  onTap: () {
+                    widget.store.updateLiveSeat(
+                      seatIndex: seat.index,
+                      action: 'kick',
+                      targetUserId: seat.user!.id,
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              if (isHost && !isMe)
+                ListTile(
+                  leading: const Icon(Icons.lock_rounded),
+                  title: const Text('Lock Seat'),
+                  onTap: () {
+                    widget.store.updateLiveSeat(
+                      seatIndex: seat.index,
+                      action: 'lock',
+                    );
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (BuildContext context, _) {
+        final LiveRoom? room = widget.store.activeLiveRoom;
+        if (room == null) {
+          return Scaffold(
+            backgroundColor: c.canvas,
+            appBar: AppBar(title: const Text('Calyx Live')),
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Live Ended · Back to CalyxChat'),
+              ),
+            ),
+          );
+        }
+
+        final String myId = widget.store.currentUser?.id ?? '';
+        final bool isHost = room.hostId == myId;
+        LiveSeat? mySeat;
+        for (final LiveSeat s in room.seats) {
+          if (s.user?.id == myId) {
+            mySeat = s;
+            break;
+          }
+        }
+        final bool amHandRaised = room.handRaised.any((u) => u.id == myId);
+        final LiveGiftEvent? giftBanner = widget.store.lastLiveGift;
+        if (giftBanner != null) _scheduleClearGift(giftBanner.id);
+        final LiveReactionEvent? reactBanner = widget.store.lastLiveReaction;
+        if (reactBanner != null) _scheduleClearReaction(reactBanner);
+
+        return Scaffold(
+          backgroundColor: c.canvas,
+          body: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[
+                  c.accentDark.withValues(alpha: 0.92),
+                  c.canvas,
+                  c.surface,
+                ],
+              ),
+            ),
+            child: SafeArea(
+              child: Column(
+                children: <Widget>[
+                  // Top Header
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text(
+                            'LIVE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                room.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              Text(
+                                'Host: ${room.hostName} · ${room.participantCount} in room',
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Share Live Link',
+                          icon: Icon(Icons.share_rounded, color: c.accent),
+                          onPressed: () {
+                            final String link =
+                                'https://calyxchat-app.cloud.run/?live=${room.id}';
+                            Clipboard.setData(ClipboardData(text: link));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Live invite link copied: $link'),
+                              ),
+                            );
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Minimize to Floating Bar',
+                          icon: Icon(
+                            Icons.picture_in_picture_alt_rounded,
+                            color: c.textPrimary,
+                          ),
+                          onPressed: () {
+                            widget.store.setLiveMinimized(true);
+                            Navigator.of(context).pop();
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Leave Live Room',
+                          icon: Icon(Icons.close_rounded, color: c.danger),
+                          onPressed: () async {
+                            await widget.store.leaveActiveLiveRoom();
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Host Mode Switcher (4 Modes)
+                  if (isHost)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          _ModePill(
+                            label: 'Stage',
+                            selected: room.layout == 'stage',
+                            onTap: () =>
+                                widget.store.updateLiveMode(layout: 'stage'),
+                          ),
+                          const SizedBox(width: 6),
+                          _ModePill(
+                            label: '9-Seat Grid',
+                            selected: room.layout == 'nine_seat',
+                            onTap: () =>
+                                widget.store.updateLiveMode(layout: 'nine_seat'),
+                          ),
+                          const SizedBox(width: 6),
+                          _ModePill(
+                            label: 'Big Screen',
+                            selected: room.layout == 'big_screen',
+                            onTap: () => widget.store.updateLiveMode(
+                              layout: 'big_screen',
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _ModePill(
+                            label: 'PK Match',
+                            selected: room.layout == 'pk',
+                            onTap: () =>
+                                widget.store.updateLiveMode(layout: 'pk'),
+                          ),
+                          const SizedBox(width: 6),
+                          _ModePill(
+                            label: room.mode == 'video'
+                                ? 'Mode: Video'
+                                : 'Mode: Voice',
+                            selected: room.mode == 'video',
+                            onTap: () => widget.store.updateLiveMode(
+                              mode: room.mode == 'video' ? 'voice' : 'video',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // PK Score Bar
+                  if (room.pk.active) _buildPkScoreBar(room, isHost, c),
+
+                  // Gift / Reaction Floating Banner
+                  if (giftBanner != null)
+                    Container(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: <Color>[c.accentDark, c.accent],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            giftBanner.emoji,
+                            style: const TextStyle(fontSize: 22),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${giftBanner.senderName} sent ${giftBanner.giftName} (+${giftBanner.points})',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (reactBanner != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Chip(
+                        avatar: Text(reactBanner.emoji),
+                        label: Text(
+                          '${reactBanner.senderName} · ${reactBanner.label}',
+                        ),
+                      ),
+                    ),
+
+                  // Main Stage Area (4 Layouts)
+                  Expanded(
+                    flex: 5,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: _buildStageArea(room, isHost, myId, c),
+                    ),
+                  ),
+
+                  // Live Chat Feed
+                  Expanded(
+                    flex: 3,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: c.surface.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: ListView.builder(
+                        reverse: true,
+                        itemCount: room.messages.length,
+                        itemBuilder: (BuildContext _, int idx) {
+                          final LiveChatMessage msg =
+                              room.messages[room.messages.length - 1 - idx];
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2.5),
+                            child: RichText(
+                              text: TextSpan(
+                                children: <InlineSpan>[
+                                  TextSpan(
+                                    text: '${msg.senderName}: ',
+                                    style: TextStyle(
+                                      color: c.accent,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: msg.text,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+
+                  // Chat Input + Action Dock
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: TextField(
+                                controller: _chatCtrl,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (String val) {
+                                  widget.store.sendLiveChat(val);
+                                  _chatCtrl.clear();
+                                },
+                                decoration: InputDecoration(
+                                  hintText: 'Say something live...',
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      Icons.send_rounded,
+                                      color: c.accent,
+                                    ),
+                                    onPressed: () {
+                                      widget.store.sendLiveChat(_chatCtrl.text);
+                                      _chatCtrl.clear();
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: <Widget>[
+                            _DockBtn(
+                              icon: widget.store.isLoungeMuted
+                                  ? Icons.mic_off_rounded
+                                  : Icons.mic_rounded,
+                              label: widget.store.isLoungeMuted
+                                  ? 'Unmute'
+                                  : 'Mic',
+                              active: !widget.store.isLoungeMuted,
+                              onTap: widget.store.toggleLoungeMute,
+                            ),
+                            _DockBtn(
+                              icon: widget.store.isLoungeSpeakerOn
+                                  ? Icons.volume_up_rounded
+                                  : Icons.hearing_rounded,
+                              label: 'Speaker',
+                              active: widget.store.isLoungeSpeakerOn,
+                              onTap: widget.store.toggleLoungeSpeaker,
+                            ),
+                            if (mySeat != null)
+                              _DockBtn(
+                                icon: mySeat.videoOn
+                                    ? Icons.videocam_rounded
+                                    : Icons.videocam_off_rounded,
+                                label: 'Camera',
+                                active: mySeat.videoOn,
+                                onTap: () => widget.store.updateLiveSeat(
+                                  seatIndex: mySeat!.index,
+                                  action: 'video',
+                                ),
+                              ),
+                            if (isHost)
+                              _DockBtn(
+                                icon: Icons.pan_tool_rounded,
+                                label: 'Queue (${room.handRaised.length})',
+                                active: room.handRaised.isNotEmpty,
+                                onTap: () => _showHandQueueSheet(room),
+                              )
+                            else if (mySeat == null)
+                              _DockBtn(
+                                icon: Icons.pan_tool_rounded,
+                                label: amHandRaised ? 'Raised' : 'Raise Hand',
+                                active: amHandRaised,
+                                onTap: () => widget.store.updateLiveHand(
+                                  action: amHandRaised ? 'lower' : 'raise',
+                                ),
+                              ),
+                            _DockBtn(
+                              icon: Icons.card_giftcard_rounded,
+                              label: 'Gifts',
+                              active: true,
+                              onTap: () => _showGiftSheet(room),
+                            ),
+                            _DockBtn(
+                              icon: Icons.graphic_eq_rounded,
+                              label: 'FX',
+                              active: false,
+                              onTap: _showSoundboardSheet,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPkScoreBar(LiveRoom room, bool isHost, CalyxColors c) {
+    final int total = room.pk.leftScore + room.pk.rightScore;
+    final double ratio = total == 0 ? 0.5 : (room.pk.leftScore / total);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+      child: Column(
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text(
+                '${room.pk.leftName}: ${room.pk.leftScore}',
+                style: TextStyle(
+                  color: c.accent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber),
+                ),
+                child: Text(
+                  'PK · ${_formatPkTime(_pkRemainingSec)}',
+                  style: const TextStyle(
+                    color: Colors.amber,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              Text(
+                '${room.pk.rightName}: ${room.pk.rightScore}',
+                style: const TextStyle(
+                  color: Colors.pinkAccent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 8,
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    flex: (ratio * 100).round().clamp(5, 95),
+                    child: Container(color: c.accent),
+                  ),
+                  Expanded(
+                    flex: ((1 - ratio) * 100).round().clamp(5, 95),
+                    child: Container(color: Colors.pinkAccent),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isHost)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => widget.store.updateLiveMode(pkReset: true),
+                child: const Text('Reset PK Timer & Score'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStageArea(
+    LiveRoom room,
+    bool isHost,
+    String myId,
+    CalyxColors c,
+  ) {
+    if (room.layout == 'pk') {
+      final List<LiveSeat> occupied =
+          room.seats.where((LiveSeat s) => s.user != null).toList();
+      final LiveSeat? left = occupied.isNotEmpty ? occupied[0] : null;
+      final LiveSeat? right = occupied.length > 1 ? occupied[1] : null;
+      return Row(
+        children: <Widget>[
+          Expanded(
+            child: _SeatTile(
+              seat: left ?? const LiveSeat(index: 0),
+              labelOverride: room.pk.leftName,
+              accent: c.accent,
+              onTap: () {
+                if (left != null) _onSeatTap(room, left, isHost, myId);
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _SeatTile(
+              seat: right ?? const LiveSeat(index: 1),
+              labelOverride: room.pk.rightName,
+              accent: Colors.pinkAccent,
+              onTap: () => _onSeatTap(
+                room,
+                right ?? room.seats[1],
+                isHost,
+                myId,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (room.layout == 'big_screen') {
+      final List<LiveSeat> occupied =
+          room.seats.where((LiveSeat s) => s.user != null).toList();
+      LiveSeat? mainSeat;
+      for (final LiveSeat s in occupied) {
+        if (s.user?.id == room.bigScreenUserId) {
+          mainSeat = s;
+          break;
+        }
+      }
+      mainSeat ??= occupied.isNotEmpty ? occupied.first : const LiveSeat(index: 0);
+      final List<LiveSeat> sideSeats = occupied
+          .where((LiveSeat s) => s.index != mainSeat!.index)
+          .toList();
+      return Row(
+        children: <Widget>[
+          Expanded(
+            flex: 3,
+            child: _SeatTile(
+              seat: mainSeat,
+              accent: c.accent,
+              isBigScreen: true,
+              onTap: () => _onSeatTap(room, mainSeat!, isHost, myId),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 96,
+            child: ListView.separated(
+              itemCount: sideSeats.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (BuildContext _, int idx) {
+                final LiveSeat s = sideSeats[idx];
+                return SizedBox(
+                  height: 92,
+                  child: _SeatTile(
+                    seat: s,
+                    accent: c.accent,
+                    compact: true,
+                    onTap: () {
+                      if (isHost && s.user != null) {
+                        widget.store.updateLiveMode(bigScreenUserId: s.user!.id);
+                      } else {
+                        _onSeatTap(room, s, isHost, myId);
+                      }
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (room.layout == 'stage') {
+      final List<LiveSeat> occupied =
+          room.seats.where((LiveSeat s) => s.user != null).toList();
+      final List<LiveSeat> display =
+          occupied.isEmpty ? <LiveSeat>[const LiveSeat(index: 0)] : occupied;
+      return GridView.builder(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: display.length <= 1 ? 1 : 2,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: display.length <= 1 ? 1.4 : 1.05,
+        ),
+        itemCount: display.length,
+        itemBuilder: (BuildContext _, int idx) {
+          final LiveSeat s = display[idx];
+          return _SeatTile(
+            seat: s,
+            accent: c.accent,
+            onTap: () => _onSeatTap(room, s, isHost, myId),
+          );
+        },
+      );
+    }
+
+    // Default: 9-Seat Grid (3x3)
+    return GridView.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 0.95,
+      ),
+      itemCount: room.seats.length,
+      itemBuilder: (BuildContext _, int idx) {
+        final LiveSeat s = room.seats[idx];
+        return _SeatTile(
+          seat: s,
+          accent: c.accent,
+          compact: true,
+          onTap: () => _onSeatTap(room, s, isHost, myId),
+        );
+      },
+    );
+  }
+}
+
+class _ModePill extends StatelessWidget {
+  const _ModePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: selected ? Colors.white : c.textPrimary,
+        ),
+      ),
+      selected: selected,
+      selectedColor: c.accent,
+      onSelected: (_) => onTap(),
+    );
+  }
+}
+
+class _SeatTile extends StatelessWidget {
+  const _SeatTile({
+    required this.seat,
+    required this.accent,
+    required this.onTap,
+    this.labelOverride,
+    this.isBigScreen = false,
+    this.compact = false,
+  });
+
+  final LiveSeat seat;
+  final Color accent;
+  final VoidCallback onTap;
+  final String? labelOverride;
+  final bool isBigScreen;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final UserAccount? user = seat.user;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: user != null
+              ? accent.withValues(alpha: 0.16)
+              : c.surface.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: user != null ? accent : c.cardBorder,
+            width: isBigScreen ? 2 : 1.2,
+          ),
+        ),
+        child: user == null
+            ? Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(
+                    seat.locked ? Icons.lock_rounded : Icons.mic_none_rounded,
+                    color: c.textSecondary,
+                    size: compact ? 22 : 30,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    seat.locked
+                        ? 'Locked'
+                        : (labelOverride ?? 'Seat ${seat.index + 1}'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: compact ? 10.5 : 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Stack(
+                    children: <Widget>[
+                      CircleAvatar(
+                        radius: isBigScreen ? 36 : (compact ? 20 : 28),
+                        backgroundColor: accent.withValues(alpha: 0.25),
+                        child: Text(
+                          user.name.isNotEmpty
+                              ? user.name[0].toUpperCase()
+                              : '?',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: isBigScreen ? 24 : (compact ? 14 : 18),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: seat.muted ? c.danger : accent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            seat.muted
+                                ? Icons.mic_off_rounded
+                                : (seat.videoOn
+                                      ? Icons.videocam_rounded
+                                      : Icons.mic_rounded),
+                            color: Colors.white,
+                            size: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    user.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: compact ? 11 : 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (isBigScreen)
+                    Text(
+                      'Featured on Big Screen',
+                      style: TextStyle(color: accent, fontSize: 11),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _DockBtn extends StatelessWidget {
+  const _DockBtn({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: active ? c.accent : c.surface,
+                shape: BoxShape.circle,
+                border: Border.all(color: active ? c.accent : c.cardBorder),
+              ),
+              child: Icon(
+                icon,
+                color: active ? Colors.white : c.textPrimary,
+                size: 18,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                color: c.textSecondary,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

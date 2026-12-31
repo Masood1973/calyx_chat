@@ -206,6 +206,12 @@ Future<void> _handleRequest(
             'lounge': storage.getVoiceLounge(),
           });
         }
+        if (storage.leaveAllLiveRooms(userId)) {
+          wsHub.broadcast(<String, dynamic>{
+            'type': 'live_rooms_updated',
+            'rooms': storage.getLiveRooms(),
+          });
+        }
       },
       onError: (_) {
         wsHub.unregister(userId, socket);
@@ -214,6 +220,12 @@ Future<void> _handleRequest(
           wsHub.broadcast(<String, dynamic>{
             'type': 'voice_lounge_updated',
             'lounge': storage.getVoiceLounge(),
+          });
+        }
+        if (storage.leaveAllLiveRooms(userId)) {
+          wsHub.broadcast(<String, dynamic>{
+            'type': 'live_rooms_updated',
+            'rooms': storage.getLiveRooms(),
           });
         }
       },
@@ -782,6 +794,242 @@ Future<void> _handleRequest(
         'lounge': lounge,
       });
       return;
+    }
+
+    if (method == 'GET' && path == '/api/live/rooms') {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'rooms': storage.getLiveRooms(),
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/live/rooms') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String title = (body?['title'] as String? ?? '').trim();
+      final String mode =
+          (body?['mode'] as String? ?? 'voice') == 'video' ? 'video' : 'voice';
+      final String layout = (body?['layout'] as String? ?? 'nine_seat').trim();
+      final Map<String, dynamic> room = storage.createLiveRoom(
+        hostId: myId,
+        title: title.isEmpty ? '${me['name']} Live' : title,
+        mode: mode,
+        layout: layout,
+      );
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'live_rooms_updated',
+        'rooms': storage.getLiveRooms(),
+      });
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'room': room,
+        'rooms': storage.getLiveRooms(),
+      });
+      return;
+    }
+
+    final RegExp liveActionRe = RegExp(
+      r'^/api/live/rooms/([^/]+)/(join|leave|seat|hand|mode|chat|gift|reaction)$',
+    );
+    final Match? liveMatch = liveActionRe.firstMatch(path);
+    if (liveMatch != null) {
+      final String roomId = Uri.decodeComponent(liveMatch.group(1)!);
+      final String action = liveMatch.group(2)!;
+      final Map<String, dynamic>? body =
+          method == 'GET' ? null : await _readJsonBody(request);
+
+      if (action == 'join' && method == 'POST') {
+        final bool asSpeaker = body?['asSpeaker'] == true;
+        final Map<String, dynamic>? room = storage.joinLiveRoom(
+          roomId,
+          myId,
+          asSpeaker: asSpeaker,
+        );
+        if (room == null) {
+          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
+            'error': 'Live room not found',
+          });
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_rooms_updated',
+          'rooms': storage.getLiveRooms(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'room': room,
+        });
+        return;
+      }
+
+      if (action == 'leave' && method == 'POST') {
+        storage.leaveLiveRoom(roomId, myId);
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_rooms_updated',
+          'rooms': storage.getLiveRooms(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'rooms': storage.getLiveRooms(),
+        });
+        return;
+      }
+
+      if (action == 'seat' && method == 'POST') {
+        final int seatIndex = (body?['seatIndex'] as num?)?.toInt() ?? -1;
+        final String seatAction = (body?['action'] as String? ?? 'take').trim();
+        final String? targetUserId = body?['targetUserId'] as String?;
+        final Map<String, dynamic>? room = storage.updateLiveRoomSeat(
+          roomId: roomId,
+          actorId: myId,
+          seatIndex: seatIndex,
+          action: seatAction,
+          targetUserId: targetUserId,
+        );
+        if (room == null) {
+          await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
+            'error': 'Unable to update seat',
+          });
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_rooms_updated',
+          'rooms': storage.getLiveRooms(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'room': room,
+        });
+        return;
+      }
+
+      if (action == 'hand' && method == 'POST') {
+        final String handAction = (body?['action'] as String? ?? 'raise').trim();
+        final String? targetUserId = body?['targetUserId'] as String?;
+        final Map<String, dynamic>? room = storage.updateLiveRoomHand(
+          roomId: roomId,
+          actorId: myId,
+          action: handAction,
+          targetUserId: targetUserId,
+        );
+        if (room == null) {
+          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
+            'error': 'Live room not found',
+          });
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_rooms_updated',
+          'rooms': storage.getLiveRooms(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'room': room,
+        });
+        return;
+      }
+
+      if (action == 'mode' && method == 'PATCH') {
+        final Map<String, dynamic>? room = storage.updateLiveRoomMode(
+          roomId: roomId,
+          actorId: myId,
+          title: body?['title'] as String?,
+          mode: body?['mode'] as String?,
+          layout: body?['layout'] as String?,
+          bigScreenUserId: body?['bigScreenUserId'] as String?,
+          pkActive: body?['pkActive'] as bool?,
+          pkRightName: body?['pkRightName'] as String?,
+          pkReset: body?['pkReset'] == true,
+        );
+        if (room == null) {
+          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
+            'error': 'Live room not found',
+          });
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_rooms_updated',
+          'rooms': storage.getLiveRooms(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'room': room,
+        });
+        return;
+      }
+
+      if (action == 'chat' && method == 'POST') {
+        final String text = (body?['text'] as String? ?? '').trim();
+        if (text.isEmpty) {
+          await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
+            'error': 'Message text required',
+          });
+          return;
+        }
+        final Map<String, dynamic>? msg = storage.addLiveRoomMessage(
+          roomId: roomId,
+          userId: myId,
+          text: text,
+        );
+        if (msg == null) {
+          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
+            'error': 'Live room not found',
+          });
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_room_chat',
+          'roomId': roomId,
+          'message': msg,
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'message': msg,
+        });
+        return;
+      }
+
+      if (action == 'gift' && method == 'POST') {
+        final String giftName = (body?['giftName'] as String? ?? 'Calyx Lotus').trim();
+        final String emoji = (body?['emoji'] as String? ?? '🪷').trim();
+        final int points = (body?['points'] as num?)?.toInt() ?? 10;
+        final String side = (body?['side'] as String? ?? 'left') == 'right'
+            ? 'right'
+            : 'left';
+        final Map<String, dynamic>? result = storage.sendLiveRoomGift(
+          roomId: roomId,
+          senderId: myId,
+          giftName: giftName,
+          emoji: emoji,
+          points: points,
+          side: side,
+        );
+        if (result == null) {
+          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
+            'error': 'Live room not found',
+          });
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_room_gift',
+          'roomId': roomId,
+          'gift': result['gift'],
+        });
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_rooms_updated',
+          'rooms': storage.getLiveRooms(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, result);
+        return;
+      }
+
+      if (action == 'reaction' && method == 'POST') {
+        final String emoji = (body?['emoji'] as String? ?? '👏').trim();
+        final String label = (body?['label'] as String? ?? 'Applause').trim();
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'live_room_reaction',
+          'roomId': roomId,
+          'senderName': me['name'],
+          'emoji': emoji,
+          'label': label,
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'ok': true,
+        });
+        return;
+      }
     }
 
     if (method == 'GET' && path == '/api/webrtc/ice-servers') {
@@ -1655,6 +1903,449 @@ class _AuthStorage {
   Map<String, dynamic> renameVoiceLounge(String title) {
     _voiceLounge['title'] = title;
     return getVoiceLounge();
+  }
+
+  final List<Map<String, dynamic>> _liveRooms = <Map<String, dynamic>>[];
+
+  Map<String, dynamic>? _findLiveRoom(String roomId) {
+    for (final Map<String, dynamic> r in _liveRooms) {
+      if (r['id'] == roomId) return r;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> _serializeLiveRoom(Map<String, dynamic> room) {
+    final List<Map<String, dynamic>> rawSeats =
+        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final List<Map<String, dynamic>> seats = <Map<String, dynamic>>[];
+    for (final Map<String, dynamic> s in rawSeats) {
+      final String? uid = s['userId'] as String?;
+      final Map<String, dynamic>? u = uid == null ? null : findUserById(uid);
+      seats.add(<String, dynamic>{
+        'index': s['index'],
+        'user': u == null ? null : _publicUser(u),
+        'locked': s['locked'] == true,
+        'muted': s['muted'] == true,
+        'videoOn': s['videoOn'] == true,
+      });
+    }
+
+    final List<String> listenerIds =
+        (room['listenerIds'] as List<dynamic>).cast<String>();
+    final List<Map<String, dynamic>> listeners = <Map<String, dynamic>>[];
+    for (final String uid in listenerIds) {
+      final Map<String, dynamic>? u = findUserById(uid);
+      if (u != null) listeners.add(_publicUser(u));
+    }
+
+    final List<String> handIds =
+        (room['handRaisedIds'] as List<dynamic>).cast<String>();
+    final List<Map<String, dynamic>> handRaised = <Map<String, dynamic>>[];
+    for (final String uid in handIds) {
+      final Map<String, dynamic>? u = findUserById(uid);
+      if (u != null) handRaised.add(_publicUser(u));
+    }
+
+    final Map<String, dynamic>? host =
+        findUserById(room['hostId'] as String? ?? '');
+
+    return <String, dynamic>{
+      'id': room['id'],
+      'title': room['title'],
+      'hostId': room['hostId'],
+      'hostName': host?['name'] ?? room['hostName'] ?? 'Host',
+      'mode': room['mode'],
+      'layout': room['layout'],
+      'bigScreenUserId': room['bigScreenUserId'],
+      'seats': seats,
+      'listeners': listeners,
+      'handRaised': handRaised,
+      'pk': Map<String, dynamic>.from(room['pk'] as Map<String, dynamic>),
+      'messages': List<Map<String, dynamic>>.from(
+        room['messages'] as List<dynamic>,
+      ),
+      'createdAt': room['createdAt'],
+    };
+  }
+
+  List<Map<String, dynamic>> getLiveRooms() {
+    return _liveRooms.map(_serializeLiveRoom).toList();
+  }
+
+  Map<String, dynamic> createLiveRoom({
+    required String hostId,
+    required String title,
+    required String mode,
+    required String layout,
+  }) {
+    final Map<String, dynamic>? host = findUserById(hostId);
+    final String roomId = 'live_${DateTime.now().millisecondsSinceEpoch}';
+    final List<Map<String, dynamic>> seats = List<Map<String, dynamic>>.generate(
+      9,
+      (int i) => <String, dynamic>{
+        'index': i,
+        'userId': i == 0 ? hostId : null,
+        'locked': false,
+        'muted': false,
+        'videoOn': i == 0 && mode == 'video',
+      },
+    );
+    final Map<String, dynamic> room = <String, dynamic>{
+      'id': roomId,
+      'title': title,
+      'hostId': hostId,
+      'hostName': host?['name'] ?? 'Host',
+      'mode': mode,
+      'layout': layout,
+      'bigScreenUserId': hostId,
+      'seats': seats,
+      'listenerIds': <String>[],
+      'handRaisedIds': <String>[],
+      'pk': <String, dynamic>{
+        'active': layout == 'pk',
+        'leftName': host?['name'] ?? 'Host',
+        'rightName': 'Challenger',
+        'leftScore': 0,
+        'rightScore': 0,
+        'endsAtMs': layout == 'pk'
+            ? DateTime.now().add(const Duration(minutes: 3)).millisecondsSinceEpoch
+            : 0,
+      },
+      'messages': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'sys_${DateTime.now().millisecondsSinceEpoch}',
+          'senderName': 'System',
+          'text': '${host?['name'] ?? 'Host'} started the Live Room!',
+          'createdAt': DateTime.now().toIso8601String(),
+        },
+      ],
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _liveRooms.insert(0, room);
+    return _serializeLiveRoom(room);
+  }
+
+  Map<String, dynamic>? joinLiveRoom(
+    String roomId,
+    String userId, {
+    bool asSpeaker = false,
+  }) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return null;
+    final List<Map<String, dynamic>> seats =
+        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final List<String> listeners =
+        (room['listenerIds'] as List<dynamic>).cast<String>();
+
+    final bool alreadySeated = seats.any((Map<String, dynamic> s) => s['userId'] == userId);
+    if (!alreadySeated) {
+      if (asSpeaker) {
+        final Map<String, dynamic>? openSeat = seats
+            .where((Map<String, dynamic> s) =>
+                s['userId'] == null && s['locked'] != true)
+            .cast<Map<String, dynamic>?>()
+            .firstWhere((_) => true, orElse: () => null);
+        if (openSeat != null) {
+          openSeat['userId'] = userId;
+          openSeat['muted'] = false;
+          openSeat['videoOn'] = room['mode'] == 'video';
+          listeners.remove(userId);
+        } else if (!listeners.contains(userId)) {
+          listeners.add(userId);
+        }
+      } else if (!listeners.contains(userId)) {
+        listeners.add(userId);
+      }
+    }
+    return _serializeLiveRoom(room);
+  }
+
+  bool leaveLiveRoom(String roomId, String userId) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return false;
+    bool changed = false;
+    final List<Map<String, dynamic>> seats =
+        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    for (final Map<String, dynamic> s in seats) {
+      if (s['userId'] == userId) {
+        s['userId'] = null;
+        s['muted'] = false;
+        s['videoOn'] = false;
+        changed = true;
+      }
+    }
+    final List<String> listeners =
+        (room['listenerIds'] as List<dynamic>).cast<String>();
+    if (listeners.remove(userId)) changed = true;
+    final List<String> hands =
+        (room['handRaisedIds'] as List<dynamic>).cast<String>();
+    if (hands.remove(userId)) changed = true;
+
+    final bool hasAnyMember = seats.any((Map<String, dynamic> s) => s['userId'] != null) ||
+        listeners.isNotEmpty;
+    if (!hasAnyMember) {
+      _liveRooms.remove(room);
+      return true;
+    }
+
+    if (room['hostId'] == userId) {
+      String? nextHost;
+      for (final Map<String, dynamic> s in seats) {
+        if (s['userId'] != null) {
+          nextHost = s['userId'] as String;
+          break;
+        }
+      }
+      nextHost ??= listeners.isNotEmpty ? listeners.first : null;
+      if (nextHost != null) {
+        room['hostId'] = nextHost;
+        room['hostName'] = findUserById(nextHost)?['name'] ?? 'Host';
+        room['bigScreenUserId'] = nextHost;
+      }
+    }
+    return changed;
+  }
+
+  bool leaveAllLiveRooms(String userId) {
+    bool changed = false;
+    final List<String> ids =
+        _liveRooms.map((Map<String, dynamic> r) => r['id'] as String).toList();
+    for (final String rid in ids) {
+      if (leaveLiveRoom(rid, userId)) changed = true;
+    }
+    return changed;
+  }
+
+  Map<String, dynamic>? updateLiveRoomSeat({
+    required String roomId,
+    required String actorId,
+    required int seatIndex,
+    required String action,
+    String? targetUserId,
+  }) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return null;
+    final List<Map<String, dynamic>> seats =
+        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    if (seatIndex < 0 || seatIndex >= seats.length) return null;
+    final Map<String, dynamic> seat = seats[seatIndex];
+    final bool isHost = room['hostId'] == actorId;
+    final List<String> listeners =
+        (room['listenerIds'] as List<dynamic>).cast<String>();
+    final List<String> hands =
+        (room['handRaisedIds'] as List<dynamic>).cast<String>();
+
+    if (action == 'take') {
+      if (seat['locked'] == true || seat['userId'] != null) return null;
+      for (final Map<String, dynamic> s in seats) {
+        if (s['userId'] == actorId) s['userId'] = null;
+      }
+      seat['userId'] = actorId;
+      seat['muted'] = false;
+      seat['videoOn'] = room['mode'] == 'video';
+      listeners.remove(actorId);
+      hands.remove(actorId);
+    } else if (action == 'leave') {
+      if (seat['userId'] == actorId || isHost) {
+        final String? removed = seat['userId'] as String?;
+        seat['userId'] = null;
+        seat['muted'] = false;
+        seat['videoOn'] = false;
+        if (removed != null && !listeners.contains(removed)) {
+          listeners.add(removed);
+        }
+      }
+    } else if (action == 'lock' && isHost) {
+      seat['locked'] = true;
+      final String? kicked = seat['userId'] as String?;
+      if (kicked != null && kicked != actorId) {
+        seat['userId'] = null;
+        if (!listeners.contains(kicked)) listeners.add(kicked);
+      }
+    } else if (action == 'unlock' && isHost) {
+      seat['locked'] = false;
+    } else if (action == 'mute') {
+      if (seat['userId'] == actorId || isHost) seat['muted'] = true;
+    } else if (action == 'unmute') {
+      if (seat['userId'] == actorId || isHost) seat['muted'] = false;
+    } else if (action == 'video') {
+      if (seat['userId'] == actorId) {
+        seat['videoOn'] = !(seat['videoOn'] == true);
+      }
+    } else if (action == 'kick' && isHost) {
+      final String? kicked = seat['userId'] as String? ?? targetUserId;
+      if (kicked != null && kicked != actorId) {
+        seat['userId'] = null;
+        if (!listeners.contains(kicked)) listeners.add(kicked);
+      }
+    }
+    return _serializeLiveRoom(room);
+  }
+
+  Map<String, dynamic>? updateLiveRoomHand({
+    required String roomId,
+    required String actorId,
+    required String action,
+    String? targetUserId,
+  }) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return null;
+    final List<String> hands =
+        (room['handRaisedIds'] as List<dynamic>).cast<String>();
+    final List<String> listeners =
+        (room['listenerIds'] as List<dynamic>).cast<String>();
+    final List<Map<String, dynamic>> seats =
+        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+
+    if (action == 'raise') {
+      if (!hands.contains(actorId)) hands.add(actorId);
+    } else if (action == 'lower') {
+      hands.remove(actorId);
+    } else if (action == 'approve' &&
+        room['hostId'] == actorId &&
+        targetUserId != null) {
+      hands.remove(targetUserId);
+      final Map<String, dynamic>? openSeat = seats
+          .where((Map<String, dynamic> s) =>
+              s['userId'] == null && s['locked'] != true)
+          .cast<Map<String, dynamic>?>()
+          .firstWhere((_) => true, orElse: () => null);
+      if (openSeat != null) {
+        openSeat['userId'] = targetUserId;
+        openSeat['muted'] = false;
+        openSeat['videoOn'] = room['mode'] == 'video';
+        listeners.remove(targetUserId);
+      }
+    } else if (action == 'decline' &&
+        room['hostId'] == actorId &&
+        targetUserId != null) {
+      hands.remove(targetUserId);
+    }
+    return _serializeLiveRoom(room);
+  }
+
+  Map<String, dynamic>? updateLiveRoomMode({
+    required String roomId,
+    required String actorId,
+    String? title,
+    String? mode,
+    String? layout,
+    String? bigScreenUserId,
+    bool? pkActive,
+    String? pkRightName,
+    bool pkReset = false,
+  }) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return null;
+    if (room['hostId'] != actorId) return _serializeLiveRoom(room);
+
+    if (title != null && title.trim().isNotEmpty) {
+      room['title'] = title.trim();
+    }
+    if (mode == 'voice' || mode == 'video') {
+      room['mode'] = mode;
+    }
+    if (layout != null &&
+        <String>{'stage', 'nine_seat', 'big_screen', 'pk'}.contains(layout)) {
+      room['layout'] = layout;
+      final Map<String, dynamic> pk = room['pk'] as Map<String, dynamic>;
+      if (layout == 'pk') {
+        pk['active'] = true;
+        if ((pk['endsAtMs'] as int? ?? 0) <=
+            DateTime.now().millisecondsSinceEpoch) {
+          pk['endsAtMs'] = DateTime.now()
+              .add(const Duration(minutes: 3))
+              .millisecondsSinceEpoch;
+        }
+      } else {
+        pk['active'] = false;
+      }
+    }
+    if (bigScreenUserId != null && bigScreenUserId.isNotEmpty) {
+      room['bigScreenUserId'] = bigScreenUserId;
+    }
+    final Map<String, dynamic> pk = room['pk'] as Map<String, dynamic>;
+    if (pkActive != null) {
+      pk['active'] = pkActive;
+      if (pkActive) {
+        pk['endsAtMs'] = DateTime.now()
+            .add(const Duration(minutes: 3))
+            .millisecondsSinceEpoch;
+      }
+    }
+    if (pkRightName != null && pkRightName.trim().isNotEmpty) {
+      pk['rightName'] = pkRightName.trim();
+    }
+    if (pkReset) {
+      pk['leftScore'] = 0;
+      pk['rightScore'] = 0;
+      pk['endsAtMs'] =
+          DateTime.now().add(const Duration(minutes: 3)).millisecondsSinceEpoch;
+    }
+    return _serializeLiveRoom(room);
+  }
+
+  Map<String, dynamic>? addLiveRoomMessage({
+    required String roomId,
+    required String userId,
+    required String text,
+  }) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return null;
+    final Map<String, dynamic>? user = findUserById(userId);
+    final Map<String, dynamic> msg = <String, dynamic>{
+      'id': 'lm_${DateTime.now().millisecondsSinceEpoch}_${_randomDigits(4)}',
+      'senderId': userId,
+      'senderName': user?['name'] ?? 'Guest',
+      'text': text,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    final List<Map<String, dynamic>> msgs =
+        (room['messages'] as List<dynamic>).cast<Map<String, dynamic>>();
+    msgs.add(msg);
+    if (msgs.length > 50) {
+      msgs.removeRange(0, msgs.length - 50);
+    }
+    return msg;
+  }
+
+  Map<String, dynamic>? sendLiveRoomGift({
+    required String roomId,
+    required String senderId,
+    required String giftName,
+    required String emoji,
+    required int points,
+    required String side,
+  }) {
+    final Map<String, dynamic>? room = _findLiveRoom(roomId);
+    if (room == null) return null;
+    final Map<String, dynamic>? sender = findUserById(senderId);
+    final Map<String, dynamic> pk = room['pk'] as Map<String, dynamic>;
+    if (pk['active'] == true) {
+      if (side == 'right') {
+        pk['rightScore'] = (pk['rightScore'] as int? ?? 0) + points;
+      } else {
+        pk['leftScore'] = (pk['leftScore'] as int? ?? 0) + points;
+      }
+    }
+    final Map<String, dynamic> gift = <String, dynamic>{
+      'id': 'lg_${DateTime.now().millisecondsSinceEpoch}',
+      'senderId': senderId,
+      'senderName': sender?['name'] ?? 'Guest',
+      'giftName': giftName,
+      'emoji': emoji,
+      'points': points,
+      'side': side,
+    };
+    addLiveRoomMessage(
+      roomId: roomId,
+      userId: senderId,
+      text: 'sent $emoji $giftName (+$points)',
+    );
+    return <String, dynamic>{
+      'gift': gift,
+      'room': _serializeLiveRoom(room),
+    };
   }
 
   void _load() {

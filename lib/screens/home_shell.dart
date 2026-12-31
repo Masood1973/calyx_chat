@@ -13,6 +13,7 @@ import 'calls_and_files_screens.dart';
 import 'channels_screen.dart';
 import 'chat_detail_screen.dart';
 import 'contact_info_screen.dart';
+import 'live_room_screen.dart';
 import 'settings_screen.dart';
 
 class HomeShell extends StatelessWidget {
@@ -254,52 +255,69 @@ class _MobileShellState extends State<_MobileShell> {
       backgroundColor: c.canvas,
       body: SafeArea(
         bottom: false,
-        child: NotificationListener<ScrollEndNotification>(
-          onNotification: (ScrollEndNotification notification) {
-            if (notification.depth == 0 && !_programmaticScroll) {
-              final int settledIdx =
-                  (_pageController.page ?? _lastSectionIndex.toDouble())
-                      .round()
-                      .clamp(0, 5);
-              if (_lastSectionIndex != settledIdx) {
-                _lastSectionIndex = settledIdx;
-                _navIndexNotifier.value = settledIdx;
-                _syncNavScrollToIndex(settledIdx);
-              }
-              final AppSection settled = _indexToSection(settledIdx);
-              if (widget.store.activeSection != settled) {
-                widget.store.setSection(settled);
-              }
-            }
-            return false;
-          },
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: const <PointerDeviceKind>{
-                PointerDeviceKind.touch,
-                PointerDeviceKind.mouse,
-                PointerDeviceKind.trackpad,
-                PointerDeviceKind.stylus,
-              },
-              scrollbars: false,
+        child: Column(
+          children: <Widget>[
+            AnimatedBuilder(
+              animation: widget.store,
+              builder: (BuildContext context, _) =>
+                  LiveMiniBar(store: widget.store),
             ),
-            child: PageView(
-              controller: _pageController,
-              allowImplicitScrolling: true,
-              physics: const _AirPageScrollPhysics(
-                parent: ClampingScrollPhysics(),
+            Expanded(
+              child: NotificationListener<ScrollEndNotification>(
+                onNotification: (ScrollEndNotification notification) {
+                  if (notification.depth == 0 && !_programmaticScroll) {
+                    final int settledIdx =
+                        (_pageController.page ?? _lastSectionIndex.toDouble())
+                            .round()
+                            .clamp(0, 5);
+                    if (_lastSectionIndex != settledIdx) {
+                      _lastSectionIndex = settledIdx;
+                      _navIndexNotifier.value = settledIdx;
+                      _syncNavScrollToIndex(settledIdx);
+                    }
+                    final AppSection settled = _indexToSection(settledIdx);
+                    if (widget.store.activeSection != settled) {
+                      widget.store.setSection(settled);
+                    }
+                  }
+                  return false;
+                },
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(
+                    dragDevices: const <PointerDeviceKind>{
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.mouse,
+                      PointerDeviceKind.trackpad,
+                      PointerDeviceKind.stylus,
+                    },
+                    scrollbars: false,
+                  ),
+                  child: PageView(
+                    controller: _pageController,
+                    allowImplicitScrolling: true,
+                    physics: const _AirPageScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    dragStartBehavior: DragStartBehavior.down,
+                    children: <Widget>[
+                      _KeepAlivePage(child: _HomeTabView(store: widget.store)),
+                      _KeepAlivePage(
+                        child: _MobileChatsList(store: widget.store),
+                      ),
+                      _KeepAlivePage(child: CallsScreen(store: widget.store)),
+                      _KeepAlivePage(
+                        child: ChannelsScreen(store: widget.store),
+                      ),
+                      _KeepAlivePage(
+                        child: SettingsScreen(store: widget.store),
+                      ),
+                      _KeepAlivePage(child: ProfileScreen(store: widget.store)),
+                    ],
+                  ),
+                ),
               ),
-              dragStartBehavior: DragStartBehavior.down,
-              children: <Widget>[
-                _KeepAlivePage(child: _HomeTabView(store: widget.store)),
-                _KeepAlivePage(child: _MobileChatsList(store: widget.store)),
-                _KeepAlivePage(child: CallsScreen(store: widget.store)),
-                _KeepAlivePage(child: ChannelsScreen(store: widget.store)),
-                _KeepAlivePage(child: SettingsScreen(store: widget.store)),
-                _KeepAlivePage(child: ProfileScreen(store: widget.store)),
-              ],
             ),
-          ),
+          ],
         ),
       ),
       bottomNavigationBar: ValueListenableBuilder<int>(
@@ -2987,11 +3005,15 @@ class _HomeTabView extends StatelessWidget {
                             const SizedBox(width: 6),
                           ],
                           ElevatedButton.icon(
-                            onPressed: store.toggleVoiceLoungeJoin,
+                            onPressed: () {
+                              if (store.activeLiveRoom != null) {
+                                openActiveLiveRoom(context, store);
+                              } else {
+                                showLiveLobbySheet(context, store);
+                              }
+                            },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: lounge.isJoined
-                                  ? c.danger
-                                  : c.accent,
+                              backgroundColor: c.accent,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
@@ -3003,14 +3025,14 @@ class _HomeTabView extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            icon: Icon(
-                              lounge.isJoined
-                                  ? Icons.call_end_rounded
-                                  : Icons.add_rounded,
+                            icon: const Icon(
+                              Icons.podcasts_rounded,
                               size: 16,
                             ),
                             label: Text(
-                              lounge.isJoined ? 'Leave' : 'Join Room',
+                              store.activeLiveRoom != null
+                                  ? 'Open Live'
+                                  : 'Enter Live',
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,

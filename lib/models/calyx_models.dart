@@ -546,3 +546,205 @@ class CallLinkInfo {
   final bool waitingRoom;
   final String createdAt;
 }
+
+@immutable
+class LiveSeat {
+  const LiveSeat({
+    required this.index,
+    this.user,
+    this.locked = false,
+    this.muted = false,
+    this.videoOn = false,
+  });
+
+  final int index;
+  final UserAccount? user;
+  final bool locked;
+  final bool muted;
+  final bool videoOn;
+
+  factory LiveSeat.fromJson(Map<String, dynamic> json) {
+    final dynamic rawUser = json['user'];
+    return LiveSeat(
+      index: (json['index'] as num?)?.toInt() ?? 0,
+      user: rawUser is Map<String, dynamic>
+          ? UserAccount.fromJson(rawUser)
+          : null,
+      locked: json['locked'] == true,
+      muted: json['muted'] == true,
+      videoOn: json['videoOn'] == true,
+    );
+  }
+}
+
+@immutable
+class LivePkState {
+  const LivePkState({
+    this.active = false,
+    this.leftName = 'Host',
+    this.rightName = 'Challenger',
+    this.leftScore = 0,
+    this.rightScore = 0,
+    this.endsAtMs = 0,
+  });
+
+  final bool active;
+  final String leftName;
+  final String rightName;
+  final int leftScore;
+  final int rightScore;
+  final int endsAtMs;
+
+  factory LivePkState.fromJson(Map<String, dynamic> json) {
+    return LivePkState(
+      active: json['active'] == true,
+      leftName: json['leftName'] as String? ?? 'Host',
+      rightName: json['rightName'] as String? ?? 'Challenger',
+      leftScore: (json['leftScore'] as num?)?.toInt() ?? 0,
+      rightScore: (json['rightScore'] as num?)?.toInt() ?? 0,
+      endsAtMs: (json['endsAtMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+@immutable
+class LiveChatMessage {
+  const LiveChatMessage({
+    required this.id,
+    required this.senderName,
+    required this.text,
+    required this.createdAt,
+    this.senderId,
+  });
+
+  final String id;
+  final String? senderId;
+  final String senderName;
+  final String text;
+  final String createdAt;
+
+  factory LiveChatMessage.fromJson(Map<String, dynamic> json) {
+    return LiveChatMessage(
+      id: json['id'] as String? ?? '',
+      senderId: json['senderId'] as String?,
+      senderName: json['senderName'] as String? ?? 'Guest',
+      text: json['text'] as String? ?? '',
+      createdAt: json['createdAt'] as String? ?? '',
+    );
+  }
+}
+
+@immutable
+class LiveGiftEvent {
+  const LiveGiftEvent({
+    required this.id,
+    required this.senderName,
+    required this.giftName,
+    required this.emoji,
+    required this.points,
+    required this.side,
+  });
+
+  final String id;
+  final String senderName;
+  final String giftName;
+  final String emoji;
+  final int points;
+  final String side;
+
+  factory LiveGiftEvent.fromJson(Map<String, dynamic> json) {
+    return LiveGiftEvent(
+      id: json['id'] as String? ?? '',
+      senderName: json['senderName'] as String? ?? 'Guest',
+      giftName: json['giftName'] as String? ?? 'Calyx Lotus',
+      emoji: json['emoji'] as String? ?? '🪷',
+      points: (json['points'] as num?)?.toInt() ?? 10,
+      side: json['side'] as String? ?? 'left',
+    );
+  }
+}
+
+@immutable
+class LiveReactionEvent {
+  const LiveReactionEvent({
+    required this.senderName,
+    required this.emoji,
+    required this.label,
+  });
+
+  final String senderName;
+  final String emoji;
+  final String label;
+}
+
+@immutable
+class LiveRoom {
+  const LiveRoom({
+    required this.id,
+    required this.title,
+    required this.hostId,
+    required this.hostName,
+    required this.mode,
+    required this.layout,
+    this.bigScreenUserId,
+    this.seats = const <LiveSeat>[],
+    this.listeners = const <UserAccount>[],
+    this.handRaised = const <UserAccount>[],
+    this.pk = const LivePkState(),
+    this.messages = const <LiveChatMessage>[],
+  });
+
+  final String id;
+  final String title;
+  final String hostId;
+  final String hostName;
+  final String mode;
+  final String layout;
+  final String? bigScreenUserId;
+  final List<LiveSeat> seats;
+  final List<UserAccount> listeners;
+  final List<UserAccount> handRaised;
+  final LivePkState pk;
+  final List<LiveChatMessage> messages;
+
+  int get participantCount =>
+      seats.where((LiveSeat s) => s.user != null).length + listeners.length;
+
+  factory LiveRoom.fromJson(Map<String, dynamic> json) {
+    final List<dynamic> rawSeats = json['seats'] as List<dynamic>? ?? <dynamic>[];
+    final List<dynamic> rawListeners =
+        json['listeners'] as List<dynamic>? ?? <dynamic>[];
+    final List<dynamic> rawHands =
+        json['handRaised'] as List<dynamic>? ?? <dynamic>[];
+    final List<dynamic> rawMsgs =
+        json['messages'] as List<dynamic>? ?? <dynamic>[];
+    return LiveRoom(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? 'Live Room',
+      hostId: json['hostId'] as String? ?? '',
+      hostName: json['hostName'] as String? ?? 'Host',
+      mode: json['mode'] as String? ?? 'voice',
+      layout: json['layout'] as String? ?? 'nine_seat',
+      bigScreenUserId: json['bigScreenUserId'] as String?,
+      seats: rawSeats
+          .whereType<Map<String, dynamic>>()
+          .map(LiveSeat.fromJson)
+          .toList(),
+      listeners: rawListeners
+          .whereType<Map<String, dynamic>>()
+          .map(UserAccount.fromJson)
+          .toList(),
+      handRaised: rawHands
+          .whereType<Map<String, dynamic>>()
+          .map(UserAccount.fromJson)
+          .toList(),
+      pk: json['pk'] is Map<String, dynamic>
+          ? LivePkState.fromJson(json['pk'] as Map<String, dynamic>)
+          : const LivePkState(),
+      messages: rawMsgs
+          .whereType<Map<String, dynamic>>()
+          .map(LiveChatMessage.fromJson)
+          .toList(),
+    );
+  }
+}
