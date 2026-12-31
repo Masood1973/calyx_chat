@@ -195,7 +195,12 @@ class _MobileShellState extends State<_MobileShell> {
     if (!mounted || !_navScrollController.hasClients) return;
     final double maxScroll = _navScrollController.position.maxScrollExtent;
     if (maxScroll <= 0) return;
-    final double targetOffset = ((idx.clamp(0, 5)) / 5.0) * maxScroll;
+    // Always show 4 full tabs:
+    // Page 0 (Home)           -> [Home, Chats, Calls, Channels] (window 0)
+    // Page 1 (Chats)          -> [Chats, Calls, Channels, Settings] (window 1)
+    // Pages 2..5 (Calls..Prof)-> [Calls, Channels, Settings, Profile] (window 2)
+    final int windowStart = idx.clamp(0, 2);
+    final double targetOffset = (windowStart / 2.0) * maxScroll;
     if ((_navScrollController.offset - targetOffset).abs() <= 1.0) return;
     if (animate) {
       _navScrollController.animateTo(
@@ -338,7 +343,7 @@ class _MobileShellState extends State<_MobileShell> {
                     return SingleChildScrollView(
                       controller: _navScrollController,
                       scrollDirection: Axis.horizontal,
-                      physics: const ClampingScrollPhysics(),
+                      physics: const NeverScrollableScrollPhysics(),
                       child: Row(
                         children: <Widget>[
                           _MobileNavItem(
