@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1443,11 +1444,31 @@ class LiveRoomScreen extends StatefulWidget {
   State<LiveRoomScreen> createState() => _LiveRoomScreenState();
 }
 
+class _LikeParticle {
+  const _LikeParticle({
+    required this.id,
+    required this.emoji,
+    required this.start,
+    required this.end,
+    required this.size,
+    required this.durationMs,
+  });
+
+  final int id;
+  final String emoji;
+  final Offset start;
+  final Offset end;
+  final double size;
+  final int durationMs;
+}
+
 class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final TextEditingController _chatCtrl = TextEditingController();
+  final math.Random _rng = math.Random();
   Timer? _pkTimer;
   Timer? _bannerTimer;
   Timer? _tapLikeTimer;
+  Timer? _burstTimer;
   Timer? _goalCycleTimer;
   Timer? _milestoneTimer;
   int _pkRemainingSec = 180;
@@ -1457,6 +1478,20 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   int _goalCycleIdx = 0;
   final Map<String, int> _lastGoalMilestone = <String, int>{};
   String? _goalMilestoneBanner;
+  final List<_LikeParticle> _particles = <_LikeParticle>[];
+  int _nextParticleId = 1;
+  int _comboTapsForBurst = 0;
+
+  static const List<String> _likeEmojis = <String>[
+    '❤️',
+    '💖',
+    '🌸',
+    '🌺',
+    '🌷',
+    '💐',
+    '💚',
+    '✨',
+  ];
 
   @override
   void initState() {
@@ -1483,17 +1518,83 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     _pkTimer?.cancel();
     _bannerTimer?.cancel();
     _tapLikeTimer?.cancel();
+    _burstTimer?.cancel();
     _goalCycleTimer?.cancel();
     _milestoneTimer?.cancel();
     _chatCtrl.dispose();
     super.dispose();
   }
 
-  void _onTapLike() {
+  void _spawnParticle({
+    required Offset start,
+    required Offset end,
+    required double size,
+    required int durationMs,
+  }) {
+    final int pid = _nextParticleId++;
+    final String emoji = _likeEmojis[_rng.nextInt(_likeEmojis.length)];
+    final _LikeParticle p = _LikeParticle(
+      id: pid,
+      emoji: emoji,
+      start: start,
+      end: end,
+      size: size,
+      durationMs: durationMs,
+    );
+    _particles.add(p);
+    if (_particles.length > 60) {
+      _particles.removeAt(0);
+    }
+    Timer(Duration(milliseconds: durationMs + 60), () {
+      if (mounted) {
+        setState(() {
+          _particles.removeWhere((_LikeParticle item) => item.id == pid);
+        });
+      }
+    });
+  }
+
+  void _spawnFullScreenBurst() {
+    if (!mounted) return;
+    final Size sz = MediaQuery.of(context).size;
+    setState(() {
+      for (int i = 0; i < 22; i++) {
+        final double startX = sz.width * (0.1 + _rng.nextDouble() * 0.8);
+        final double startY = sz.height * (0.25 + _rng.nextDouble() * 0.55);
+        final double endX = sz.width * (0.05 + _rng.nextDouble() * 0.9);
+        final double endY = sz.height * (0.05 + _rng.nextDouble() * 0.85);
+        _spawnParticle(
+          start: Offset(startX, startY),
+          end: Offset(endX, endY),
+          size: 20 + _rng.nextDouble() * 14,
+          durationMs: 1200 + _rng.nextInt(600),
+        );
+      }
+    });
+  }
+
+  void _onTapLikeAt(Offset globalPos) {
     widget.store.likeActiveLiveRoom();
+    final Size sz = MediaQuery.of(context).size;
+    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    final Offset localStart =
+        box != null ? box.globalToLocal(globalPos) : globalPos;
     setState(() {
       _tapLikeCombo = _tapLikeCombo >= 20 ? 20 : _tapLikeCombo + 1;
       _showTapLikeBar = true;
+      _comboTapsForBurst++;
+      // Spawn 2-3 flowers/hearts traveling upward toward Host box (top-left/center)
+      for (int i = 0; i < 2; i++) {
+        final double jitterX = (_rng.nextDouble() - 0.5) * 44;
+        final double targetX = sz.width * 0.24 + (_rng.nextDouble() - 0.5) * 50;
+        final double targetY = 64 + _rng.nextDouble() * 48;
+        _spawnParticle(
+          start: Offset(localStart.dx + jitterX, localStart.dy),
+          end: Offset(targetX, targetY),
+          size: 20 + _rng.nextDouble() * 8,
+          durationMs: 800 + _rng.nextInt(300),
+        );
+      }
     });
     _tapLikeTimer?.cancel();
     _tapLikeTimer = Timer(const Duration(milliseconds: 2400), () {
@@ -1504,6 +1605,18 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         });
       }
     });
+    _burstTimer?.cancel();
+    _burstTimer = Timer(const Duration(milliseconds: 1100), () {
+      if (mounted && _comboTapsForBurst >= 2) {
+        _spawnFullScreenBurst();
+      }
+      _comboTapsForBurst = 0;
+    });
+  }
+
+  void _onTapLike() {
+    final Size sz = MediaQuery.of(context).size;
+    _onTapLikeAt(Offset(sz.width * 0.5, sz.height * 0.55));
   }
 
   void _checkGoalMilestones(LiveRoom room) {
@@ -2302,7 +2415,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
 
     final bool isMe = seat.user!.id == myId;
-    if (!isHost && !isMe) return;
+    if (!isHost && !isMe) {
+      _onTapLike();
+      return;
+    }
 
     showModalBottomSheet<void>(
       context: context,
@@ -2595,7 +2711,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ],
               ),
             ),
-            child: SafeArea(
+            child: Stack(
+              children: <Widget>[
+                SafeArea(
               child: Column(
                 children: <Widget>[
                   // Top Header
@@ -2973,7 +3091,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       children: <Widget>[
                         GestureDetector(
                           behavior: HitTestBehavior.translucent,
-                          onTap: _onTapLike,
+                          onTapDown: (TapDownDetails d) =>
+                              _onTapLikeAt(d.globalPosition),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -3049,10 +3168,14 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ),
                   ),
 
-                  // Live Chat Feed (Guests & Viewers)
+                  // Live Chat Feed (Guests & Viewers) - also supports tap-tap likes
                   Expanded(
                     flex: 3,
-                    child: Container(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTapDown: (TapDownDetails d) =>
+                          _onTapLikeAt(d.globalPosition),
+                      child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 12),
                       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                       decoration: BoxDecoration(
@@ -3183,6 +3306,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         ],
                       ),
                     ),
+                    ),
                   ),
 
                   // Bottom Row: Type... + Guests + Coins + Gifts + Share + More
@@ -3299,7 +3423,41 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ],
               ),
             ),
-          ),
+            if (_particles.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Stack(
+                    children: _particles.map((_LikeParticle p) {
+                      return TweenAnimationBuilder<double>(
+                        key: ValueKey<int>(p.id),
+                        tween: Tween<double>(begin: 0.0, end: 1.0),
+                        duration: Duration(milliseconds: p.durationMs),
+                        builder: (BuildContext _, double t, __) {
+                          final double curve = Curves.easeOut.transform(t);
+                          final Offset pos = Offset.lerp(p.start, p.end, curve)!;
+                          final double sway = math.sin(t * math.pi * 2) * 10;
+                          final double opacity =
+                              t < 0.7 ? 1.0 : ((1.0 - t) / 0.3).clamp(0.0, 1.0);
+                          return Positioned(
+                            left: pos.dx + sway - p.size * 0.5,
+                            top: pos.dy - p.size * 0.5,
+                            child: Opacity(
+                              opacity: opacity,
+                              child: Text(
+                                p.emoji,
+                                style: TextStyle(fontSize: p.size),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        ),
         );
       },
     );
