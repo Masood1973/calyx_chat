@@ -1017,6 +1017,8 @@ Future<void> _handleRequest(
         final String side = (body?['side'] as String? ?? 'left') == 'right'
             ? 'right'
             : 'left';
+        final String? recipientId = (body?['recipientId'] as String?)?.trim();
+        final String? recipientName = (body?['recipientName'] as String?)?.trim();
         final Map<String, dynamic>? result = storage.sendLiveRoomGift(
           roomId: roomId,
           senderId: myId,
@@ -1024,6 +1026,8 @@ Future<void> _handleRequest(
           emoji: emoji,
           points: points,
           side: side,
+          recipientId: recipientId,
+          recipientName: recipientName,
         );
         if (result == null) {
           await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
@@ -3104,6 +3108,8 @@ class _AuthStorage {
     required String emoji,
     required int points,
     required String side,
+    String? recipientId,
+    String? recipientName,
   }) {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
@@ -3112,6 +3118,19 @@ class _AuthStorage {
     if (blocked.contains(senderId)) return null;
     final Map<String, dynamic>? sender = findUserById(senderId);
     Map<String, dynamic>? hostUser;
+    final String hostId = room['hostId'] as String? ?? '';
+    final String targetId = (recipientId != null && recipientId.isNotEmpty)
+        ? recipientId
+        : hostId;
+    String resolvedRecipientName = (recipientName ?? '').trim();
+    if (resolvedRecipientName.isEmpty) {
+      if (targetId == hostId) {
+        resolvedRecipientName = room['hostName'] as String? ?? 'Host';
+      } else {
+        final Map<String, dynamic>? target = findUserById(targetId);
+        resolvedRecipientName = target?['name'] as String? ?? 'Guest';
+      }
+    }
     if (sender != null) {
       final int bal = (sender['coins'] as num?)?.toInt() ?? 500;
       if (bal < points) {
@@ -3119,14 +3138,13 @@ class _AuthStorage {
       }
       sender['coins'] = bal - points;
       sender['xp'] = ((sender['xp'] as num?)?.toInt() ?? 0) + points;
-      final String hostId = room['hostId'] as String? ?? '';
-      if (hostId.isNotEmpty && hostId != senderId) {
-        final Map<String, dynamic>? host = findUserById(hostId);
-        if (host != null) {
-          final int hostBal = (host['coins'] as num?)?.toInt() ?? 500;
-          host['coins'] = hostBal + ((points * 70) ~/ 100);
-          host['xp'] = ((host['xp'] as num?)?.toInt() ?? 0) + points;
-          hostUser = host;
+      if (targetId.isNotEmpty && targetId != senderId) {
+        final Map<String, dynamic>? target = findUserById(targetId);
+        if (target != null) {
+          final int targetBal = (target['coins'] as num?)?.toInt() ?? 500;
+          target['coins'] = targetBal + ((points * 70) ~/ 100);
+          target['xp'] = ((target['xp'] as num?)?.toInt() ?? 0) + points;
+          hostUser = target;
         }
       }
       _persistUsers();
@@ -3153,6 +3171,8 @@ class _AuthStorage {
       'id': 'lg_${DateTime.now().millisecondsSinceEpoch}',
       'senderId': senderId,
       'senderName': sender?['name'] ?? 'Guest',
+      'recipientId': targetId,
+      'recipientName': resolvedRecipientName,
       'giftName': giftName,
       'emoji': emoji,
       'points': points,
@@ -3161,7 +3181,9 @@ class _AuthStorage {
     addLiveRoomMessage(
       roomId: roomId,
       userId: senderId,
-      text: 'sent $emoji $giftName (+$points)',
+      text: resolvedRecipientName.isNotEmpty
+          ? 'sent $emoji $giftName to $resolvedRecipientName (+$points)'
+          : 'sent $emoji $giftName (+$points)',
     );
     return <String, dynamic>{
       'gift': gift,

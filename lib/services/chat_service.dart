@@ -825,6 +825,8 @@ class ChatService {
     required String emoji,
     required int points,
     required String side,
+    String? recipientId,
+    String? recipientName,
   }) async {
     final http.Response res = await _client
         .post(
@@ -839,6 +841,10 @@ class ChatService {
             'emoji': emoji,
             'points': points,
             'side': side,
+            if (recipientId != null && recipientId.isNotEmpty)
+              'recipientId': recipientId,
+            if (recipientName != null && recipientName.isNotEmpty)
+              'recipientName': recipientName,
           }),
         )
         .timeout(const Duration(seconds: 8));

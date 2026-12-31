@@ -685,6 +685,8 @@ class LiveGiftEvent {
     required this.emoji,
     required this.points,
     required this.side,
+    this.recipientId = '',
+    this.recipientName = '',
   });
 
   final String id;
@@ -693,6 +695,8 @@ class LiveGiftEvent {
   final String emoji;
   final int points;
   final String side;
+  final String recipientId;
+  final String recipientName;
 
   factory LiveGiftEvent.fromJson(Map<String, dynamic> json) {
     return LiveGiftEvent(
@@ -702,6 +706,8 @@ class LiveGiftEvent {
       emoji: json['emoji'] as String? ?? '🪷',
       points: (json['points'] as num?)?.toInt() ?? 10,
       side: json['side'] as String? ?? 'left',
+      recipientId: json['recipientId'] as String? ?? '',
+      recipientName: json['recipientName'] as String? ?? '',
     );
   }
 }

@@ -2491,6 +2491,8 @@ class CalyxStore extends ChangeNotifier {
     required String emoji,
     required int points,
     String side = 'left',
+    String? recipientId,
+    String? recipientName,
   }) async {
     final String? token = _authToken;
     final String? roomId = _activeLiveRoomId;
@@ -2503,6 +2505,8 @@ class CalyxStore extends ChangeNotifier {
         emoji: emoji,
         points: points,
         side: side,
+        recipientId: recipientId,
+        recipientName: recipientName,
       );
       if (updated != null) {
         _currentUser = updated;

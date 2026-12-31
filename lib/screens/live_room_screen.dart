@@ -1769,11 +1769,50 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
   }
 
-  void _scheduleClearGift(String id) {
-    if (_lastGiftId == id) return;
-    _lastGiftId = id;
+  static const List<Map<String, dynamic>> _kGiftCatalog = <Map<String, dynamic>>[
+    <String, dynamic>{'name': 'Heart Me', 'emoji': '❤️‍🔥', 'points': 1, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Pink Rose', 'emoji': '🌷', 'points': 1, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Panda', 'emoji': '🐼', 'points': 5, 'fx': 'animal'},
+    <String, dynamic>{'name': 'Red Roses', 'emoji': '🌹', 'points': 5, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Rosa', 'emoji': '🌺', 'points': 10, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Guldasta', 'emoji': '💐', 'points': 10, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Perfume', 'emoji': '🧴', 'points': 20, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Doughnut', 'emoji': '🍩', 'points': 30, 'fx': 'floral'},
+    <String, dynamic>{'name': 'I Love You', 'emoji': '❤️', 'points': 49, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Calyx Lotus', 'emoji': '🪷', 'points': 50, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Hand Heart', 'emoji': '🫶', 'points': 100, 'fx': 'floral'},
+    <String, dynamic>{'name': 'Confetti', 'emoji': '🎉', 'points': 100, 'fx': 'rain'},
+    <String, dynamic>{'name': 'Crown', 'emoji': '👑', 'points': 100, 'fx': 'animal'},
+    <String, dynamic>{'name': 'Sunglasses', 'emoji': '🕶️', 'points': 199, 'fx': 'animal'},
+    <String, dynamic>{'name': 'Corgi', 'emoji': '🐕', 'points': 299, 'fx': 'animal'},
+    <String, dynamic>{'name': 'Money Gun', 'emoji': '🔫', 'points': 500, 'fx': 'rain'},
+    <String, dynamic>{'name': 'Money Rain', 'emoji': '💸', 'points': 500, 'fx': 'rain'},
+    <String, dynamic>{'name': 'Swan', 'emoji': '🦢', 'points': 699, 'fx': 'animal'},
+    <String, dynamic>{'name': 'Galaxy', 'emoji': '🌌', 'points': 1000, 'fx': 'cosmos'},
+    <String, dynamic>{'name': 'Disco Ball', 'emoji': '🪩', 'points': 1000, 'fx': 'cosmos'},
+    <String, dynamic>{'name': 'Whale Diving', 'emoji': '🐋', 'points': 2150, 'fx': 'ocean'},
+    <String, dynamic>{'name': 'Mermaid', 'emoji': '🧜‍♀️', 'points': 2988, 'fx': 'ocean'},
+    <String, dynamic>{'name': 'Meteor Shower', 'emoji': '☄️', 'points': 3000, 'fx': 'rain'},
+    <String, dynamic>{'name': 'Leon the Kitten', 'emoji': '🐱', 'points': 4888, 'fx': 'animal'},
+    <String, dynamic>{'name': 'Flying Jets', 'emoji': '🛩️', 'points': 5000, 'fx': 'jet'},
+    <String, dynamic>{'name': 'Airplane', 'emoji': '✈️', 'points': 6000, 'fx': 'jet'},
+    <String, dynamic>{'name': 'Sports Car', 'emoji': '🏎️', 'points': 7000, 'fx': 'car'},
+    <String, dynamic>{'name': 'Interstellar', 'emoji': '🚀', 'points': 10000, 'fx': 'car'},
+    <String, dynamic>{'name': 'Planet', 'emoji': '🪐', 'points': 15000, 'fx': 'cosmos'},
+    <String, dynamic>{'name': 'Rosa Nebula', 'emoji': '🌺', 'points': 15000, 'fx': 'cosmos'},
+    <String, dynamic>{'name': 'Diamond Flight', 'emoji': '💎', 'points': 18000, 'fx': 'jet'},
+    <String, dynamic>{'name': 'Lion', 'emoji': '🦁', 'points': 29999, 'fx': 'animal'},
+    <String, dynamic>{'name': 'Calyx Universe', 'emoji': '✨', 'points': 44999, 'fx': 'cosmos'},
+  ];
+
+  void _scheduleClearGift(LiveGiftEvent gift) {
+    if (_lastGiftId == gift.id) return;
+    _lastGiftId = gift.id;
     _bannerTimer?.cancel();
-    _bannerTimer = Timer(const Duration(seconds: 3), () {
+    final int ms = gift.points >= 5000
+        ? 4000
+        : (gift.points >= 500 ? 3300 : 2500);
+    _bannerTimer = Timer(Duration(milliseconds: ms), () {
       if (mounted) widget.store.clearLiveGiftBanner();
     });
   }
@@ -1784,154 +1823,277 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     return '$m:$s';
   }
 
+  String _formatCoins(int n) {
+    final String s = n.toString();
+    if (s.length <= 3) return s;
+    final StringBuffer buf = StringBuffer();
+    int count = 0;
+    for (int i = s.length - 1; i >= 0; i--) {
+      buf.write(s[i]);
+      count++;
+      if (count % 3 == 0 && i != 0) buf.write(',');
+    }
+    return buf.toString().split('').reversed.join();
+  }
+
   void _showGiftSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
+    final String myId = widget.store.currentUser?.id ?? '';
     String selectedSide = 'left';
-    const List<Map<String, dynamic>> gifts = <Map<String, dynamic>>[
-      <String, dynamic>{'name': 'Pink Rose', 'emoji': '🌷', 'points': 1},
-      <String, dynamic>{'name': 'Red Roses', 'emoji': '🌹', 'points': 5},
-      <String, dynamic>{'name': 'Guldasta', 'emoji': '💐', 'points': 10},
-      <String, dynamic>{'name': 'Calyx Lotus', 'emoji': '🪷', 'points': 50},
-      <String, dynamic>{'name': 'Crown', 'emoji': '👑', 'points': 100},
-      <String, dynamic>{'name': 'Diamond', 'emoji': '💎', 'points': 500},
+    String tierFilter = 'all';
+
+    // Build recipient list: Host + any occupied Guest seats (excluding self)
+    final List<Map<String, String>> recipients = <Map<String, String>>[
+      <String, String>{
+        'id': room.hostId,
+        'name': '${room.hostName} (Host)',
+        'rawName': room.hostName,
+      },
     ];
+    for (final LiveSeat s in room.seats) {
+      final UserAccount? u = s.user;
+      if (s.occupied && u != null && u.id != room.hostId && u.id != myId) {
+        recipients.add(<String, String>{
+          'id': u.id,
+          'name': '${u.name} (Seat ${s.index + 1})',
+          'rawName': u.name,
+        });
+      }
+    }
+    String selectedRecipientId = recipients.first['id']!;
+    String selectedRecipientName = recipients.first['rawName']!;
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (BuildContext ctx) {
         return StatefulBuilder(
           builder: (BuildContext ctx, void Function(void Function()) setLocal) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+            final List<Map<String, dynamic>> filtered = _kGiftCatalog.where((g) {
+              final int pts = g['points'] as int;
+              if (tierFilter == 'small') return pts < 100;
+              if (tierFilter == 'mid') return pts >= 100 && pts < 1000;
+              if (tierFilter == 'luxury') return pts >= 1000;
+              return true;
+            }).toList();
+
+            return SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(ctx).size.height * 0.68,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          'Send Calyx Gift',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              'Gifts Gallery',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
+                          ActionChip(
+                            avatar: const Text('🪙'),
+                            label: Text(
+                              '${_formatCoins(widget.store.currentCoins)} · Top Up',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              showWalletSheet(context, widget.store);
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      // Recipient selector (Host or Guest)
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: <Widget>[
+                            Text(
+                              'To: ',
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            ...recipients.map((Map<String, String> r) {
+                              final bool sel = r['id'] == selectedRecipientId;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text(
+                                    r['name']!,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  selected: sel,
+                                  onSelected: (_) => setLocal(() {
+                                    selectedRecipientId = r['id']!;
+                                    selectedRecipientName = r['rawName']!;
+                                  }),
+                                ),
+                              );
+                            }),
+                          ],
                         ),
                       ),
-                      ActionChip(
-                        avatar: const Text('🪙'),
-                        label: Text(
-                          '${widget.store.currentCoins} · Top Up',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          showWalletSheet(context, widget.store);
-                        },
-                      ),
-                    ],
-                  ),
-                  if (room.pk.active) ...<Widget>[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: ChoiceChip(
-                            label: Text('Team ${room.pk.leftName}'),
-                            selected: selectedSide == 'left',
-                            onSelected: (_) =>
-                                setLocal(() => selectedSide = 'left'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ChoiceChip(
-                            label: Text('Team ${room.pk.rightName}'),
-                            selected: selectedSide == 'right',
-                            onSelected: (_) =>
-                                setLocal(() => selectedSide = 'right'),
-                          ),
+                      if (room.pk.active) ...<Widget>[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: ChoiceChip(
+                                label: Text('Team ${room.pk.leftName}'),
+                                selected: selectedSide == 'left',
+                                onSelected: (_) =>
+                                    setLocal(() => selectedSide = 'left'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ChoiceChip(
+                                label: Text('Team ${room.pk.rightName}'),
+                                selected: selectedSide == 'right',
+                                onSelected: (_) =>
+                                    setLocal(() => selectedSide = 'right'),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          childAspectRatio: 1.15,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
+                      const SizedBox(height: 8),
+                      // Coin tier filter
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: <Widget>[
+                            for (final List<String> tab in const <List<String>>[
+                              <String>['all', 'All (${33})'],
+                              <String>['small', '1–99 🪙'],
+                              <String>['mid', '100–999 🪙'],
+                              <String>['luxury', '1K–45K 🪙'],
+                            ])
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text(
+                                    tab[1],
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  selected: tierFilter == tab[0],
+                                  onSelected: (_) =>
+                                      setLocal(() => tierFilter = tab[0]),
+                                ),
+                              ),
+                          ],
                         ),
-                    itemCount: gifts.length,
-                    itemBuilder: (BuildContext _, int i) {
-                      final Map<String, dynamic> g = gifts[i];
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () async {
-                          final bool ok = await widget.store.sendLiveGift(
-                            giftName: g['name'] as String,
-                            emoji: g['emoji'] as String,
-                            points: g['points'] as int,
-                            side: selectedSide,
-                          );
-                          if (!ctx.mounted) return;
-                          Navigator.of(ctx).pop();
-                          if (!ok && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Not enough Coins! Top up your wallet.',
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: GridView.builder(
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            childAspectRatio: 0.96,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                          ),
+                          itemCount: filtered.length,
+                          itemBuilder: (BuildContext _, int i) {
+                            final Map<String, dynamic> g = filtered[i];
+                            final int pts = g['points'] as int;
+                            final bool isLuxury = pts >= 1000;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () async {
+                                final bool ok = await widget.store.sendLiveGift(
+                                  giftName: g['name'] as String,
+                                  emoji: g['emoji'] as String,
+                                  points: pts,
+                                  side: selectedSide,
+                                  recipientId: selectedRecipientId,
+                                  recipientName: selectedRecipientName,
+                                );
+                                if (!ctx.mounted) return;
+                                Navigator.of(ctx).pop();
+                                if (!ok && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Not enough Coins! Top up your wallet.',
+                                      ),
+                                    ),
+                                  );
+                                  showWalletSheet(context, widget.store);
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.canvas,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: isLuxury
+                                        ? const Color(0xFFFFD54F)
+                                            .withValues(alpha: 0.7)
+                                        : c.cardBorder,
+                                    width: isLuxury ? 1.3 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: <Widget>[
+                                    Text(
+                                      g['emoji'] as String,
+                                      style: const TextStyle(fontSize: 28),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      g['name'] as String,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '🪙 ${_formatCoins(pts)}',
+                                      style: TextStyle(
+                                        color: isLuxury
+                                            ? const Color(0xFFFFD54F)
+                                            : c.accent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             );
-                            showWalletSheet(context, widget.store);
-                          }
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: c.canvas,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: c.cardBorder),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              Text(
-                                g['emoji'] as String,
-                                style: const TextStyle(fontSize: 26),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                g['name'] as String,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                '+${g['points']} pts',
-                                style: TextStyle(
-                                  color: c.accent,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
+                          },
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             );
           },
@@ -2144,14 +2306,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   void _showGoalSetupSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
-    const List<Map<String, String>> catalog = <Map<String, String>>[
-      <String, String>{'name': 'Pink Rose', 'emoji': '🌷'},
-      <String, String>{'name': 'Red Roses', 'emoji': '🌹'},
-      <String, String>{'name': 'Guldasta', 'emoji': '💐'},
-      <String, String>{'name': 'Calyx Lotus', 'emoji': '🪷'},
-      <String, String>{'name': 'Crown', 'emoji': '👑'},
-      <String, String>{'name': 'Diamond', 'emoji': '💎'},
-    ];
     final Map<String, int> targets = <String, int>{};
     for (final LiveGoalItem g in room.goals) {
       targets[g.giftName] = g.target;
@@ -2168,114 +2322,138 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         return StatefulBuilder(
           builder: (BuildContext ctx, StateSetter setLocal) {
             return SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'Set Live Goal (Gifts Gallery)',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+              child: SizedBox(
+                height: MediaQuery.of(ctx).size.height * 0.68,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Set Live Goal (Gifts Gallery)',
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Select gifts & target quantities. Active goals rotate every 10 seconds above the boxes.',
-                      style: TextStyle(color: c.textSecondary, fontSize: 11.5),
-                    ),
-                    const SizedBox(height: 10),
-                    ...catalog.map((Map<String, String> item) {
-                      final String name = item['name']!;
-                      final String emoji = item['emoji']!;
-                      final int qty = targets[name] ?? 0;
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Text(emoji, style: const TextStyle(fontSize: 26)),
-                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(qty > 0 ? 'Target: $qty' : 'Not added'),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            IconButton(
-                              icon: const Icon(Icons.remove_circle_outline_rounded),
-                              onPressed: qty > 0
-                                  ? () => setLocal(() {
-                                        final int next = qty >= 10 ? qty - 5 : qty - 1;
-                                        if (next <= 0) {
-                                          targets.remove(name);
-                                        } else {
-                                          targets[name] = next;
-                                        }
-                                      })
-                                  : null,
-                            ),
-                            Text(
-                              '$qty',
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
+                      const SizedBox(height: 4),
+                      Text(
+                        'Select gifts & target quantities. Active goals rotate every 10 seconds above the boxes.',
+                        style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: _kGiftCatalog.length,
+                          itemBuilder: (BuildContext _, int i) {
+                            final Map<String, dynamic> item = _kGiftCatalog[i];
+                            final String name = item['name'] as String;
+                            final String emoji = item['emoji'] as String;
+                            final int pts = item['points'] as int;
+                            final int qty = targets[name] ?? 0;
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Text(emoji, style: const TextStyle(fontSize: 26)),
+                              title: Text(
+                                '$name (🪙 ${_formatCoins(pts)})',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              icon: Icon(Icons.add_circle_outline_rounded, color: c.accent),
-                              onPressed: () => setLocal(() {
-                                targets[name] = qty == 0 ? 10 : qty + 10;
-                              }),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              widget.store.updateLiveMode(goals: <LiveGoalItem>[]);
-                              Navigator.of(ctx).pop();
-                            },
-                            child: const Text('Clear Goal'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: FilledButton(
-                            onPressed: () {
-                              final List<LiveGoalItem> nextGoals = <LiveGoalItem>[];
-                              for (final Map<String, String> item in catalog) {
-                                final String name = item['name']!;
-                                final int qty = targets[name] ?? 0;
-                                if (qty > 0) {
-                                  final int existingCurrent = room.goals
-                                      .where((LiveGoalItem g) => g.giftName == name)
-                                      .fold<int>(0, (_, LiveGoalItem g) => g.current);
-                                  nextGoals.add(
-                                    LiveGoalItem(
-                                      giftName: name,
-                                      emoji: item['emoji']!,
-                                      target: qty,
-                                      current: existingCurrent,
+                              subtitle: Text(qty > 0 ? 'Target: $qty' : 'Not added'),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  IconButton(
+                                    icon: const Icon(Icons.remove_circle_outline_rounded),
+                                    onPressed: qty > 0
+                                        ? () => setLocal(() {
+                                              final int next =
+                                                  qty >= 10 ? qty - 5 : qty - 1;
+                                              if (next <= 0) {
+                                                targets.remove(name);
+                                              } else {
+                                                targets[name] = next;
+                                              }
+                                            })
+                                        : null,
+                                  ),
+                                  Text(
+                                    '$qty',
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
                                     ),
-                                  );
-                                }
-                              }
-                              widget.store.updateLiveMode(goals: nextGoals);
-                              Navigator.of(ctx).pop();
-                            },
-                            style: FilledButton.styleFrom(backgroundColor: c.accent),
-                            child: const Text('Save Live Goal'),
-                          ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.add_circle_outline_rounded,
+                                      color: c.accent,
+                                    ),
+                                    onPressed: () => setLocal(() {
+                                      targets[name] = qty == 0 ? 10 : qty + 10;
+                                    }),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                widget.store.updateLiveMode(goals: <LiveGoalItem>[]);
+                                Navigator.of(ctx).pop();
+                              },
+                              child: const Text('Clear Goal'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton(
+                              onPressed: () {
+                                final List<LiveGoalItem> nextGoals =
+                                    <LiveGoalItem>[];
+                                for (final Map<String, dynamic> item
+                                    in _kGiftCatalog) {
+                                  final String name = item['name'] as String;
+                                  final int qty = targets[name] ?? 0;
+                                  if (qty > 0) {
+                                    final int existingCurrent = room.goals
+                                        .where((LiveGoalItem g) =>
+                                            g.giftName == name)
+                                        .fold<int>(0,
+                                            (_, LiveGoalItem g) => g.current);
+                                    nextGoals.add(
+                                      LiveGoalItem(
+                                        giftName: name,
+                                        emoji: item['emoji'] as String,
+                                        target: qty,
+                                        current: existingCurrent,
+                                      ),
+                                    );
+                                  }
+                                }
+                                widget.store.updateLiveMode(goals: nextGoals);
+                                Navigator.of(ctx).pop();
+                              },
+                              style: FilledButton.styleFrom(
+                                  backgroundColor: c.accent),
+                              child: const Text('Save Live Goal'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -2767,7 +2945,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         }
         final bool amHandRaised = room.handRaised.any((u) => u.id == myId);
         final LiveGiftEvent? giftBanner = widget.store.lastLiveGift;
-        if (giftBanner != null) _scheduleClearGift(giftBanner.id);
+        if (giftBanner != null) _scheduleClearGift(giftBanner);
         _checkGoalMilestones(room);
         final String? camReqHost =
             widget.store.consumePendingCameraRequestHost();
@@ -3519,6 +3697,15 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         },
                       );
                     }).toList(),
+                  ),
+                ),
+              ),
+            if (giftBanner != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _GiftStageOverlay(
+                    key: ValueKey<String>(giftBanner.id),
+                    gift: giftBanner,
                   ),
                 ),
               ),
@@ -4528,4 +4715,411 @@ class _CircleIconBtn extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GiftStageOverlay extends StatefulWidget {
+  const _GiftStageOverlay({super.key, required this.gift});
+
+  final LiveGiftEvent gift;
+
+  @override
+  State<_GiftStageOverlay> createState() => _GiftStageOverlayState();
+}
+
+class _GiftStageOverlayState extends State<_GiftStageOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  String _resolveFx(String name) {
+    final String lower = name.toLowerCase();
+    if (lower.contains('jet') ||
+        lower.contains('airplane') ||
+        lower.contains('flight')) {
+      return 'jet';
+    }
+    if (lower.contains('car') || lower.contains('interstellar')) {
+      return 'car';
+    }
+    if (lower.contains('universe') ||
+        lower.contains('galaxy') ||
+        lower.contains('planet') ||
+        lower.contains('nebula') ||
+        lower.contains('disco')) {
+      return 'cosmos';
+    }
+    if (lower.contains('money') ||
+        lower.contains('meteor') ||
+        lower.contains('confetti')) {
+      return 'rain';
+    }
+    if (lower.contains('whale') || lower.contains('mermaid')) {
+      return 'ocean';
+    }
+    if (lower.contains('lion') ||
+        lower.contains('corgi') ||
+        lower.contains('kitten') ||
+        lower.contains('swan') ||
+        lower.contains('panda') ||
+        lower.contains('crown') ||
+        lower.contains('sunglasses')) {
+      return 'animal';
+    }
+    return 'floral';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final int ms = widget.gift.points >= 5000
+        ? 3900
+        : (widget.gift.points >= 500 ? 3200 : 2400);
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: ms),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String fx = _resolveFx(widget.gift.giftName);
+    final bool isLuxury = widget.gift.points >= 1000;
+    final String targetLabel = widget.gift.recipientName.isNotEmpty
+        ? ' ➔ ${widget.gift.recipientName}'
+        : '';
+
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (BuildContext context, Widget? _) {
+        final double t = _ctrl.value;
+        final double fade = t < 0.1
+            ? (t / 0.1)
+            : (t > 0.85 ? ((1.0 - t) / 0.15).clamp(0.0, 1.0) : 1.0);
+        return Opacity(
+          opacity: fade,
+          child: Stack(
+            children: <Widget>[
+              if (isLuxury)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment.center,
+                        radius: 1.05,
+                        colors: <Color>[
+                          const Color(0xFFFFD54F).withValues(alpha: 0.18),
+                          const Color(0xFF0B2B22).withValues(alpha: 0.55),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _GiftStagePainter(
+                    t: t,
+                    fx: fx,
+                    emoji: widget.gift.emoji,
+                    points: widget.gift.points,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 96,
+                left: 20,
+                right: 20,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: isLuxury
+                            ? const <Color>[
+                                Color(0xFF134E3A),
+                                Color(0xFFD4AF37),
+                              ]
+                            : const <Color>[
+                                Color(0xFF102A22),
+                                Color(0xFF16A34A),
+                              ],
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: const Color(0xFFFFE082).withValues(alpha: 0.75),
+                        width: 1.2,
+                      ),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          widget.gift.emoji,
+                          style: const TextStyle(fontSize: 22),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '${widget.gift.senderName}$targetLabel · ${widget.gift.giftName} (+${widget.gift.points} 🪙)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _GiftStagePainter extends CustomPainter {
+  const _GiftStagePainter({
+    required this.t,
+    required this.fx,
+    required this.emoji,
+    required this.points,
+  });
+
+  final double t;
+  final String fx;
+  final String emoji;
+  final int points;
+
+  void _drawEmoji(
+    Canvas canvas,
+    String text,
+    Offset center,
+    double size, {
+    double angle = 0,
+    double alpha = 1.0,
+  }) {
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontSize: size,
+          color: Colors.white.withValues(alpha: alpha.clamp(0.0, 1.0)),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    if (angle != 0) canvas.rotate(angle);
+    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+    canvas.restore();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = Offset(size.width * 0.5, size.height * 0.45);
+    final Paint glowPaint = Paint()..style = PaintingStyle.stroke;
+
+    if (fx == 'jet') {
+      // High-speed entry -> loop-the-loop ("ghoota") in center -> zoom off top-right
+      Offset jetPos(double p) {
+        if (p < 0.28) {
+          final double k = Curves.easeOut.transform(p / 0.28);
+          return Offset(
+            -60 + (c.dx + 60) * k,
+            size.height * 0.62 - (size.height * 0.62 - (c.dy + 65)) * k,
+          );
+        } else if (p < 0.72) {
+          final double k = (p - 0.28) / 0.44;
+          final double theta = math.pi * 0.5 - k * math.pi * 2.0;
+          const double rx = 95;
+          const double ry = 72;
+          return Offset(
+            c.dx + math.cos(theta) * rx,
+            c.dy + math.sin(theta) * ry,
+          );
+        } else {
+          final double k = Curves.easeIn.transform((p - 0.72) / 0.28);
+          return Offset(
+            c.dx + (size.width - c.dx + 90) * k,
+            (c.dy + 65) - (c.dy + 135) * k,
+          );
+        }
+      }
+
+      // Glowing contrail ribbon
+      final Path trail = Path();
+      const int samples = 36;
+      for (int i = 0; i <= samples; i++) {
+        final double p = (t - (samples - i) * 0.008).clamp(0.0, 1.0);
+        final Offset pt = jetPos(p);
+        if (i == 0) {
+          trail.moveTo(pt.dx, pt.dy);
+        } else {
+          trail.lineTo(pt.dx, pt.dy);
+        }
+      }
+      glowPaint
+        ..color = const Color(0xFFFFD54F).withValues(alpha: 0.45)
+        ..strokeWidth = 10
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(trail, glowPaint);
+      glowPaint
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..strokeWidth = 3.5;
+      canvas.drawPath(trail, glowPaint);
+
+      // Sonic ring at loop peak
+      if (t > 0.35 && t < 0.75) {
+        final double ringK = (t - 0.35) / 0.40;
+        glowPaint
+          ..color = const Color(0xFF4ADE80).withValues(alpha: (1.0 - ringK) * 0.7)
+          ..strokeWidth = 3;
+        canvas.drawCircle(c, 30 + ringK * 150, glowPaint);
+      }
+
+      final Offset now = jetPos(t);
+      final Offset prev = jetPos((t - 0.015).clamp(0.0, 1.0));
+      final double heading = math.atan2(now.dy - prev.dy, now.dx - prev.dx);
+      _drawEmoji(canvas, emoji, now, 72, angle: heading + 0.35);
+      _drawEmoji(
+        canvas,
+        '✨',
+        Offset(now.dx - math.cos(heading) * 34, now.dy - math.sin(heading) * 34),
+        28,
+      );
+      return;
+    }
+
+    if (fx == 'car') {
+      final double x = -80 + (size.width + 160) * Curves.easeInOutCubic.transform(t);
+      final double y = c.dy + math.sin(t * math.pi * 3) * 26;
+      for (int i = 1; i <= 6; i++) {
+        final Paint streak = Paint()
+          ..color = (i.isEven ? const Color(0xFFFFD54F) : const Color(0xFF22C55E))
+              .withValues(alpha: 0.55 - i * 0.07)
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(
+          Offset(x - i * 24, y + (i - 3) * 7),
+          Offset(x - i * 24 - 45, y + (i - 3) * 7),
+          streak,
+        );
+      }
+      _drawEmoji(canvas, emoji, Offset(x, y), 76);
+      _drawEmoji(canvas, '💨', Offset(x - 48, y + 10), 34);
+      return;
+    }
+
+    if (fx == 'ocean') {
+      final double x = -70 + (size.width + 140) * t;
+      final double y = c.dy - math.sin(t * math.pi * 2) * 95;
+      for (int i = 0; i < 10; i++) {
+        final double bt = ((t * 1.4 - i * 0.07)).clamp(0.0, 1.0);
+        final double bx = x - i * 18;
+        final double by = y + math.sin(bt * math.pi) * 25;
+        canvas.drawCircle(
+          Offset(bx, by),
+          4.0 + (i % 3) * 2.0,
+          Paint()..color = Colors.lightBlueAccent.withValues(alpha: 0.55),
+        );
+      }
+      _drawEmoji(canvas, emoji, Offset(x, y), 74, angle: math.cos(t * math.pi * 2) * 0.25);
+      return;
+    }
+
+    if (fx == 'rain') {
+      final String dropEmoji = points >= 2000
+          ? emoji
+          : (emoji == '🔫' ? '💵' : emoji);
+      for (int i = 0; i < 26; i++) {
+        final double seed = (i * 0.6180339887) % 1.0;
+        final double speed = 0.75 + (i % 4) * 0.22;
+        final double fall = (t * speed + seed * 0.45) % 1.0;
+        final double x = seed * size.width + math.sin(fall * 6 + i) * 16;
+        final double y = -40 + fall * (size.height + 80);
+        _drawEmoji(
+          canvas,
+          i % 4 == 0 ? '✨' : dropEmoji,
+          Offset(x, y),
+          24 + (i % 3) * 8.0,
+          alpha: 0.9,
+        );
+      }
+      final double scale = 0.8 + math.sin(t * math.pi) * 0.45;
+      _drawEmoji(canvas, emoji, c, 64 * scale);
+      return;
+    }
+
+    if (fx == 'cosmos') {
+      for (int r = 1; r <= 3; r++) {
+        final double radius = ((t * 1.3 + r * 0.25) % 1.0) * (size.width * 0.55);
+        glowPaint
+          ..color = (r.isEven ? const Color(0xFFFFD54F) : const Color(0xFF4ADE80))
+              .withValues(alpha: (1.0 - radius / (size.width * 0.55)) * 0.65)
+          ..strokeWidth = 3.0;
+        canvas.drawCircle(c, radius, glowPaint);
+      }
+      for (int i = 0; i < 12; i++) {
+        final double a = t * math.pi * 2.5 + (i * math.pi * 2 / 12);
+        final double dist = 70 + (i % 3) * 38.0;
+        _drawEmoji(
+          canvas,
+          i.isEven ? '✨' : '⭐',
+          Offset(c.dx + math.cos(a) * dist, c.dy + math.sin(a) * dist),
+          22,
+        );
+      }
+      final double pulse = 1.0 + math.sin(t * math.pi * 4) * 0.14;
+      _drawEmoji(canvas, emoji, c, 82 * pulse);
+      return;
+    }
+
+    for (int r = 0; r < 2; r++) {
+      final double ring = ((t * 1.5 + r * 0.4) % 1.0);
+      glowPaint
+        ..color = const Color(0xFFFFD54F).withValues(alpha: (1.0 - ring) * 0.65)
+        ..strokeWidth = 3.0;
+      canvas.drawCircle(c, 35 + ring * 110, glowPaint);
+    }
+    for (int i = 0; i < 10; i++) {
+      final double a = t * math.pi * 2 + (i * math.pi * 2 / 10);
+      final double dist = 55 + math.sin(t * math.pi) * 65;
+      _drawEmoji(
+        canvas,
+        i.isEven ? emoji : '✨',
+        Offset(c.dx + math.cos(a) * dist, c.dy + math.sin(a) * dist),
+        24,
+        alpha: 1.0 - t * 0.3,
+      );
+    }
+    final double scale = t < 0.2
+        ? Curves.elasticOut.transform(t / 0.2)
+        : 1.0 + math.sin(t * math.pi * 3) * 0.08;
+    _drawEmoji(canvas, emoji, c, 78 * scale);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GiftStagePainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.emoji != emoji || oldDelegate.fx != fx;
 }
