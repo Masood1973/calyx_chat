@@ -2428,7 +2428,7 @@ class _AuthStorage {
     final Map<String, dynamic>? host = findUserById(hostId);
     final String roomId = 'live_${DateTime.now().millisecondsSinceEpoch}';
     final List<Map<String, dynamic>> seats = List<Map<String, dynamic>>.generate(
-      9,
+      10,
       (int i) => <String, dynamic>{
         'index': i,
         'userId': i == 0 ? hostId : null,

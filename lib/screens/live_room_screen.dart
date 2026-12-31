@@ -4362,30 +4362,66 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       );
     }
 
-    // Default: 9-Seat Grid (3x3)
-    return GridView.builder(
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-        childAspectRatio: 1.0,
-      ),
-      itemCount: room.seats.length,
-      itemBuilder: (BuildContext _, int idx) {
-        final LiveSeat s = room.seats[idx];
-        return _SeatTile(
-          seat: s,
-          accent: c.accent,
-          compact: true,
-          isCircle: isVoiceMode,
-          isHostSeat: s.user?.id == room.hostId,
-          videoRenderer: s.user == null
-              ? null
-              : widget.store.liveVideoRendererFor(s.user!.id),
-          mirrorVideo: s.user?.id == myId,
-          onTap: () => _onSeatTap(room, s, isHost, myId),
-        );
-      },
+    // Default: 1 Host centered at top + 9 Guest seats (3x3) below
+    final LiveSeat hostSeat = room.seats.firstWhere(
+      (LiveSeat s) => s.user?.id == room.hostId,
+      orElse: () => room.seats.isNotEmpty
+          ? room.seats.first
+          : const LiveSeat(index: 0),
+    );
+    final List<LiveSeat> guestSeats = room.seats
+        .where((LiveSeat s) => s.index != hostSeat.index)
+        .take(9)
+        .toList();
+
+    return Column(
+      children: <Widget>[
+        Center(
+          child: SizedBox(
+            width: 78,
+            height: 78,
+            child: _SeatTile(
+              seat: hostSeat,
+              accent: c.accent,
+              compact: true,
+              isCircle: isVoiceMode,
+              isHostSeat: true,
+              videoRenderer: hostSeat.user == null
+                  ? null
+                  : widget.store.liveVideoRendererFor(hostSeat.user!.id),
+              mirrorVideo: hostSeat.user?.id == myId,
+              onTap: () => _onSeatTap(room, hostSeat, isHost, myId),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: GridView.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              childAspectRatio: 1.18,
+            ),
+            itemCount: guestSeats.length,
+            itemBuilder: (BuildContext _, int idx) {
+              final LiveSeat s = guestSeats[idx];
+              return _SeatTile(
+                seat: s,
+                accent: c.accent,
+                compact: true,
+                isCircle: isVoiceMode,
+                isHostSeat: s.user?.id == room.hostId,
+                videoRenderer: s.user == null
+                    ? null
+                    : widget.store.liveVideoRendererFor(s.user!.id),
+                mirrorVideo: s.user?.id == myId,
+                onTap: () => _onSeatTap(room, s, isHost, myId),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
