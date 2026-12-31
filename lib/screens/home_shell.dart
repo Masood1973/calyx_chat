@@ -142,6 +142,7 @@ class _MobileShell extends StatefulWidget {
 class _MobileShellState extends State<_MobileShell> {
   late final PageController _pageController;
   late final ScrollController _navScrollController;
+  late final ValueNotifier<int> _navIndexNotifier;
   int _lastSectionIndex = 0;
   bool _programmaticScroll = false;
 
@@ -171,33 +172,37 @@ class _MobileShellState extends State<_MobileShell> {
   void initState() {
     super.initState();
     _lastSectionIndex = _sectionToIndex(widget.store.activeSection);
+    _navIndexNotifier = ValueNotifier<int>(_lastSectionIndex);
     _pageController = PageController(initialPage: _lastSectionIndex);
     _navScrollController = ScrollController();
-    _pageController.addListener(_syncNavScrollWithPage);
     widget.store.addListener(_handleStoreChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _syncNavScrollWithPage();
+      _syncNavScrollToIndex(_lastSectionIndex, animate: false);
     });
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_handleStoreChange);
-    _pageController.removeListener(_syncNavScrollWithPage);
     _pageController.dispose();
     _navScrollController.dispose();
+    _navIndexNotifier.dispose();
     super.dispose();
   }
 
-  void _syncNavScrollWithPage() {
+  void _syncNavScrollToIndex(int idx, {bool animate = true}) {
     if (!mounted || !_navScrollController.hasClients) return;
-    final double page = _pageController.hasClients
-        ? (_pageController.page ?? _lastSectionIndex.toDouble())
-        : _lastSectionIndex.toDouble();
     final double maxScroll = _navScrollController.position.maxScrollExtent;
     if (maxScroll <= 0) return;
-    final double targetOffset = (page.clamp(0.0, 5.0) / 5.0) * maxScroll;
-    if ((_navScrollController.offset - targetOffset).abs() > 0.5) {
+    final double targetOffset = ((idx.clamp(0, 5)) / 5.0) * maxScroll;
+    if ((_navScrollController.offset - targetOffset).abs() <= 1.0) return;
+    if (animate) {
+      _navScrollController.animateTo(
+        targetOffset.clamp(0.0, maxScroll),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
       _navScrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
     }
   }
@@ -207,6 +212,8 @@ class _MobileShellState extends State<_MobileShell> {
     final int target = _sectionToIndex(widget.store.activeSection);
     if (target != _lastSectionIndex && _pageController.hasClients) {
       _lastSectionIndex = target;
+      _navIndexNotifier.value = target;
+      _syncNavScrollToIndex(target);
       _programmaticScroll = true;
       _pageController
           .animateToPage(
@@ -222,6 +229,8 @@ class _MobileShellState extends State<_MobileShell> {
 
   void _selectTab(int idx) {
     _lastSectionIndex = idx;
+    _navIndexNotifier.value = idx;
+    _syncNavScrollToIndex(idx);
     widget.store.setSection(_indexToSection(idx));
     if (_pageController.hasClients) {
       _programmaticScroll = true;
@@ -240,7 +249,6 @@ class _MobileShellState extends State<_MobileShell> {
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    final int navIndex = _lastSectionIndex;
 
     return Scaffold(
       backgroundColor: c.canvas,
@@ -268,17 +276,16 @@ class _MobileShellState extends State<_MobileShell> {
             ),
             child: PageView(
               controller: _pageController,
+              allowImplicitScrolling: true,
               physics: const _AirPageScrollPhysics(
-                parent: BouncingScrollPhysics(
-                  decelerationRate: ScrollDecelerationRate.fast,
-                ),
+                parent: BouncingScrollPhysics(),
               ),
               dragStartBehavior: DragStartBehavior.down,
               onPageChanged: (int idx) {
                 if (_lastSectionIndex != idx) {
-                  setState(() {
-                    _lastSectionIndex = idx;
-                  });
+                  _lastSectionIndex = idx;
+                  _navIndexNotifier.value = idx;
+                  _syncNavScrollToIndex(idx);
                 }
               },
               children: <Widget>[
@@ -293,81 +300,86 @@ class _MobileShellState extends State<_MobileShell> {
           ),
         ),
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: c.surface,
-          border: Border(top: BorderSide(color: c.cardBorder)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 66,
-            child: LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                final double itemWidth = constraints.maxWidth / 4;
-                return SingleChildScrollView(
-                  controller: _navScrollController,
-                  scrollDirection: Axis.horizontal,
-                  physics: const ClampingScrollPhysics(),
-                  child: Row(
-                    children: <Widget>[
-                      _MobileNavItem(
-                        width: itemWidth,
-                        label: 'Home',
-                        icon: Icons.home_outlined,
-                        selectedIcon: Icons.home_rounded,
-                        selected: navIndex == 0,
-                        onTap: () => _selectTab(0),
-                      ),
-                      _MobileNavItem(
-                        width: itemWidth,
-                        label: 'Chats',
-                        icon: Icons.chat_bubble_outline_rounded,
-                        selectedIcon: Icons.chat_bubble_rounded,
-                        selected: navIndex == 1,
-                        badgeCount: widget.store.totalUnreadChats,
-                        onTap: () => _selectTab(1),
-                      ),
-                      _MobileNavItem(
-                        width: itemWidth,
-                        label: 'Calls',
-                        icon: Icons.call_outlined,
-                        selectedIcon: Icons.call_rounded,
-                        selected: navIndex == 2,
-                        onTap: () => _selectTab(2),
-                      ),
-                      _MobileNavItem(
-                        width: itemWidth,
-                        label: 'Channels',
-                        icon: Icons.campaign_outlined,
-                        selectedIcon: Icons.campaign_rounded,
-                        selected: navIndex == 3,
-                        onTap: () => _selectTab(3),
-                      ),
-                      _MobileNavItem(
-                        width: itemWidth,
-                        label: 'Settings',
-                        icon: Icons.settings_outlined,
-                        selectedIcon: Icons.settings_rounded,
-                        selected: navIndex == 4,
-                        onTap: () => _selectTab(4),
-                      ),
-                      _MobileNavItem(
-                        width: itemWidth,
-                        label: 'Profile',
-                        icon: Icons.person_outline_rounded,
-                        selectedIcon: Icons.person_rounded,
-                        selected: navIndex == 5,
-                        avatarPath: widget.store.currentUserAvatarUrl,
-                        onTap: () => _selectTab(5),
-                      ),
-                    ],
-                  ),
-                );
-              },
+      bottomNavigationBar: ValueListenableBuilder<int>(
+        valueListenable: _navIndexNotifier,
+        builder: (BuildContext context, int navIndex, _) {
+          return Container(
+            decoration: BoxDecoration(
+              color: c.surface,
+              border: Border(top: BorderSide(color: c.cardBorder)),
             ),
-          ),
-        ),
+            child: SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 66,
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final double itemWidth = constraints.maxWidth / 4;
+                    return SingleChildScrollView(
+                      controller: _navScrollController,
+                      scrollDirection: Axis.horizontal,
+                      physics: const ClampingScrollPhysics(),
+                      child: Row(
+                        children: <Widget>[
+                          _MobileNavItem(
+                            width: itemWidth,
+                            label: 'Home',
+                            icon: Icons.home_outlined,
+                            selectedIcon: Icons.home_rounded,
+                            selected: navIndex == 0,
+                            onTap: () => _selectTab(0),
+                          ),
+                          _MobileNavItem(
+                            width: itemWidth,
+                            label: 'Chats',
+                            icon: Icons.chat_bubble_outline_rounded,
+                            selectedIcon: Icons.chat_bubble_rounded,
+                            selected: navIndex == 1,
+                            badgeCount: widget.store.totalUnreadChats,
+                            onTap: () => _selectTab(1),
+                          ),
+                          _MobileNavItem(
+                            width: itemWidth,
+                            label: 'Calls',
+                            icon: Icons.call_outlined,
+                            selectedIcon: Icons.call_rounded,
+                            selected: navIndex == 2,
+                            onTap: () => _selectTab(2),
+                          ),
+                          _MobileNavItem(
+                            width: itemWidth,
+                            label: 'Channels',
+                            icon: Icons.campaign_outlined,
+                            selectedIcon: Icons.campaign_rounded,
+                            selected: navIndex == 3,
+                            onTap: () => _selectTab(3),
+                          ),
+                          _MobileNavItem(
+                            width: itemWidth,
+                            label: 'Settings',
+                            icon: Icons.settings_outlined,
+                            selectedIcon: Icons.settings_rounded,
+                            selected: navIndex == 4,
+                            onTap: () => _selectTab(4),
+                          ),
+                          _MobileNavItem(
+                            width: itemWidth,
+                            label: 'Profile',
+                            icon: Icons.person_outline_rounded,
+                            selectedIcon: Icons.person_rounded,
+                            selected: navIndex == 5,
+                            avatarPath: widget.store.currentUserAvatarUrl,
+                            onTap: () => _selectTab(5),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -383,9 +395,9 @@ class _AirPageScrollPhysics extends PageScrollPhysics {
 
   @override
   SpringDescription get spring => SpringDescription.withDampingRatio(
-    mass: 0.55,
-    stiffness: 260.0,
-    ratio: 1.05,
+    mass: 1.0,
+    stiffness: 160.0,
+    ratio: 1.0,
   );
 
   @override
