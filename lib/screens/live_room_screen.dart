@@ -1060,6 +1060,137 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     );
   }
 
+  void _showLiveSettingsSheet(LiveRoom room) {
+    final CalyxColors c = context.calyx;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Live Settings',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Stage Layout',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    ChoiceChip(
+                      label: const Text('Solo Live'),
+                      avatar: const Icon(Icons.person_rounded, size: 16),
+                      selected: room.layout == 'stage',
+                      onSelected: (_) {
+                        widget.store.updateLiveMode(layout: 'stage');
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('9-Seat Grid'),
+                      avatar: const Icon(Icons.grid_view_rounded, size: 16),
+                      selected: room.layout == 'nine_seat',
+                      onSelected: (_) {
+                        widget.store.updateLiveMode(layout: 'nine_seat');
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('Guest Mode (Big Screen)'),
+                      avatar: const Icon(Icons.featured_video_rounded, size: 16),
+                      selected: room.layout == 'big_screen',
+                      onSelected: (_) {
+                        widget.store.updateLiveMode(layout: 'big_screen');
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('PK Match'),
+                      avatar: const Icon(Icons.bolt_rounded, size: 16),
+                      selected: room.layout == 'pk',
+                      onSelected: (_) {
+                        widget.store.updateLiveMode(layout: 'pk');
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Room Mode',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Text('Voice Room'),
+                        avatar: const Icon(Icons.mic_rounded, size: 16),
+                        selected: room.mode == 'voice',
+                        onSelected: (_) {
+                          widget.store.updateLiveMode(mode: 'voice');
+                          Navigator.of(ctx).pop();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Text('Video Room'),
+                        avatar: const Icon(Icons.videocam_rounded, size: 16),
+                        selected: room.mode == 'video',
+                        onSelected: (_) {
+                          widget.store.updateLiveMode(mode: 'video');
+                          Navigator.of(ctx).pop();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.admin_panel_settings_rounded, color: c.accent),
+                  title: const Text('Host Controls (Requests, Drop & Block)'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _showHandQueueSheet(room);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showHandQueueSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
     final List<LiveSeat> activeGuests = room.seats
@@ -1725,9 +1856,31 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        if (isHost) ...<Widget>[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Live Settings (Solo / 9-Seat / Guest Mode / PK)',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                            icon: Icon(
+                              Icons.settings_rounded,
+                              color: c.textPrimary,
+                              size: 20,
+                            ),
+                            onPressed: () => _showLiveSettingsSheet(room),
+                          ),
+                        ],
+                        const SizedBox(width: 2),
                         IconButton(
                           tooltip: 'End / Leave Live',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
                           icon: Icon(
                             Icons.power_settings_new_rounded,
                             color: c.textPrimary,
@@ -1743,58 +1896,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ],
                     ),
                   ),
-
-                  // Host Mode Switcher (4 Modes)
-                  if (isHost)
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          _ModePill(
-                            label: 'Solo Live',
-                            selected: room.layout == 'stage',
-                            onTap: () =>
-                                widget.store.updateLiveMode(layout: 'stage'),
-                          ),
-                          const SizedBox(width: 6),
-                          _ModePill(
-                            label: '9-Seat Grid',
-                            selected: room.layout == 'nine_seat',
-                            onTap: () =>
-                                widget.store.updateLiveMode(layout: 'nine_seat'),
-                          ),
-                          const SizedBox(width: 6),
-                          _ModePill(
-                            label: 'Big Screen',
-                            selected: room.layout == 'big_screen',
-                            onTap: () => widget.store.updateLiveMode(
-                              layout: 'big_screen',
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          _ModePill(
-                            label: 'PK Match',
-                            selected: room.layout == 'pk',
-                            onTap: () =>
-                                widget.store.updateLiveMode(layout: 'pk'),
-                          ),
-                          const SizedBox(width: 6),
-                          _ModePill(
-                            label: room.mode == 'video'
-                                ? 'Mode: Video'
-                                : 'Mode: Voice',
-                            selected: room.mode == 'video',
-                            onTap: () => widget.store.updateLiveMode(
-                              mode: room.mode == 'video' ? 'voice' : 'video',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
 
                   // PK Score Bar
                   if (room.pk.active) _buildPkScoreBar(room, isHost, c),
