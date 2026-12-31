@@ -2334,6 +2334,156 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  List<LiveShortVideo> _liveVideos = <LiveShortVideo>[];
+  List<LiveShortVideo> get liveVideos =>
+      List<LiveShortVideo>.unmodifiable(_liveVideos);
+
+  Future<String?> sendLiveProfileOtp({
+    required String email,
+    required String phone,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return null;
+    try {
+      return await _chatService.sendLiveProfileOtp(
+        token,
+        email: email,
+        phone: phone,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> verifyLiveProfileOtp({
+    required String email,
+    required String phone,
+    required String region,
+    required String otp,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      _currentUser = await _chatService.verifyLiveProfileOtp(
+        token,
+        email: email,
+        phone: phone,
+        region: region,
+        otp: otp,
+      );
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> updateLiveProfile({
+    required String name,
+    required String liveUsername,
+    required String email,
+    required String phone,
+    required String region,
+    required String bio,
+    String? avatarUrl,
+    String? password,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      _currentUser = await _chatService.updateLiveProfile(
+        token,
+        name: name,
+        liveUsername: liveUsername,
+        email: email,
+        phone: phone,
+        region: region,
+        bio: bio,
+        avatarUrl: avatarUrl,
+        password: password,
+      );
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> uploadLiveMedia({
+    required String fileName,
+    required List<int> bytes,
+    required String mimeType,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return null;
+    try {
+      final UploadedFileResult res = await _chatService.uploadFile(
+        token,
+        fileName: fileName,
+        bytes: bytes,
+        mimeType: mimeType,
+      );
+      return res.url;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> refreshLiveVideos() async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      _liveVideos = await _chatService.fetchLiveVideos(token);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<bool> createLiveVideo({
+    required String title,
+    required String videoUrl,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      final LiveShortVideo created = await _chatService.createLiveVideo(
+        token,
+        title: title,
+        videoUrl: videoUrl,
+      );
+      _liveVideos = <LiveShortVideo>[created, ..._liveVideos];
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> toggleLiveVideoLike(String videoId) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final LiveShortVideo updated =
+          await _chatService.toggleLiveVideoLike(token, videoId);
+      _liveVideos = _liveVideos
+          .map((LiveShortVideo v) => v.id == videoId ? updated : v)
+          .toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> recordLiveVideoView(String videoId) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final LiveShortVideo updated =
+          await _chatService.recordLiveVideoView(token, videoId);
+      _liveVideos = _liveVideos
+          .map((LiveShortVideo v) => v.id == videoId ? updated : v)
+          .toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
   Future<bool> sendLiveGift({
     required String giftName,
     required String emoji,

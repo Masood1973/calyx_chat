@@ -1007,6 +1007,198 @@ class ChatService {
     return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
   }
 
+  Future<String?> sendLiveProfileOtp(
+    String token, {
+    required String email,
+    required String phone,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/profile/send-otp'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'email': email,
+            'phone': phone,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to send OTP');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return json['devOtp'] as String?;
+  }
+
+  Future<UserAccount> verifyLiveProfileOtp(
+    String token, {
+    required String email,
+    required String phone,
+    required String region,
+    required String otp,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/profile/verify-otp'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'email': email,
+            'phone': phone,
+            'region': region,
+            'otp': otp,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Invalid OTP');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  Future<UserAccount> updateLiveProfile(
+    String token, {
+    required String name,
+    required String liveUsername,
+    required String email,
+    required String phone,
+    required String region,
+    required String bio,
+    String? avatarUrl,
+    String? password,
+  }) async {
+    final http.Response res = await _client
+        .patch(
+          Uri.parse('$baseUrl/api/live/profile'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'name': name,
+            'liveUsername': liveUsername,
+            'email': email,
+            'phone': phone,
+            'region': region,
+            'bio': bio,
+            if (avatarUrl != null && avatarUrl.isNotEmpty) 'avatarUrl': avatarUrl,
+            if (password != null && password.isNotEmpty) 'password': password,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to update live profile');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  Future<List<LiveShortVideo>> fetchLiveVideos(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/live/videos'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return <LiveShortVideo>[];
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> raw = json['videos'] as List<dynamic>? ?? <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(LiveShortVideo.fromJson)
+        .toList();
+  }
+
+  Future<LiveShortVideo> createLiveVideo(
+    String token, {
+    required String title,
+    required String videoUrl,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/live/videos'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'title': title,
+            'videoUrl': videoUrl,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to create short video');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveShortVideo.fromJson(json['video'] as Map<String, dynamic>);
+  }
+
+  Future<LiveShortVideo> toggleLiveVideoLike(
+    String token,
+    String videoId,
+  ) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/live/videos/${Uri.encodeComponent(videoId)}/like',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to like video');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveShortVideo.fromJson(json['video'] as Map<String, dynamic>);
+  }
+
+  Future<LiveShortVideo> recordLiveVideoView(
+    String token,
+    String videoId,
+  ) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/live/videos/${Uri.encodeComponent(videoId)}/view',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to record view');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return LiveShortVideo.fromJson(json['video'] as Map<String, dynamic>);
+  }
+
   void connectWebSocket(
     String token, {
     required void Function(

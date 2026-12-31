@@ -10,6 +10,7 @@ import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
 import 'call_screen.dart';
 import 'calls_and_files_screens.dart';
+import 'calyx_live_hub_screen.dart';
 import 'channels_screen.dart';
 import 'chat_detail_screen.dart';
 import 'contact_info_screen.dart';
@@ -3038,7 +3039,7 @@ class _HomeTabView extends StatelessWidget {
                               if (store.activeLiveRoom != null) {
                                 openActiveLiveRoom(context, store);
                               } else {
-                                showLiveLobbySheet(context, store);
+                                openCalyxLiveHub(context, store);
                               }
                             },
                             style: ElevatedButton.styleFrom(

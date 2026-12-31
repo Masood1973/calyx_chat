@@ -494,6 +494,13 @@ class UserAccount {
     this.isVerified = false,
     this.verifiedTier = '',
     this.isAdmin = false,
+    this.liveIdVerified = false,
+    this.liveProfileReady = false,
+    this.liveUsername = '',
+    this.liveRegion = 'Qatar',
+    this.liveBio = '',
+    this.friendsCount = 0,
+    this.followersCount = 0,
   });
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
@@ -513,6 +520,13 @@ class UserAccount {
       isVerified: json['isVerified'] == true,
       verifiedTier: json['verifiedTier'] as String? ?? '',
       isAdmin: json['isAdmin'] == true,
+      liveIdVerified: json['liveIdVerified'] == true,
+      liveProfileReady: json['liveProfileReady'] == true,
+      liveUsername: json['liveUsername'] as String? ?? '',
+      liveRegion: json['liveRegion'] as String? ?? 'Qatar',
+      liveBio: json['liveBio'] as String? ?? '',
+      friendsCount: (json['friendsCount'] as num?)?.toInt() ?? 0,
+      followersCount: (json['followersCount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -531,6 +545,13 @@ class UserAccount {
   final bool isVerified;
   final String verifiedTier;
   final bool isAdmin;
+  final bool liveIdVerified;
+  final bool liveProfileReady;
+  final String liveUsername;
+  final String liveRegion;
+  final String liveBio;
+  final int friendsCount;
+  final int followersCount;
 }
 
 @immutable
@@ -829,6 +850,51 @@ class WalletRechargeRequest {
       paymentMethod: json['paymentMethod'] as String? ?? 'Card',
       reference: json['reference'] as String? ?? '',
       status: json['status'] as String? ?? 'pending',
+      createdAt: json['createdAt'] as String? ?? '',
+    );
+  }
+}
+
+@immutable
+class LiveShortVideo {
+  const LiveShortVideo({
+    required this.id,
+    required this.userId,
+    required this.userName,
+    required this.userHandle,
+    required this.userAvatarUrl,
+    required this.title,
+    required this.videoUrl,
+    required this.likesCount,
+    required this.viewsCount,
+    required this.likedByMe,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String userId;
+  final String userName;
+  final String userHandle;
+  final String userAvatarUrl;
+  final String title;
+  final String videoUrl;
+  final int likesCount;
+  final int viewsCount;
+  final bool likedByMe;
+  final String createdAt;
+
+  factory LiveShortVideo.fromJson(Map<String, dynamic> json) {
+    return LiveShortVideo(
+      id: json['id'] as String? ?? '',
+      userId: json['userId'] as String? ?? '',
+      userName: json['userName'] as String? ?? 'Creator',
+      userHandle: json['userHandle'] as String? ?? '@creator',
+      userAvatarUrl: json['userAvatarUrl'] as String? ?? '',
+      title: json['title'] as String? ?? 'Calyx Short',
+      videoUrl: json['videoUrl'] as String? ?? '',
+      likesCount: (json['likesCount'] as num?)?.toInt() ?? 0,
+      viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
+      likedByMe: json['likedByMe'] == true,
       createdAt: json['createdAt'] as String? ?? '',
     );
   }

@@ -1092,6 +1092,145 @@ Future<void> _handleRequest(
       }
     }
 
+    if (method == 'POST' && path == '/api/live/profile/send-otp') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String phone = _normalizePhone(body?['phone'] as String? ?? '');
+      final String email = (body?['email'] as String? ?? '').trim();
+      if (phone.length < 7 || email.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Valid Gmail and phone number are required'},
+        );
+        return;
+      }
+      final String code = storage.generateOtp('live:$phone');
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'ok': true,
+        'devOtp': code,
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/live/profile/verify-otp') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String phone = _normalizePhone(body?['phone'] as String? ?? '');
+      final String email = (body?['email'] as String? ?? '').trim();
+      final String region = (body?['region'] as String? ?? 'Qatar').trim();
+      final String otp = (body?['otp'] as String? ?? '').trim();
+      if (!storage.verifyOtp('live:$phone', otp)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Invalid or expired OTP'},
+        );
+        return;
+      }
+      final Map<String, dynamic>? updated = storage.verifyLiveProfileOtp(
+        myId,
+        email: email,
+        phone: phone,
+        region: region,
+      );
+      if (updated == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'User not found'},
+        );
+        return;
+      }
+      final Map<String, dynamic> pub = _publicUser(updated);
+      wsHub.broadcast(<String, dynamic>{'type': 'user_updated', 'user': pub});
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'user': pub,
+      });
+      return;
+    }
+
+    if (method == 'PATCH' && path == '/api/live/profile') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final Map<String, dynamic>? updated = storage.updateLiveProfile(
+        myId,
+        name: body?['name'] as String?,
+        liveUsername: body?['liveUsername'] as String?,
+        email: body?['email'] as String?,
+        phone: body?['phone'] as String?,
+        region: body?['region'] as String?,
+        bio: body?['bio'] as String?,
+        avatarUrl: body?['avatarUrl'] as String?,
+        password: body?['password'] as String?,
+      );
+      if (updated == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'User not found'},
+        );
+        return;
+      }
+      final Map<String, dynamic> pub = _publicUser(updated);
+      wsHub.broadcast(<String, dynamic>{'type': 'user_updated', 'user': pub});
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'user': pub,
+      });
+      return;
+    }
+
+    if (method == 'GET' && path == '/api/live/videos') {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'videos': storage.getLiveVideos(myId),
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/live/videos') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String title = (body?['title'] as String? ?? '').trim();
+      final String videoUrl = (body?['videoUrl'] as String? ?? '').trim();
+      if (videoUrl.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'videoUrl is required'},
+        );
+        return;
+      }
+      final Map<String, dynamic> video = storage.createLiveVideo(
+        userId: myId,
+        title: title.isEmpty ? 'Calyx Short' : title,
+        videoUrl: videoUrl,
+      );
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'video': video,
+      });
+      return;
+    }
+
+    final RegExp liveVideoActionRe = RegExp(
+      r'^/api/live/videos/([^/]+)/(like|view)$',
+    );
+    final Match? liveVideoMatch = liveVideoActionRe.firstMatch(path);
+    if (liveVideoMatch != null && method == 'POST') {
+      final String videoId = Uri.decodeComponent(liveVideoMatch.group(1)!);
+      final String action = liveVideoMatch.group(2)!;
+      final Map<String, dynamic>? video = action == 'like'
+          ? storage.toggleLiveVideoLike(videoId, myId)
+          : storage.recordLiveVideoView(videoId, myId);
+      if (video == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Video not found'},
+        );
+        return;
+      }
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'video': video,
+      });
+      return;
+    }
+
     if (method == 'POST' && path == '/api/wallet/topup') {
       if (!_isAdminUser(me)) {
         await _sendJson(
@@ -1874,6 +2013,13 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'isVerified': user['isVerified'] == true,
     'verifiedTier': user['verifiedTier'] ?? '',
     'isAdmin': _isAdminUser(user),
+    'liveIdVerified': user['liveIdVerified'] == true,
+    'liveProfileReady': user['liveProfileReady'] == true,
+    'liveUsername': user['liveUsername'] ?? user['handle'] ?? '',
+    'liveRegion': user['liveRegion'] ?? 'Qatar',
+    'liveBio': user['liveBio'] ?? user['bio'] ?? '',
+    'friendsCount': (user['friendsCount'] as num?)?.toInt() ?? 0,
+    'followersCount': (user['followersCount'] as num?)?.toInt() ?? 0,
   };
 }
 
@@ -2743,6 +2889,143 @@ class _AuthStorage {
         r['status'] = 'rejected';
         r['resolvedAt'] = DateTime.now().toIso8601String();
         return Map<String, dynamic>.from(r);
+      }
+    }
+    return null;
+  }
+
+  final List<Map<String, dynamic>> _liveVideos = <Map<String, dynamic>>[];
+
+  Map<String, dynamic>? verifyLiveProfileOtp(
+    String userId, {
+    required String email,
+    required String phone,
+    required String region,
+  }) {
+    final Map<String, dynamic>? user = findUserById(userId);
+    if (user == null) return null;
+    user['liveIdVerified'] = true;
+    user['liveRegion'] = region.isEmpty ? 'Qatar' : region;
+    if (email.isNotEmpty) user['email'] = email;
+    if (phone.isNotEmpty) user['phone'] = phone;
+    _persistUsers();
+    return user;
+  }
+
+  Map<String, dynamic>? updateLiveProfile(
+    String userId, {
+    String? name,
+    String? liveUsername,
+    String? email,
+    String? phone,
+    String? region,
+    String? bio,
+    String? avatarUrl,
+    String? password,
+  }) {
+    final Map<String, dynamic>? user = findUserById(userId);
+    if (user == null) return null;
+    if (name != null && name.trim().isNotEmpty) user['name'] = name.trim();
+    if (liveUsername != null && liveUsername.trim().isNotEmpty) {
+      String u = liveUsername.trim();
+      if (!u.startsWith('@')) u = '@$u';
+      user['liveUsername'] = u;
+      user['handle'] = u;
+    }
+    if (email != null && email.trim().isNotEmpty) user['email'] = email.trim();
+    if (phone != null && phone.trim().isNotEmpty) user['phone'] = phone.trim();
+    if (region != null && region.trim().isNotEmpty) {
+      user['liveRegion'] = region.trim();
+    }
+    if (bio != null) {
+      user['liveBio'] = bio.trim();
+      user['bio'] = bio.trim();
+    }
+    if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
+      user['avatarUrl'] = avatarUrl.trim();
+    }
+    if (password != null && password.trim().length >= 4) {
+      user['livePassword'] = password.trim();
+    }
+    user['liveIdVerified'] = true;
+    user['liveProfileReady'] = true;
+    _persistUsers();
+    return user;
+  }
+
+  Map<String, dynamic> _serializeLiveVideo(
+    Map<String, dynamic> v,
+    String viewerId,
+  ) {
+    final String uid = v['userId'] as String? ?? '';
+    final Map<String, dynamic>? author = findUserById(uid);
+    final List<String> likedBy =
+        (v['likedBy'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    return <String, dynamic>{
+      'id': v['id'],
+      'userId': uid,
+      'userName': author?['name'] ?? v['userName'] ?? 'Creator',
+      'userHandle': author?['liveUsername'] ?? author?['handle'] ?? '@creator',
+      'userAvatarUrl': author?['avatarUrl'] ?? '',
+      'title': v['title'] ?? 'Calyx Short',
+      'videoUrl': v['videoUrl'] ?? '',
+      'likesCount': likedBy.length,
+      'viewsCount': (v['viewsCount'] as num?)?.toInt() ?? 0,
+      'likedByMe': likedBy.contains(viewerId),
+      'createdAt': v['createdAt'] ?? '',
+    };
+  }
+
+  List<Map<String, dynamic>> getLiveVideos(String viewerId) {
+    return _liveVideos
+        .map((Map<String, dynamic> v) => _serializeLiveVideo(v, viewerId))
+        .toList();
+  }
+
+  Map<String, dynamic> createLiveVideo({
+    required String userId,
+    required String title,
+    required String videoUrl,
+  }) {
+    final Map<String, dynamic>? author = findUserById(userId);
+    final Map<String, dynamic> v = <String, dynamic>{
+      'id': 'lv_${DateTime.now().microsecondsSinceEpoch}',
+      'userId': userId,
+      'userName': author?['name'] ?? 'Creator',
+      'title': title,
+      'videoUrl': videoUrl,
+      'likedBy': <String>[],
+      'viewsCount': 0,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _liveVideos.insert(0, v);
+    if (_liveVideos.length > 200) {
+      _liveVideos.removeRange(200, _liveVideos.length);
+    }
+    return _serializeLiveVideo(v, userId);
+  }
+
+  Map<String, dynamic>? toggleLiveVideoLike(String videoId, String userId) {
+    for (final Map<String, dynamic> v in _liveVideos) {
+      if (v['id'] == videoId) {
+        final List<String> likedBy =
+            (v['likedBy'] as List<dynamic>).cast<String>();
+        if (likedBy.contains(userId)) {
+          likedBy.remove(userId);
+        } else {
+          likedBy.add(userId);
+        }
+        return _serializeLiveVideo(v, userId);
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? recordLiveVideoView(String videoId, String userId) {
+    for (final Map<String, dynamic> v in _liveVideos) {
+      if (v['id'] == videoId) {
+        v['viewsCount'] = ((v['viewsCount'] as num?)?.toInt() ?? 0) + 1;
+        return _serializeLiveVideo(v, userId);
       }
     }
     return null;
