@@ -2583,9 +2583,11 @@ class _HomeTabView extends StatelessWidget {
     final Contact? primaryContact = contacts.firstOrNull;
     final ScheduledCall? nextScheduled = store.scheduledCalls.firstOrNull;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-      children: <Widget>[
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
         // Top Bar: Logo + Home + Search / Bell / Avatar
         Row(
           children: <Widget>[
@@ -2665,9 +2667,10 @@ class _HomeTabView extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 92,
+          height: 98,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            physics: const ClampingScrollPhysics(),
             itemCount: contacts.length + 1,
             separatorBuilder: (_, __) => const SizedBox(width: 14),
             itemBuilder: (BuildContext context, int i) {
@@ -3082,27 +3085,37 @@ class _HomeTabView extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         if (recentConvs.isEmpty && channels.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.cardBorder),
-            ),
-            child: Text(
-              'No recent activity yet. Tap New Chat or a contact above to start.',
-              style: TextStyle(color: c.textSecondary, fontSize: 13),
+          Expanded(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Text(
+                  'No recent activity yet. Tap New Chat or a contact above to start.',
+                  style: TextStyle(color: c.textSecondary, fontSize: 13),
+                ),
+              ),
             ),
           )
         else
-          Container(
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: c.cardBorder),
-            ),
-            child: Column(
-              children: <Widget>[
+          Expanded(
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: c.cardBorder),
+              ),
+              child: ListView(
+                padding: EdgeInsets.zero,
+                physics: const ClampingScrollPhysics(),
+                children: <Widget>[
                 ...List<Widget>.generate(recentConvs.length, (int i) {
                   final Conversation conv = recentConvs[i];
                   return Column(
@@ -3305,6 +3318,7 @@ class _HomeTabView extends StatelessWidget {
               ],
             ),
           ),
+        ),
         if (nextScheduled != null) ...<Widget>[
           const SizedBox(height: 14),
           Container(
@@ -3403,6 +3417,7 @@ class _HomeTabView extends StatelessWidget {
           ),
         ],
       ],
+      ),
     );
   }
 }
