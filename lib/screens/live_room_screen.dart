@@ -1520,11 +1520,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                     ),
 
-                  // Main Stage Area (4 Layouts) - double tap to Like
+                  // Main Stage Area (4 Layouts) - tap screen to Like
                   Expanded(
                     flex: 5,
                     child: GestureDetector(
-                      onDoubleTap: widget.store.likeActiveLiveRoom,
+                      behavior: HitTestBehavior.translucent,
+                      onTap: widget.store.likeActiveLiveRoom,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -1718,12 +1719,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               label: 'FX',
                               active: false,
                               onTap: _showSoundboardSheet,
-                            ),
-                            _DockBtn(
-                              icon: Icons.favorite_rounded,
-                              label: 'Like (${room.likes})',
-                              active: false,
-                              onTap: widget.store.likeActiveLiveRoom,
                             ),
                           ],
                         ),
