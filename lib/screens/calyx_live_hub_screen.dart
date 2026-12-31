@@ -81,15 +81,17 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   void _syncControllersFromUser() {
     final UserAccount? u = widget.store.currentUser;
     if (u == null) return;
-    _otpEmailCtrl.text = u.email;
-    _otpPhoneCtrl.text = u.phone;
+    _otpEmailCtrl.text = u.liveEmail.isNotEmpty ? u.liveEmail : u.email;
+    _otpPhoneCtrl.text = u.livePhone.isNotEmpty ? u.livePhone : u.phone;
     _selectedRegion = _regions.contains(u.liveRegion) ? u.liveRegion : 'Qatar';
-    _nameCtrl.text = u.name;
+    _nameCtrl.text = u.liveDisplayName.isNotEmpty ? u.liveDisplayName : u.name;
     _usernameCtrl.text = u.liveUsername.isNotEmpty ? u.liveUsername : u.handle;
-    _emailCtrl.text = u.email;
-    _phoneCtrl.text = u.phone;
+    _emailCtrl.text = u.liveEmail.isNotEmpty ? u.liveEmail : u.email;
+    _phoneCtrl.text = u.livePhone.isNotEmpty ? u.livePhone : u.phone;
     _bioCtrl.text = u.liveBio.isNotEmpty ? u.liveBio : u.bio;
-    _uploadedAvatarUrl = u.avatarUrl.isNotEmpty ? u.avatarUrl : null;
+    _uploadedAvatarUrl = u.liveAvatarUrl.isNotEmpty
+        ? u.liveAvatarUrl
+        : (u.avatarUrl.isNotEmpty ? u.avatarUrl : null);
   }
 
   @override
@@ -898,13 +900,27 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                             CircleAvatar(
                               radius: 30,
                               backgroundColor: c.accentSoft,
-                              backgroundImage: user.avatarUrl.isNotEmpty
-                                  ? NetworkImage(user.avatarUrl)
+                              backgroundImage: (user.liveAvatarUrl.isNotEmpty
+                                      ? user.liveAvatarUrl
+                                      : user.avatarUrl)
+                                  .isNotEmpty
+                                  ? NetworkImage(user.liveAvatarUrl.isNotEmpty
+                                      ? user.liveAvatarUrl
+                                      : user.avatarUrl)
                                   : null,
-                              child: user.avatarUrl.isEmpty
+                              child: (user.liveAvatarUrl.isNotEmpty
+                                      ? user.liveAvatarUrl
+                                      : user.avatarUrl)
+                                  .isEmpty
                                   ? Text(
-                                      user.name.isNotEmpty
-                                          ? user.name[0].toUpperCase()
+                                      (user.liveDisplayName.isNotEmpty
+                                              ? user.liveDisplayName
+                                              : user.name)
+                                          .isNotEmpty
+                                          ? (user.liveDisplayName.isNotEmpty
+                                                  ? user.liveDisplayName
+                                                  : user.name)[0]
+                                              .toUpperCase()
                                           : '?',
                                       style: TextStyle(
                                         color: c.accent,
@@ -923,7 +939,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                                     children: <Widget>[
                                       Flexible(
                                         child: Text(
-                                          user.name,
+                                          user.liveDisplayName.isNotEmpty
+                                              ? user.liveDisplayName
+                                              : user.name,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             color: c.textPrimary,
@@ -1033,13 +1051,27 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                           CircleAvatar(
                             radius: 28,
                             backgroundColor: c.accentSoft,
-                            backgroundImage: user.avatarUrl.isNotEmpty
-                                ? NetworkImage(user.avatarUrl)
+                            backgroundImage: (user.liveAvatarUrl.isNotEmpty
+                                    ? user.liveAvatarUrl
+                                    : user.avatarUrl)
+                                .isNotEmpty
+                                ? NetworkImage(user.liveAvatarUrl.isNotEmpty
+                                    ? user.liveAvatarUrl
+                                    : user.avatarUrl)
                                 : null,
-                            child: user.avatarUrl.isEmpty
+                            child: (user.liveAvatarUrl.isNotEmpty
+                                    ? user.liveAvatarUrl
+                                    : user.avatarUrl)
+                                .isEmpty
                                 ? Text(
-                                    user.name.isNotEmpty
-                                        ? user.name[0].toUpperCase()
+                                    (user.liveDisplayName.isNotEmpty
+                                            ? user.liveDisplayName
+                                            : user.name)
+                                        .isNotEmpty
+                                        ? (user.liveDisplayName.isNotEmpty
+                                                ? user.liveDisplayName
+                                                : user.name)[0]
+                                            .toUpperCase()
                                         : '?',
                                     style: TextStyle(
                                       color: c.accent,
@@ -1058,7 +1090,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                                   children: <Widget>[
                                     Flexible(
                                       child: Text(
-                                        user.name,
+                                        user.liveDisplayName.isNotEmpty
+                                            ? user.liveDisplayName
+                                            : user.name,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: c.textPrimary,

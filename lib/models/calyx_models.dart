@@ -496,7 +496,11 @@ class UserAccount {
     this.isAdmin = false,
     this.liveIdVerified = false,
     this.liveProfileReady = false,
+    this.liveDisplayName = '',
     this.liveUsername = '',
+    this.liveAvatarUrl = '',
+    this.liveEmail = '',
+    this.livePhone = '',
     this.liveRegion = 'Qatar',
     this.liveBio = '',
     this.friendsCount = 0,
@@ -522,7 +526,11 @@ class UserAccount {
       isAdmin: json['isAdmin'] == true,
       liveIdVerified: json['liveIdVerified'] == true,
       liveProfileReady: json['liveProfileReady'] == true,
+      liveDisplayName: json['liveDisplayName'] as String? ?? '',
       liveUsername: json['liveUsername'] as String? ?? '',
+      liveAvatarUrl: json['liveAvatarUrl'] as String? ?? '',
+      liveEmail: json['liveEmail'] as String? ?? '',
+      livePhone: json['livePhone'] as String? ?? '',
       liveRegion: json['liveRegion'] as String? ?? 'Qatar',
       liveBio: json['liveBio'] as String? ?? '',
       friendsCount: (json['friendsCount'] as num?)?.toInt() ?? 0,
@@ -547,7 +555,11 @@ class UserAccount {
   final bool isAdmin;
   final bool liveIdVerified;
   final bool liveProfileReady;
+  final String liveDisplayName;
   final String liveUsername;
+  final String liveAvatarUrl;
+  final String liveEmail;
+  final String livePhone;
   final String liveRegion;
   final String liveBio;
   final int friendsCount;

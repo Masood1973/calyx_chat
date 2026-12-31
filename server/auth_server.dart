@@ -2036,9 +2036,13 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'isAdmin': _isAdminUser(user),
     'liveIdVerified': user['liveIdVerified'] == true,
     'liveProfileReady': user['liveProfileReady'] == true,
-    'liveUsername': user['liveUsername'] ?? user['handle'] ?? '',
+    'liveDisplayName': user['liveDisplayName'] ?? '',
+    'liveUsername': user['liveUsername'] ?? '',
+    'liveAvatarUrl': user['liveAvatarUrl'] ?? '',
+    'liveEmail': user['liveEmail'] ?? '',
+    'livePhone': user['livePhone'] ?? '',
     'liveRegion': user['liveRegion'] ?? 'Qatar',
-    'liveBio': user['liveBio'] ?? user['bio'] ?? '',
+    'liveBio': user['liveBio'] ?? '',
     'friendsCount': (user['friendsCount'] as num?)?.toInt() ?? 0,
     'followersCount': (user['followersCount'] as num?)?.toInt() ?? 0,
   };
@@ -2985,24 +2989,28 @@ class _AuthStorage {
   }) {
     final Map<String, dynamic>? user = findUserById(userId);
     if (user == null) return null;
-    if (name != null && name.trim().isNotEmpty) user['name'] = name.trim();
+    if (name != null && name.trim().isNotEmpty) {
+      user['liveDisplayName'] = name.trim();
+    }
     if (liveUsername != null && liveUsername.trim().isNotEmpty) {
       String u = liveUsername.trim();
       if (!u.startsWith('@')) u = '@$u';
       user['liveUsername'] = u;
-      user['handle'] = u;
     }
-    if (email != null && email.trim().isNotEmpty) user['email'] = email.trim();
-    if (phone != null && phone.trim().isNotEmpty) user['phone'] = phone.trim();
+    if (email != null && email.trim().isNotEmpty) {
+      user['liveEmail'] = email.trim();
+    }
+    if (phone != null && phone.trim().isNotEmpty) {
+      user['livePhone'] = phone.trim();
+    }
     if (region != null && region.trim().isNotEmpty) {
       user['liveRegion'] = region.trim();
     }
     if (bio != null) {
       user['liveBio'] = bio.trim();
-      user['bio'] = bio.trim();
     }
     if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
-      user['avatarUrl'] = avatarUrl.trim();
+      user['liveAvatarUrl'] = avatarUrl.trim();
     }
     if (password != null && password.trim().length >= 4) {
       user['livePassword'] = password.trim();
@@ -3021,12 +3029,21 @@ class _AuthStorage {
     final Map<String, dynamic>? author = findUserById(uid);
     final List<String> likedBy =
         (v['likedBy'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    final String liveName = (author?['liveDisplayName'] as String? ?? '').trim();
+    final String liveHandle = (author?['liveUsername'] as String? ?? '').trim();
+    final String liveAvatar = (author?['liveAvatarUrl'] as String? ?? '').trim();
     return <String, dynamic>{
       'id': v['id'],
       'userId': uid,
-      'userName': author?['name'] ?? v['userName'] ?? 'Creator',
-      'userHandle': author?['liveUsername'] ?? author?['handle'] ?? '@creator',
-      'userAvatarUrl': author?['avatarUrl'] ?? '',
+      'userName': liveName.isNotEmpty
+          ? liveName
+          : (author?['name'] ?? v['userName'] ?? 'Creator'),
+      'userHandle': liveHandle.isNotEmpty
+          ? liveHandle
+          : (author?['handle'] ?? '@creator'),
+      'userAvatarUrl': liveAvatar.isNotEmpty
+          ? liveAvatar
+          : (author?['avatarUrl'] ?? ''),
       'title': v['title'] ?? 'Calyx Short',
       'videoUrl': v['videoUrl'] ?? '',
       'likesCount': likedBy.length,
