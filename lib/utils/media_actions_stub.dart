@@ -1,6 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 bool get supportsBrowserMediaViews => false;
+
+Future<({String name, Uint8List bytes})?> pickBrowserMediaFile({
+  String accept = 'video/*',
+}) async {
+  return null;
+}
 
 Future<bool> downloadFileUrl(String url, {String? fileName}) async {
   return false;

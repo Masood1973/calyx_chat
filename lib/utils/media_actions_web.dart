@@ -1,10 +1,84 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/material.dart';
 
 bool get supportsBrowserMediaViews => true;
+
+Future<({String name, Uint8List bytes})?> pickBrowserMediaFile({
+  String accept = 'video/*',
+}) async {
+  final Completer<({String name, Uint8List bytes})?> completer =
+      Completer<({String name, Uint8List bytes})?>();
+  try {
+    final JSObject doc = globalContext['document']! as JSObject;
+    final JSObject body = doc['body']! as JSObject;
+    final JSObject input = doc.callMethod<JSObject>(
+      'createElement'.toJS,
+      'input'.toJS,
+    );
+    input['type'] = 'file'.toJS;
+    input['accept'] = accept.toJS;
+    input['style'] = 'position:fixed;left:-9999px;top:-9999px;opacity:0;'.toJS;
+
+    void cleanup() {
+      try {
+        body.callMethod<JSAny?>('removeChild'.toJS, input);
+      } catch (_) {}
+    }
+
+    input.callMethod<JSAny?>(
+      'addEventListener'.toJS,
+      'change'.toJS,
+      ((JSObject _) {
+        Future<void>(() async {
+          try {
+            final JSObject? files = input['files'] as JSObject?;
+            final int len = (files?['length'] as JSNumber?)?.toDartInt ?? 0;
+            if (files == null || len == 0) {
+              cleanup();
+              if (!completer.isCompleted) completer.complete(null);
+              return;
+            }
+            final JSObject file =
+                files.callMethod<JSObject>('item'.toJS, 0.toJS);
+            final String name =
+                (file['name'] as JSString?)?.toDart ?? 'video.mp4';
+            final JSPromise<JSArrayBuffer> bufPromise =
+                file.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS);
+            final JSArrayBuffer jsBuf = await bufPromise.toDart;
+            final Uint8List bytes = jsBuf.toDart.asUint8List();
+            cleanup();
+            if (!completer.isCompleted) {
+              completer.complete((name: name, bytes: bytes));
+            }
+          } catch (_) {
+            cleanup();
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        });
+      }).toJS,
+    );
+
+    input.callMethod<JSAny?>(
+      'addEventListener'.toJS,
+      'cancel'.toJS,
+      ((JSObject _) {
+        cleanup();
+        if (!completer.isCompleted) completer.complete(null);
+      }).toJS,
+    );
+
+    body.callMethod<JSAny?>('appendChild'.toJS, input);
+    input.callMethod<JSAny?>('click'.toJS);
+  } catch (_) {
+    if (!completer.isCompleted) completer.complete(null);
+  }
+  return completer.future;
+}
 
 final Map<String, JSObject> _registeredVideos = <String, JSObject>{};
 final Set<String> _registeredViewIds = <String>{};

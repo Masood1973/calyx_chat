@@ -4,11 +4,13 @@ import 'dart:typed_data';
 
 import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
 import '../theme/calyx_theme.dart';
+import '../utils/media_actions.dart';
 import 'live_room_screen.dart';
 
 Future<void> openCalyxLiveHub(BuildContext context, CalyxStore store) async {
@@ -198,46 +200,65 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   }
 
   Future<void> _uploadShortVideo() async {
-    FilePickerResult? res;
-    try {
-      res = await FilePicker.platform.pickFiles(
-        type: FileType.video,
-        withData: true,
-      );
-    } catch (_) {
+    String fileName = 'video.mp4';
+    String ext = 'mp4';
+    Uint8List? bytes;
+
+    if (kIsWeb) {
+      final ({String name, Uint8List bytes})? picked =
+          await pickBrowserMediaFile(accept: 'video/*');
+      if (picked == null) return;
+      fileName = picked.name;
+      bytes = picked.bytes;
+      final int dot = fileName.lastIndexOf('.');
+      if (dot != -1 && dot < fileName.length - 1) {
+        ext = fileName.substring(dot + 1).toLowerCase();
+      }
+    } else {
+      FilePickerResult? res;
       try {
         res = await FilePicker.platform.pickFiles(
-          type: FileType.any,
+          type: FileType.video,
           withData: true,
         );
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not open video picker: $e')),
+      } catch (_) {
+        try {
+          res = await FilePicker.platform.pickFiles(
+            type: FileType.any,
+            withData: true,
           );
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not open video picker: $e')),
+            );
+          }
+          return;
         }
-        return;
+      }
+      if (res == null || res.files.isEmpty) return;
+      final PlatformFile file = res.files.first;
+      fileName = file.name;
+      ext = (file.extension ?? 'mp4').toLowerCase();
+      bytes = file.bytes;
+      if ((bytes == null || bytes.isEmpty) && file.readStream != null) {
+        try {
+          final BytesBuilder bb = BytesBuilder(copy: false);
+          await for (final List<int> chunk in file.readStream!) {
+            bb.add(chunk);
+          }
+          bytes = bb.takeBytes();
+        } catch (_) {}
+      }
+      if ((bytes == null || bytes.isEmpty) &&
+          file.path != null &&
+          file.path!.isNotEmpty) {
+        try {
+          bytes = await XFile(file.path!).readAsBytes();
+        } catch (_) {}
       }
     }
-    if (res == null || res.files.isEmpty) return;
-    final PlatformFile file = res.files.first;
-    Uint8List? bytes = file.bytes;
-    if ((bytes == null || bytes.isEmpty) && file.readStream != null) {
-      try {
-        final BytesBuilder bb = BytesBuilder(copy: false);
-        await for (final List<int> chunk in file.readStream!) {
-          bb.add(chunk);
-        }
-        bytes = bb.takeBytes();
-      } catch (_) {}
-    }
-    if ((bytes == null || bytes.isEmpty) &&
-        file.path != null &&
-        file.path!.isNotEmpty) {
-      try {
-        bytes = await XFile(file.path!).readAsBytes();
-      } catch (_) {}
-    }
+
     if (bytes == null || bytes.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -265,7 +286,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     }
 
     final TextEditingController titleCtrl = TextEditingController(
-      text: file.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
+      text: fileName.replaceAll(RegExp(r'\.[^.]+$'), ''),
     );
     if (!mounted) return;
     final bool? confirmed = await showDialog<bool>(
@@ -301,12 +322,11 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     setState(() => _busy = true);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Uploading ${file.name}...')),
+        SnackBar(content: Text('Uploading $fileName...')),
       );
     }
-    final String ext = (file.extension ?? 'mp4').toLowerCase();
     final String? url = await widget.store.uploadLiveMedia(
-      fileName: file.name,
+      fileName: fileName,
       bytes: bytes,
       mimeType: 'video/$ext',
     );
