@@ -2160,9 +2160,22 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   void _showLiveSettingsSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
+    const List<Map<String, String>> layoutOptions = <Map<String, String>>[
+      <String, String>{'id': 'stage', 'label': 'Full Screen'},
+      <String, String>{'id': 'fluid_panel', 'label': 'Fluid Panel'},
+      <String, String>{'id': 'fluid_grid', 'label': 'Fluid Grid'},
+      <String, String>{'id': 'nine_seat', 'label': 'Fixed Grid'},
+      <String, String>{'id': 'big_screen', 'label': 'Fixed Panel'},
+      <String, String>{'id': 'side_by_side', 'label': 'Side by Side'},
+      <String, String>{'id': 'spotlight', 'label': 'Spotlight'},
+      <String, String>{'id': 'roundtable_1', 'label': 'Roundtable I'},
+      <String, String>{'id': 'roundtable_2', 'label': 'Roundtable II'},
+      <String, String>{'id': 'pk', 'label': 'PK Match'},
+    ];
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2175,7 +2188,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Live Settings',
+                  'Layout & Live Settings',
                   style: TextStyle(
                     color: c.textPrimary,
                     fontSize: 16,
@@ -2184,55 +2197,79 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Stage Layout',
+                  'Layout',
                   style: TextStyle(
                     color: c.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    ChoiceChip(
-                      label: const Text('Solo Live'),
-                      avatar: const Icon(Icons.person_rounded, size: 16),
-                      selected: room.layout == 'stage',
-                      onSelected: (_) {
-                        widget.store.updateLiveMode(layout: 'stage');
+                const SizedBox(height: 10),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 4,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 0.66,
+                  ),
+                  itemCount: layoutOptions.length,
+                  itemBuilder: (BuildContext _, int i) {
+                    final String id = layoutOptions[i]['id']!;
+                    final String label = layoutOptions[i]['label']!;
+                    final bool selected = room.layout == id;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        widget.store.updateLiveMode(layout: id);
                         Navigator.of(ctx).pop();
                       },
-                    ),
-                    ChoiceChip(
-                      label: const Text('9-Seat Grid'),
-                      avatar: const Icon(Icons.grid_view_rounded, size: 16),
-                      selected: room.layout == 'nine_seat',
-                      onSelected: (_) {
-                        widget.store.updateLiveMode(layout: 'nine_seat');
-                        Navigator.of(ctx).pop();
-                      },
-                    ),
-                    ChoiceChip(
-                      label: const Text('Guest Mode (Big Screen)'),
-                      avatar: const Icon(Icons.featured_video_rounded, size: 16),
-                      selected: room.layout == 'big_screen',
-                      onSelected: (_) {
-                        widget.store.updateLiveMode(layout: 'big_screen');
-                        Navigator.of(ctx).pop();
-                      },
-                    ),
-                    ChoiceChip(
-                      label: const Text('PK Match'),
-                      avatar: const Icon(Icons.bolt_rounded, size: 16),
-                      selected: room.layout == 'pk',
-                      onSelected: (_) {
-                        widget.store.updateLiveMode(layout: 'pk');
-                        Navigator.of(ctx).pop();
-                      },
-                    ),
-                  ],
+                      child: Column(
+                        children: <Widget>[
+                          Expanded(
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(
+                                color: c.canvas,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: selected ? c.accent : c.cardBorder,
+                                  width: selected ? 2.2 : 1,
+                                ),
+                              ),
+                              child: CustomPaint(
+                                painter: _LayoutThumbPainter(
+                                  layoutId: id,
+                                  fillColor: selected
+                                      ? c.accent.withValues(alpha: 0.35)
+                                      : c.textSecondary.withValues(alpha: 0.25),
+                                  highlightColor: selected
+                                      ? c.accent
+                                      : c.textSecondary.withValues(alpha: 0.42),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: selected ? c.accent : c.textPrimary,
+                              fontSize: 10.5,
+                              fontWeight: selected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 14),
                 Text(
@@ -4073,6 +4110,242 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     CalyxColors c,
   ) {
     final bool isVoiceMode = room.mode == 'voice';
+    Widget tileFor(
+      LiveSeat s, {
+      bool compact = true,
+      bool isBig = false,
+      String? labelOverride,
+      Color? accentColor,
+    }) {
+      return _SeatTile(
+        seat: s,
+        labelOverride: labelOverride,
+        accent: accentColor ?? c.accent,
+        compact: compact,
+        isBigScreen: isBig,
+        isCircle: isVoiceMode,
+        isHostSeat: s.user?.id == room.hostId,
+        videoRenderer: s.user == null
+            ? null
+            : widget.store.liveVideoRendererFor(s.user!.id),
+        mirrorVideo: s.user?.id == myId,
+        onTap: () => _onSeatTap(room, s, isHost, myId),
+      );
+    }
+
+    final LiveSeat mainHostSeat = room.seats.firstWhere(
+      (LiveSeat s) => s.user?.id == room.hostId,
+      orElse: () => room.seats.isNotEmpty
+          ? room.seats.first
+          : const LiveSeat(index: 0),
+    );
+    final List<LiveSeat> otherSeats = room.seats
+        .where((LiveSeat s) => s.index != mainHostSeat.index)
+        .toList();
+
+    if (room.layout == 'fluid_panel') {
+      final List<LiveSeat> pipSeats = otherSeats.take(2).toList();
+      return Stack(
+        children: <Widget>[
+          Positioned.fill(child: tileFor(mainHostSeat, compact: false, isBig: true)),
+          Positioned(
+            right: 8,
+            bottom: 8,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: pipSeats.map((LiveSeat s) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SizedBox(
+                    width: 82,
+                    height: 82,
+                    child: tileFor(s, compact: true),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (room.layout == 'fluid_grid') {
+      final LiveSeat? rightTop = otherSeats.isNotEmpty ? otherSeats[0] : null;
+      final LiveSeat? rightBottom = otherSeats.length > 1 ? otherSeats[1] : null;
+      return Row(
+        children: <Widget>[
+          Expanded(
+            flex: 5,
+            child: tileFor(mainHostSeat, compact: false, isBig: true),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 4,
+            child: Column(
+              children: <Widget>[
+                Expanded(
+                  child: tileFor(rightTop ?? const LiveSeat(index: 1)),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: tileFor(rightBottom ?? const LiveSeat(index: 2)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (room.layout == 'side_by_side') {
+      final LiveSeat secondTop =
+          otherSeats.isNotEmpty ? otherSeats.first : const LiveSeat(index: 1);
+      final List<LiveSeat> bottomGrid = otherSeats.skip(1).take(8).toList();
+      return Column(
+        children: <Widget>[
+          Expanded(
+            flex: 5,
+            child: Row(
+              children: <Widget>[
+                Expanded(child: tileFor(mainHostSeat, compact: false, isBig: true)),
+                const SizedBox(width: 6),
+                Expanded(child: tileFor(secondTop, compact: false, isBig: true)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            flex: 5,
+            child: GridView.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                childAspectRatio: 1.0,
+              ),
+              itemCount: bottomGrid.length,
+              itemBuilder: (BuildContext _, int i) => tileFor(bottomGrid[i]),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (room.layout == 'spotlight') {
+      final List<LiveSeat> bottomGrid = otherSeats.take(8).toList();
+      return Column(
+        children: <Widget>[
+          Expanded(
+            flex: 5,
+            child: tileFor(mainHostSeat, compact: false, isBig: true),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            flex: 5,
+            child: GridView.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                childAspectRatio: 1.0,
+              ),
+              itemCount: bottomGrid.length,
+              itemBuilder: (BuildContext _, int i) => tileFor(bottomGrid[i]),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (room.layout == 'roundtable_1' || room.layout == 'roundtable_2') {
+      final List<LiveSeat> leftCol = otherSeats.take(4).toList();
+      final List<LiveSeat> rightCol = otherSeats.skip(4).take(4).toList();
+      if (room.layout == 'roundtable_1') {
+        return Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: tileFor(mainHostSeat, compact: false, isBig: true),
+            ),
+            Positioned(
+              left: 6,
+              top: 6,
+              bottom: 6,
+              width: 72,
+              child: Column(
+                children: leftCol
+                    .map(
+                      (LiveSeat s) => Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: tileFor(s),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+            Positioned(
+              right: 6,
+              top: 6,
+              bottom: 6,
+              width: 72,
+              child: Column(
+                children: rightCol
+                    .map(
+                      (LiveSeat s) => Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: tileFor(s),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ],
+        );
+      }
+      return Row(
+        children: <Widget>[
+          SizedBox(
+            width: 74,
+            child: Column(
+              children: leftCol
+                  .map(
+                    (LiveSeat s) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: tileFor(s),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: tileFor(mainHostSeat, compact: false, isBig: true),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 74,
+            child: Column(
+              children: rightCol
+                  .map(
+                    (LiveSeat s) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: tileFor(s),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ],
+      );
+    }
+
     if (room.layout == 'pk') {
       final List<LiveSeat> occupied =
           room.seats.where((LiveSeat s) => s.user != null).toList();
@@ -5195,4 +5468,117 @@ class _GiftStagePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GiftStagePainter oldDelegate) =>
       oldDelegate.t != t || oldDelegate.emoji != emoji || oldDelegate.fx != fx;
+}
+
+class _LayoutThumbPainter extends CustomPainter {
+  const _LayoutThumbPainter({
+    required this.layoutId,
+    required this.fillColor,
+    required this.highlightColor,
+  });
+
+  final String layoutId;
+  final Color fillColor;
+  final Color highlightColor;
+
+  void _box(Canvas canvas, double l, double t, double w, double h, Paint p) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(l, t, w, h), const Radius.circular(3)),
+      p,
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final Paint p1 = Paint()..color = fillColor;
+    final Paint p2 = Paint()..color = highlightColor;
+    const double g = 2.5;
+
+    switch (layoutId) {
+      case 'stage':
+        _box(canvas, 0, 0, w, h, p1);
+      case 'fluid_panel':
+        _box(canvas, 0, 0, w, h, p1);
+        final double pw = w * 0.30;
+        final double ph = h * 0.22;
+        _box(canvas, w - pw - 2, h - ph * 2 - 4, pw, ph, p2);
+        _box(canvas, w - pw - 2, h - ph - 2, pw, ph, p2);
+      case 'fluid_grid':
+        final double lw = (w - g) * 0.54;
+        final double rw = w - lw - g;
+        final double rh = (h - g) / 2;
+        _box(canvas, 0, 0, lw, h, p1);
+        _box(canvas, lw + g, 0, rw, rh, p1);
+        _box(canvas, lw + g, rh + g, rw, rh, p1);
+      case 'nine_seat':
+        final double cw = (w - g * 2) / 3;
+        final double ch = (h * 0.72 - g * 2) / 3;
+        final double topOff = (h - (ch * 3 + g * 2)) / 2;
+        for (int r = 0; r < 3; r++) {
+          for (int c = 0; c < 3; c++) {
+            _box(canvas, c * (cw + g), topOff + r * (ch + g), cw, ch, p1);
+          }
+        }
+      case 'big_screen':
+        final double lw = (w - g) * 0.65;
+        final double rw = w - lw - g;
+        final double rh = (h - g * 2) / 3;
+        _box(canvas, 0, 0, lw, h, p1);
+        for (int r = 0; r < 3; r++) {
+          _box(canvas, lw + g, r * (rh + g), rw, rh, p1);
+        }
+      case 'side_by_side':
+        final double tw = (w - g) / 2;
+        final double th = h * 0.34;
+        _box(canvas, 0, 2, tw, th, p1);
+        _box(canvas, tw + g, 2, tw, th, p1);
+        final double cw = (w - g * 3) / 4;
+        final double ch = (h * 0.38 - g) / 2;
+        for (int r = 0; r < 2; r++) {
+          for (int c = 0; c < 4; c++) {
+            _box(canvas, c * (cw + g), th + 6 + r * (ch + g), cw, ch, p1);
+          }
+        }
+      case 'spotlight':
+        final double th = h * 0.32;
+        _box(canvas, 0, 2, w, th, p1);
+        final double cw = (w - g * 3) / 4;
+        final double ch = (h * 0.38 - g) / 2;
+        for (int r = 0; r < 2; r++) {
+          for (int c = 0; c < 4; c++) {
+            _box(canvas, c * (cw + g), th + 6 + r * (ch + g), cw, ch, p1);
+          }
+        }
+      case 'roundtable_1':
+        _box(canvas, 0, 0, w, h, p1);
+        final double sw = w * 0.22;
+        final double sh = (h * 0.72 - g * 3) / 4;
+        final double topOff = (h - (sh * 4 + g * 3)) / 2;
+        for (int r = 0; r < 4; r++) {
+          _box(canvas, 2, topOff + r * (sh + g), sw, sh, p2);
+          _box(canvas, w - sw - 2, topOff + r * (sh + g), sw, sh, p2);
+        }
+      case 'roundtable_2':
+        final double sw = w * 0.24;
+        final double cw = w - sw * 2 - g * 2;
+        final double sh = (h * 0.72 - g * 3) / 4;
+        final double topOff = (h - (sh * 4 + g * 3)) / 2;
+        _box(canvas, sw + g, topOff, cw, h - topOff * 2, p1);
+        for (int r = 0; r < 4; r++) {
+          _box(canvas, 0, topOff + r * (sh + g), sw, sh, p1);
+          _box(canvas, w - sw, topOff + r * (sh + g), sw, sh, p1);
+        }
+      case 'pk':
+      default:
+        final double tw = (w - g) / 2;
+        _box(canvas, 0, h * 0.15, tw, h * 0.7, p1);
+        _box(canvas, tw + g, h * 0.15, tw, h * 0.7, p2);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LayoutThumbPainter oldDelegate) =>
+      oldDelegate.layoutId != layoutId || oldDelegate.fillColor != fillColor;
 }

@@ -2777,7 +2777,18 @@ class _AuthStorage {
       room['mode'] = mode;
     }
     if (layout != null &&
-        <String>{'stage', 'nine_seat', 'big_screen', 'pk'}.contains(layout)) {
+        <String>{
+          'stage',
+          'nine_seat',
+          'big_screen',
+          'pk',
+          'fluid_panel',
+          'fluid_grid',
+          'side_by_side',
+          'spotlight',
+          'roundtable_1',
+          'roundtable_2',
+        }.contains(layout)) {
       room['layout'] = layout;
       final Map<String, dynamic> pk = room['pk'] as Map<String, dynamic>;
       if (layout == 'pk') {
