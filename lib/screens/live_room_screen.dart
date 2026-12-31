@@ -4072,6 +4072,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     String myId,
     CalyxColors c,
   ) {
+    final bool isVoiceMode = room.mode == 'voice';
     if (room.layout == 'pk') {
       final List<LiveSeat> occupied =
           room.seats.where((LiveSeat s) => s.user != null).toList();
@@ -4084,6 +4085,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: left ?? const LiveSeat(index: 0),
               labelOverride: room.pk.leftName,
               accent: c.accent,
+              isCircle: isVoiceMode,
               videoRenderer: left?.user == null
                   ? null
                   : widget.store.liveVideoRendererFor(left!.user!.id),
@@ -4099,6 +4101,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: right ?? const LiveSeat(index: 1),
               labelOverride: room.pk.rightName,
               accent: Colors.pinkAccent,
+              isCircle: isVoiceMode,
               videoRenderer: right?.user == null
                   ? null
                   : widget.store.liveVideoRendererFor(right!.user!.id),
@@ -4137,6 +4140,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: mainSeat,
               accent: c.accent,
               isBigScreen: true,
+              isCircle: isVoiceMode,
               videoRenderer: mainSeat.user == null
                   ? null
                   : widget.store.liveVideoRendererFor(mainSeat.user!.id),
@@ -4158,6 +4162,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     seat: s,
                     accent: c.accent,
                     compact: true,
+                    isCircle: isVoiceMode,
                     videoRenderer: s.user == null
                         ? null
                         : widget.store.liveVideoRendererFor(s.user!.id),
@@ -4337,7 +4342,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           crossAxisCount: 2,
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          childAspectRatio: 1.05,
+          childAspectRatio: 1.0,
         ),
         itemCount: occupied.length,
         itemBuilder: (BuildContext _, int idx) {
@@ -4345,6 +4350,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           return _SeatTile(
             seat: s,
             accent: c.accent,
+            isCircle: isVoiceMode,
             isHostSeat: s.user?.id == room.hostId,
             videoRenderer: s.user == null
                 ? null
@@ -4362,7 +4368,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         crossAxisCount: 3,
         mainAxisSpacing: 6,
         crossAxisSpacing: 6,
-        childAspectRatio: 0.96,
+        childAspectRatio: 1.0,
       ),
       itemCount: room.seats.length,
       itemBuilder: (BuildContext _, int idx) {
@@ -4371,6 +4377,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           seat: s,
           accent: c.accent,
           compact: true,
+          isCircle: isVoiceMode,
           isHostSeat: s.user?.id == room.hostId,
           videoRenderer: s.user == null
               ? null
@@ -4422,6 +4429,7 @@ class _SeatTile extends StatelessWidget {
     this.isBigScreen = false,
     this.compact = false,
     this.isHostSeat = false,
+    this.isCircle = false,
     this.videoRenderer,
     this.mirrorVideo = false,
   });
@@ -4433,6 +4441,7 @@ class _SeatTile extends StatelessWidget {
   final bool isBigScreen;
   final bool compact;
   final bool isHostSeat;
+  final bool isCircle;
   final RTCVideoRenderer? videoRenderer;
   final bool mirrorVideo;
 
@@ -4441,16 +4450,20 @@ class _SeatTile extends StatelessWidget {
     final CalyxColors c = context.calyx;
     final UserAccount? user = seat.user;
     final bool hasLiveVideo = seat.videoOn && videoRenderer != null;
-    return InkWell(
+    final Widget tileContent = InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      customBorder: isCircle ? const CircleBorder() : null,
+      borderRadius: isCircle ? null : BorderRadius.circular(12),
       child: Container(
-        padding: hasLiveVideo ? EdgeInsets.zero : const EdgeInsets.all(6),
+        padding: hasLiveVideo
+            ? EdgeInsets.zero
+            : EdgeInsets.all(isCircle ? 4 : 6),
         decoration: BoxDecoration(
           color: user != null
               ? accent.withValues(alpha: 0.16)
               : c.surface.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(12),
+          shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: isCircle ? null : BorderRadius.circular(12),
           border: Border.all(
             color: user != null ? accent : c.cardBorder,
             width: isBigScreen ? 2 : 1,
@@ -4463,9 +4476,9 @@ class _SeatTile extends StatelessWidget {
                   Icon(
                     seat.locked ? Icons.lock_rounded : Icons.add_rounded,
                     color: c.textSecondary,
-                    size: compact ? 24 : 30,
+                    size: compact ? 22 : 28,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Text(
                     seat.locked
                         ? 'Locked'
@@ -4474,47 +4487,74 @@ class _SeatTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: c.textSecondary,
-                      fontSize: compact ? 11 : 12,
+                      fontSize: compact ? 10.5 : 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               )
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(11),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    if (hasLiveVideo)
-                      RTCVideoView(
-                        videoRenderer!,
-                        mirror: mirrorVideo,
-                        objectFit:
-                            RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                      ),
-                    if (isHostSeat)
-                      Positioned(
-                        left: 6,
-                        top: 6,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: const Text(
-                            'Host',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
+            : (isCircle
+                ? ClipOval(
+                    child: _buildOccupiedStack(c, user, hasLiveVideo),
+                  )
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: _buildOccupiedStack(c, user, hasLiveVideo),
+                  )),
+      ),
+    );
+    if (isCircle) {
+      return Center(
+        child: AspectRatio(
+          aspectRatio: 1.0,
+          child: tileContent,
+        ),
+      );
+    }
+    return tileContent;
+  }
+
+  Widget _buildOccupiedStack(
+    CalyxColors c,
+    UserAccount user,
+    bool hasLiveVideo,
+  ) {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        if (hasLiveVideo)
+          RTCVideoView(
+            videoRenderer!,
+            mirror: mirrorVideo,
+            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+          ),
+        if (isHostSeat)
+          Positioned(
+            left: isCircle ? 0 : 6,
+            right: isCircle ? 0 : null,
+            top: isCircle ? 4 : 6,
+            child: Align(
+              alignment: isCircle ? Alignment.topCenter : Alignment.topLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 5,
+                  vertical: 1.5,
+                ),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: const Text(
+                  'Host',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
                     if (hasLiveVideo)
                       Positioned(
                         left: 4,
@@ -4639,10 +4679,7 @@ class _SeatTile extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-            ),
-      ),
-    );
+              );
   }
 }
 
