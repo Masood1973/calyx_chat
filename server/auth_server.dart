@@ -1284,6 +1284,16 @@ Future<bool> _tryServeStaticWeb(HttpResponse response, String reqPath) async {
 
   response.statusCode = HttpStatus.ok;
   response.headers.contentType = _contentTypeFor(rel);
+  final String lowerRel = rel.toLowerCase();
+  if (lowerRel.endsWith('.html') ||
+      lowerRel.endsWith('.js') ||
+      lowerRel.endsWith('.mjs') ||
+      lowerRel.endsWith('.json')) {
+    response.headers.set(
+      HttpHeaders.cacheControlHeader,
+      'no-cache, no-store, must-revalidate',
+    );
+  }
   await response.addStream(file.openRead());
   await response.close();
   return true;
