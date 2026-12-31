@@ -26,6 +26,7 @@ Future<void> main(List<String> args) async {
     conversationsFile: File('${dataDir.path}/conversations.json'),
     channelsFile: File('${dataDir.path}/channels.json'),
   );
+  await storage.loadFromCloud();
   final _WsHub wsHub = _WsHub();
 
   HttpServer server;
@@ -1702,28 +1703,92 @@ class _AuthStorage {
     }
   }
 
+  Future<void> loadFromCloud() async {
+    final _FirestoreSync cloud = _FirestoreSync.instance;
+    if (!cloud.enabled) {
+      return;
+    }
+
+    final dynamic usersData = await cloud.loadDoc('users');
+    if (usersData is List) {
+      _users
+        ..clear()
+        ..addAll(usersData.whereType<Map<String, dynamic>>());
+      usersFile.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert(_users),
+      );
+    }
+
+    final dynamic sessionsData = await cloud.loadDoc('sessions');
+    if (sessionsData is Map) {
+      _sessions.clear();
+      sessionsData.forEach((dynamic k, dynamic v) {
+        if (k is String && v is String) {
+          _sessions[k] = v;
+        }
+      });
+      sessionsFile.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert(_sessions),
+      );
+    }
+
+    final dynamic convData = await cloud.loadDoc('conversations');
+    if (convData is List) {
+      _conversations
+        ..clear()
+        ..addAll(convData.whereType<Map<String, dynamic>>());
+      conversationsFile.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert(_conversations),
+      );
+    }
+
+    final dynamic channelsData = await cloud.loadDoc('channels');
+    if (channelsData is List) {
+      const Set<String> dummyIds = <String>{
+        'ch_general',
+        'ch_botany',
+        'ch_announcements',
+      };
+      _channels.clear();
+      for (final dynamic item in channelsData) {
+        if (item is Map<String, dynamic> && !dummyIds.contains(item['id'])) {
+          _channels.add(item);
+        }
+      }
+      channelsFile.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert(_channels),
+      );
+    }
+  }
+
   void _persistUsers() {
-    usersFile.writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(_users),
-    );
+    final String jsonStr = const JsonEncoder.withIndent('  ').convert(_users);
+    usersFile.writeAsStringSync(jsonStr);
+    _FirestoreSync.instance.saveDoc('users', jsonStr);
   }
 
   void _persistSessions() {
-    sessionsFile.writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(_sessions),
-    );
+    final String jsonStr = const JsonEncoder.withIndent(
+      '  ',
+    ).convert(_sessions);
+    sessionsFile.writeAsStringSync(jsonStr);
+    _FirestoreSync.instance.saveDoc('sessions', jsonStr);
   }
 
   void _persistConversations() {
-    conversationsFile.writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(_conversations),
-    );
+    final String jsonStr = const JsonEncoder.withIndent(
+      '  ',
+    ).convert(_conversations);
+    conversationsFile.writeAsStringSync(jsonStr);
+    _FirestoreSync.instance.saveDoc('conversations', jsonStr);
   }
 
   void _persistChannels() {
-    channelsFile.writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(_channels),
-    );
+    final String jsonStr = const JsonEncoder.withIndent(
+      '  ',
+    ).convert(_channels);
+    channelsFile.writeAsStringSync(jsonStr);
+    _FirestoreSync.instance.saveDoc('channels', jsonStr);
   }
 
   List<Map<String, dynamic>> getChannels() => _channels;
@@ -2202,4 +2267,128 @@ List<int> _sha256Bytes(List<int> input) {
   outView.setUint32(24, h6, Endian.big);
   outView.setUint32(28, h7, Endian.big);
   return out;
+}
+
+class _FirestoreSync {
+  _FirestoreSync._()
+      : project = (Platform.environment['FIRESTORE_PROJECT'] ?? '').trim(),
+        database =
+            (Platform.environment['FIRESTORE_DB'] ?? '(default)').trim();
+
+  static final _FirestoreSync instance = _FirestoreSync._();
+
+  final String project;
+  final String database;
+  final HttpClient _client = HttpClient();
+  final Map<String, Future<void>> _writeQueues = <String, Future<void>>{};
+
+  String? _cachedToken;
+  DateTime _tokenExpiry = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get enabled => project.isNotEmpty;
+
+  String _docUrl(String docId) =>
+      'https://firestore.googleapis.com/v1/projects/$project/databases/$database/documents/calyx_state/$docId';
+
+  Future<String?> _getAccessToken() async {
+    if (_cachedToken != null &&
+        DateTime.now().isBefore(_tokenExpiry.subtract(const Duration(minutes: 2)))) {
+      return _cachedToken;
+    }
+    try {
+      final Uri uri = Uri.parse(
+        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
+      );
+      final HttpClientRequest req = await _client.getUrl(uri);
+      req.headers.set('Metadata-Flavor', 'Google');
+      final HttpClientResponse res = await req.close();
+      final String body = await utf8.decodeStream(res);
+      if (res.statusCode == 200) {
+        final dynamic decoded = jsonDecode(body);
+        if (decoded is Map && decoded['access_token'] is String) {
+          _cachedToken = decoded['access_token'] as String;
+          final int expiresIn = (decoded['expires_in'] as num?)?.toInt() ?? 3600;
+          _tokenExpiry = DateTime.now().add(Duration(seconds: expiresIn));
+          return _cachedToken;
+        }
+      } else {
+        stderr.writeln('[Firestore] Metadata token HTTP ${res.statusCode}: $body');
+      }
+    } catch (e) {
+      stderr.writeln('[Firestore] Metadata token error: $e');
+    }
+    return null;
+  }
+
+  Future<dynamic> loadDoc(String docId) async {
+    if (!enabled) {
+      return null;
+    }
+    final String? token = await _getAccessToken();
+    if (token == null) {
+      return null;
+    }
+    try {
+      final HttpClientRequest req = await _client.getUrl(Uri.parse(_docUrl(docId)));
+      req.headers.set('Authorization', 'Bearer $token');
+      final HttpClientResponse res = await req.close();
+      final String body = await utf8.decodeStream(res);
+      if (res.statusCode == 404) {
+        return null;
+      }
+      if (res.statusCode != 200) {
+        stderr.writeln('[Firestore] Load $docId HTTP ${res.statusCode}: $body');
+        return null;
+      }
+      final dynamic decoded = jsonDecode(body);
+      if (decoded is Map) {
+        final dynamic fields = decoded['fields'];
+        if (fields is Map && fields['json'] is Map) {
+          final dynamic val = fields['json']['stringValue'];
+          if (val is String && val.isNotEmpty) {
+            return jsonDecode(val);
+          }
+        }
+      }
+    } catch (e) {
+      stderr.writeln('[Firestore] Load $docId error: $e');
+    }
+    return null;
+  }
+
+  void saveDoc(String docId, String jsonPayload) {
+    if (!enabled) {
+      return;
+    }
+    final Future<void> prev = _writeQueues[docId] ?? Future<void>.value();
+    _writeQueues[docId] = prev.then((_) => _writeDoc(docId, jsonPayload)).catchError((Object e) {
+      stderr.writeln('[Firestore] Save $docId queue error: $e');
+    });
+  }
+
+  Future<void> _writeDoc(String docId, String jsonPayload) async {
+    final String? token = await _getAccessToken();
+    if (token == null) {
+      return;
+    }
+    try {
+      final HttpClientRequest req = await _client.patchUrl(Uri.parse(_docUrl(docId)));
+      req.headers.set('Authorization', 'Bearer $token');
+      req.headers.contentType = ContentType.json;
+      req.write(
+        jsonEncode(<String, dynamic>{
+          'fields': <String, dynamic>{
+            'json': <String, dynamic>{'stringValue': jsonPayload},
+          },
+        }),
+      );
+      final HttpClientResponse res = await req.close();
+      final String body = await utf8.decodeStream(res);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        stderr.writeln('[Firestore] Save $docId HTTP ${res.statusCode}: $body');
+      }
+    } catch (e) {
+      stderr.writeln('[Firestore] Save $docId error: $e');
+    }
+  }
 }
