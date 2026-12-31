@@ -2016,10 +2016,8 @@ class CalyxStore extends ChangeNotifier {
     try {
       await _loungeAudio?.leave();
       _loungeAudio = LoungeAudioService(
-        chatService: _chatService,
-        authToken: token,
+        store: this,
         myUserId: myId,
-        onStateChanged: notifyListeners,
       );
       final List<String> ids = room.seats
           .where((LiveSeat s) => s.user != null)
