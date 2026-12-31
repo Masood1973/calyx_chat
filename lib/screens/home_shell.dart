@@ -176,39 +176,34 @@ class _MobileShellState extends State<_MobileShell> {
     _navIndexNotifier = ValueNotifier<int>(_lastSectionIndex);
     _pageController = PageController(initialPage: _lastSectionIndex);
     _navScrollController = ScrollController();
+    _pageController.addListener(_syncNavScrollWithPage);
     widget.store.addListener(_handleStoreChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _syncNavScrollToIndex(_lastSectionIndex, animate: false);
+      _syncNavScrollWithPage();
     });
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_handleStoreChange);
+    _pageController.removeListener(_syncNavScrollWithPage);
     _pageController.dispose();
     _navScrollController.dispose();
     _navIndexNotifier.dispose();
     super.dispose();
   }
 
-  void _syncNavScrollToIndex(int idx, {bool animate = true}) {
+  void _syncNavScrollWithPage() {
     if (!mounted || !_navScrollController.hasClients) return;
     final double maxScroll = _navScrollController.position.maxScrollExtent;
     if (maxScroll <= 0) return;
-    // Always show 4 full tabs:
-    // Page 0 (Home)           -> [Home, Chats, Calls, Channels] (window 0)
-    // Page 1 (Chats)          -> [Chats, Calls, Channels, Settings] (window 1)
-    // Pages 2..5 (Calls..Prof)-> [Calls, Channels, Settings, Profile] (window 2)
-    final int windowStart = idx.clamp(0, 2);
-    final double targetOffset = (windowStart / 2.0) * maxScroll;
-    if ((_navScrollController.offset - targetOffset).abs() <= 1.0) return;
-    if (animate) {
-      _navScrollController.animateTo(
-        targetOffset.clamp(0.0, maxScroll),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-      );
-    } else {
+    final double page = _pageController.hasClients
+        ? (_pageController.page ?? _lastSectionIndex.toDouble())
+        : _lastSectionIndex.toDouble();
+    // Glide 1:1 with finger between Home (0) -> Chats (1) -> Calls (2),
+    // and stay completely still on Calls (2) -> Channels (3) -> Settings (4) -> Profile (5).
+    final double targetOffset = (page.clamp(0.0, 2.0) / 2.0) * maxScroll;
+    if ((_navScrollController.offset - targetOffset).abs() > 0.5) {
       _navScrollController.jumpTo(targetOffset.clamp(0.0, maxScroll));
     }
   }
@@ -219,7 +214,6 @@ class _MobileShellState extends State<_MobileShell> {
     if (target != _lastSectionIndex && _pageController.hasClients) {
       _lastSectionIndex = target;
       _navIndexNotifier.value = target;
-      _syncNavScrollToIndex(target);
       _programmaticScroll = true;
       _pageController
           .animateToPage(
@@ -236,7 +230,6 @@ class _MobileShellState extends State<_MobileShell> {
   void _selectTab(int idx) {
     _lastSectionIndex = idx;
     _navIndexNotifier.value = idx;
-    _syncNavScrollToIndex(idx);
     widget.store.setSection(_indexToSection(idx));
     if (_pageController.hasClients) {
       _programmaticScroll = true;
@@ -278,7 +271,6 @@ class _MobileShellState extends State<_MobileShell> {
                     if (_lastSectionIndex != settledIdx) {
                       _lastSectionIndex = settledIdx;
                       _navIndexNotifier.value = settledIdx;
-                      _syncNavScrollToIndex(settledIdx);
                     }
                     final AppSection settled = _indexToSection(settledIdx);
                     if (widget.store.activeSection != settled) {
