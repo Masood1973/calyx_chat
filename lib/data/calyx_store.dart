@@ -795,6 +795,9 @@ class CalyxStore extends ChangeNotifier {
         }
       },
       onUserUpdated: (UserAccount u) {
+        if (u.id == _currentUser?.id) {
+          _currentUser = u;
+        }
         final String avatar = _resolveAvatarFor(u);
         _contacts = _contacts
             .map(
@@ -2128,7 +2131,35 @@ class CalyxStore extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> sendLiveGift({
+  int get currentCoins => _currentUser?.coins ?? 500;
+  bool get isCurrentUserVerified => _currentUser?.isVerified ?? false;
+  String get currentVerifiedTier => _currentUser?.verifiedTier ?? '';
+
+  Future<bool> topUpCoins(int amount) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      _currentUser = await _chatService.topUpWallet(token, amount);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> activateVerifiedBadge(String tier) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      _currentUser = await _chatService.applyVerifiedBadge(token, tier);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> sendLiveGift({
     required String giftName,
     required String emoji,
     required int points,
@@ -2136,9 +2167,9 @@ class CalyxStore extends ChangeNotifier {
   }) async {
     final String? token = _authToken;
     final String? roomId = _activeLiveRoomId;
-    if (token == null || roomId == null) return;
+    if (token == null || roomId == null) return false;
     try {
-      await _chatService.sendLiveRoomGift(
+      final UserAccount? updated = await _chatService.sendLiveRoomGift(
         token,
         roomId: roomId,
         giftName: giftName,
@@ -2146,7 +2177,14 @@ class CalyxStore extends ChangeNotifier {
         points: points,
         side: side,
       );
-    } catch (_) {}
+      if (updated != null) {
+        _currentUser = updated;
+        notifyListeners();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> sendLiveReaction({

@@ -2589,7 +2589,36 @@ class _HomeTabView extends StatelessWidget {
         Row(
           children: <Widget>[
             const CalyxBrandLogo(iconSize: 30, fontSize: 22),
+            if (store.isCurrentUserVerified)
+              CalyxVerifiedBadge(tier: store.currentVerifiedTier, size: 17),
             const Spacer(),
+            InkWell(
+              onTap: () => showWalletSheet(context, store),
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Text('🪙', style: TextStyle(fontSize: 13)),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${store.currentCoins}',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             IconButton(
               onPressed: store.toggleThemeMode,
               icon: Icon(

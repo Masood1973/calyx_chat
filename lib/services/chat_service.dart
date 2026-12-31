@@ -786,7 +786,7 @@ class ChatService {
         .timeout(const Duration(seconds: 8));
   }
 
-  Future<void> sendLiveRoomGift(
+  Future<UserAccount?> sendLiveRoomGift(
     String token, {
     required String roomId,
     required String giftName,
@@ -794,12 +794,13 @@ class ChatService {
     required int points,
     required String side,
   }) async {
-    await _client
+    final http.Response res = await _client
         .post(
           Uri.parse('$baseUrl/api/live/rooms/${Uri.encodeComponent(roomId)}/gift'),
           headers: <String, String>{
             'Authorization': 'Bearer $token',
             'Content-Type': 'application/json',
+            'Accept': 'application/json',
           },
           body: jsonEncode(<String, dynamic>{
             'giftName': giftName,
@@ -809,6 +810,15 @@ class ChatService {
           }),
         )
         .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Not enough coins or failed to send gift');
+    }
+    final dynamic decoded = jsonDecode(res.body);
+    if (decoded is Map<String, dynamic> &&
+        decoded['user'] is Map<String, dynamic>) {
+      return UserAccount.fromJson(decoded['user'] as Map<String, dynamic>);
+    }
+    return null;
   }
 
   Future<void> sendLiveRoomReaction(
@@ -827,6 +837,46 @@ class ChatService {
           body: jsonEncode(<String, dynamic>{'emoji': emoji, 'label': label}),
         )
         .timeout(const Duration(seconds: 8));
+  }
+
+  Future<UserAccount> topUpWallet(String token, int amount) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/wallet/topup'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'amount': amount}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to top up coins');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  Future<UserAccount> applyVerifiedBadge(String token, String tier) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/verified/apply'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{'tier': tier}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to activate verified badge');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
   }
 
   void connectWebSocket(

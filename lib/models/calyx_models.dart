@@ -488,6 +488,9 @@ class UserAccount {
     this.bio = '',
     this.avatarUrl = '',
     this.twoStepEnabled = false,
+    this.coins = 500,
+    this.isVerified = false,
+    this.verifiedTier = '',
   });
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
@@ -501,6 +504,9 @@ class UserAccount {
       bio: json['bio'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String? ?? '',
       twoStepEnabled: json['twoStepEnabled'] as bool? ?? false,
+      coins: (json['coins'] as num?)?.toInt() ?? 500,
+      isVerified: json['isVerified'] == true,
+      verifiedTier: json['verifiedTier'] as String? ?? '',
     );
   }
 
@@ -513,6 +519,9 @@ class UserAccount {
   final String bio;
   final String avatarUrl;
   final bool twoStepEnabled;
+  final int coins;
+  final bool isVerified;
+  final String verifiedTier;
 }
 
 @immutable

@@ -29,6 +29,271 @@ void openActiveLiveRoom(BuildContext context, CalyxStore store) {
   );
 }
 
+class CalyxVerifiedBadge extends StatelessWidget {
+  const CalyxVerifiedBadge({super.key, this.tier = '', this.size = 15});
+
+  final String tier;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = switch (tier) {
+      'business' => const Color(0xFF0EA5E9),
+      'official' => const Color(0xFFF59E0B),
+      _ => context.calyx.accent,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Tooltip(
+        message: tier.isEmpty
+            ? 'Verified CalyxChat Account'
+            : 'Verified ${tier[0].toUpperCase()}${tier.substring(1)}',
+        child: Icon(Icons.verified_rounded, color: color, size: size),
+      ),
+    );
+  }
+}
+
+Future<void> showWalletSheet(BuildContext context, CalyxStore store) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (BuildContext ctx) {
+      return AnimatedBuilder(
+        animation: store,
+        builder: (BuildContext ctx, _) {
+          final CalyxColors c = ctx.calyx;
+          final int coins = store.currentCoins;
+          final bool verified = store.isCurrentUserVerified;
+          final String tier = store.currentVerifiedTier;
+          const List<Map<String, dynamic>> packs = <Map<String, dynamic>>[
+            <String, dynamic>{'coins': 100, 'label': '+100 Coins', 'price': 'Starter Pack'},
+            <String, dynamic>{'coins': 500, 'label': '+500 Coins', 'price': 'Popular'},
+            <String, dynamic>{'coins': 1500, 'label': '+1,500 Coins', 'price': 'Creator'},
+            <String, dynamic>{'coins': 5000, 'label': '+5,000 Coins', 'price': 'VIP'},
+          ];
+          const List<Map<String, String>> tiers = <Map<String, String>>[
+            <String, String>{'id': 'creator', 'title': 'Creator Verified', 'desc': 'Emerald badge in chats & Live Rooms'},
+            <String, String>{'id': 'business', 'title': 'Business Verified', 'desc': 'Sky-blue badge for shops & brands'},
+            <String, String>{'id': 'official', 'title': 'Official Gold', 'desc': 'Gold badge for public figures'},
+          ];
+          return Container(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border.all(color: c.cardBorder),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: c.cardBorder,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: <Color>[c.surfaceElevated, c.accent],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          const Text('🪙', style: TextStyle(fontSize: 32)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                const Text(
+                                  'Calyx Coins Wallet',
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Row(
+                                  children: <Widget>[
+                                    Text(
+                                      '$coins Coins',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    if (verified)
+                                      CalyxVerifiedBadge(tier: tier, size: 18),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Top Up Coins (Instant)',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        childAspectRatio: 2.3,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                      ),
+                      itemCount: packs.length,
+                      itemBuilder: (BuildContext _, int i) {
+                        final Map<String, dynamic> p = packs[i];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () async {
+                            final bool ok = await store.topUpCoins(p['coins'] as int);
+                            if (ctx.mounted && ok) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text('${p['label']} added to your wallet!'),
+                                ),
+                              );
+                            }
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: c.canvas,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: c.cardBorder),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  '🪙 ${p['label']}',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                Text(
+                                  p['price'] as String,
+                                  style: TextStyle(
+                                    color: c.accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Verified Badges',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...tiers.map((Map<String, String> t) {
+                      final bool active = verified && tier == t['id'];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: c.canvas,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: active ? c.accent : c.cardBorder,
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            CalyxVerifiedBadge(tier: t['id']!, size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    t['title']!,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    t['desc']!,
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: active
+                                  ? null
+                                  : () async {
+                                      final bool ok = await store
+                                          .activateVerifiedBadge(t['id']!);
+                                      if (ctx.mounted && ok) {
+                                        ScaffoldMessenger.of(ctx).showSnackBar(
+                                          SnackBar(
+                                            content: Text('${t['title']} activated!'),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              child: Text(active ? 'Active' : 'Activate'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
 class LiveMiniBar extends StatelessWidget {
   const LiveMiniBar({super.key, required this.store});
 
@@ -567,13 +832,30 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    'Send Calyx Gift',
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          'Send Calyx Gift',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      ActionChip(
+                        avatar: const Text('🪙'),
+                        label: Text(
+                          '${widget.store.currentCoins} · Top Up',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          showWalletSheet(context, widget.store);
+                        },
+                      ),
+                    ],
                   ),
                   if (room.pk.active) ...<Widget>[
                     const SizedBox(height: 10),
@@ -615,14 +897,25 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       final Map<String, dynamic> g = gifts[i];
                       return InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () {
-                          widget.store.sendLiveGift(
+                        onTap: () async {
+                          final bool ok = await widget.store.sendLiveGift(
                             giftName: g['name'] as String,
                             emoji: g['emoji'] as String,
                             points: g['points'] as int,
                             side: selectedSide,
                           );
+                          if (!ctx.mounted) return;
                           Navigator.of(ctx).pop();
+                          if (!ok && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Not enough Coins! Top up your wallet.',
+                                ),
+                              ),
+                            );
+                            showWalletSheet(context, widget.store);
+                          }
                         },
                         child: Container(
                           decoration: BoxDecoration(

@@ -723,6 +723,9 @@ Future<void> _handleRequest(
       path.startsWith('/api/chats') ||
       path.startsWith('/api/channels') ||
       path.startsWith('/api/voice-lounge') ||
+      path.startsWith('/api/live') ||
+      path.startsWith('/api/wallet') ||
+      path.startsWith('/api/verified') ||
       path.startsWith('/api/uploads') ||
       path == '/api/webrtc/ice-servers') {
     final String? token = _extractBearerToken(request);
@@ -1030,6 +1033,57 @@ Future<void> _handleRequest(
         });
         return;
       }
+    }
+
+    if (method == 'POST' && path == '/api/wallet/topup') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final int amount = (body?['amount'] as num?)?.toInt() ?? 0;
+      if (amount <= 0 || amount > 100000) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Invalid top-up amount'},
+        );
+        return;
+      }
+      final Map<String, dynamic>? updated = storage.topUpUserCoins(myId, amount);
+      if (updated == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'User not found'},
+        );
+        return;
+      }
+      final Map<String, dynamic> pub = _publicUser(updated);
+      wsHub.broadcast(<String, dynamic>{'type': 'user_updated', 'user': pub});
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'user': pub,
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/verified/apply') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String tier = (body?['tier'] as String? ?? 'creator').trim();
+      final Map<String, dynamic>? updated = storage.applyVerifiedBadge(
+        myId,
+        tier: tier,
+      );
+      if (updated == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Unable to verify account'},
+        );
+        return;
+      }
+      final Map<String, dynamic> pub = _publicUser(updated);
+      wsHub.broadcast(<String, dynamic>{'type': 'user_updated', 'user': pub});
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'user': pub,
+      });
+      return;
     }
 
     if (method == 'GET' && path == '/api/webrtc/ice-servers') {
@@ -1632,6 +1686,9 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'avatarUrl': user['avatarUrl'] ?? '',
     'createdAt': user['createdAt'],
     'twoStepEnabled': user['twoStepEnabled'] == true,
+    'coins': (user['coins'] as num?)?.toInt() ?? 500,
+    'isVerified': user['isVerified'] == true,
+    'verifiedTier': user['verifiedTier'] ?? '',
   };
 }
 
@@ -2309,6 +2366,27 @@ class _AuthStorage {
     return msg;
   }
 
+  Map<String, dynamic>? topUpUserCoins(String userId, int amount) {
+    final Map<String, dynamic>? user = findUserById(userId);
+    if (user == null) return null;
+    final int current = (user['coins'] as num?)?.toInt() ?? 500;
+    user['coins'] = current + amount;
+    _persistUsers();
+    return user;
+  }
+
+  Map<String, dynamic>? applyVerifiedBadge(
+    String userId, {
+    required String tier,
+  }) {
+    final Map<String, dynamic>? user = findUserById(userId);
+    if (user == null) return null;
+    user['isVerified'] = true;
+    user['verifiedTier'] = tier.isEmpty ? 'creator' : tier;
+    _persistUsers();
+    return user;
+  }
+
   Map<String, dynamic>? sendLiveRoomGift({
     required String roomId,
     required String senderId,
@@ -2320,6 +2398,22 @@ class _AuthStorage {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
     final Map<String, dynamic>? sender = findUserById(senderId);
+    if (sender != null) {
+      final int bal = (sender['coins'] as num?)?.toInt() ?? 500;
+      if (bal < points) {
+        return null;
+      }
+      sender['coins'] = bal - points;
+      final String hostId = room['hostId'] as String? ?? '';
+      if (hostId.isNotEmpty && hostId != senderId) {
+        final Map<String, dynamic>? host = findUserById(hostId);
+        if (host != null) {
+          final int hostBal = (host['coins'] as num?)?.toInt() ?? 500;
+          host['coins'] = hostBal + ((points * 70) ~/ 100);
+        }
+      }
+      _persistUsers();
+    }
     final Map<String, dynamic> pk = room['pk'] as Map<String, dynamic>;
     if (pk['active'] == true) {
       if (side == 'right') {
@@ -2345,6 +2439,7 @@ class _AuthStorage {
     return <String, dynamic>{
       'gift': gift,
       'room': _serializeLiveRoom(room),
+      if (sender != null) 'user': _publicUser(sender),
     };
   }
 
