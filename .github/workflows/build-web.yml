@@ -25,7 +25,18 @@ jobs:
           channel: 'stable'
           cache: true
       - run: flutter pub get
-      - run: flutter build web --release
+      - name: Build web release
+        run: |
+          if ! flutter build web --release > build_output.log 2>&1; then
+            tail -n 120 build_output.log
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git checkout -B web-build-tmp
+            git add -f build_output.log
+            git commit -m "Build error log (${{ github.sha }})"
+            git push -f origin web-build-tmp
+            exit 1
+          fi
       - name: Push build/web to web-build-tmp
         run: |
           git config user.name "github-actions[bot]"
