@@ -2176,6 +2176,7 @@ class CalyxStore extends ChangeNotifier {
     bool? pkActive,
     String? pkRightName,
     bool pkReset = false,
+    List<LiveGoalItem>? goals,
   }) async {
     final String? token = _authToken;
     final String? roomId = _activeLiveRoomId;
@@ -2191,6 +2192,7 @@ class CalyxStore extends ChangeNotifier {
         pkActive: pkActive,
         pkRightName: pkRightName,
         pkReset: pkReset,
+        goals: goals,
       );
       _upsertLiveRoom(room);
       notifyListeners();

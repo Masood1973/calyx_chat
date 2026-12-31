@@ -1447,9 +1447,16 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final TextEditingController _chatCtrl = TextEditingController();
   Timer? _pkTimer;
   Timer? _bannerTimer;
+  Timer? _tapLikeTimer;
+  Timer? _goalCycleTimer;
+  Timer? _milestoneTimer;
   int _pkRemainingSec = 180;
   String? _lastGiftId;
-  String? _lastReactionKey;
+  int _tapLikeCombo = 0;
+  bool _showTapLikeBar = false;
+  int _goalCycleIdx = 0;
+  final Map<String, int> _lastGoalMilestone = <String, int>{};
+  String? _goalMilestoneBanner;
 
   @override
   void initState() {
@@ -1463,14 +1470,71 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         setState(() => _pkRemainingSec = rem);
       }
     });
+    _goalCycleTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      final LiveRoom? room = widget.store.activeLiveRoom;
+      if (room != null && room.goals.length > 1 && mounted) {
+        setState(() => _goalCycleIdx = (_goalCycleIdx + 1) % room.goals.length);
+      }
+    });
   }
 
   @override
   void dispose() {
     _pkTimer?.cancel();
     _bannerTimer?.cancel();
+    _tapLikeTimer?.cancel();
+    _goalCycleTimer?.cancel();
+    _milestoneTimer?.cancel();
     _chatCtrl.dispose();
     super.dispose();
+  }
+
+  void _onTapLike() {
+    widget.store.likeActiveLiveRoom();
+    setState(() {
+      _tapLikeCombo = _tapLikeCombo >= 20 ? 20 : _tapLikeCombo + 1;
+      _showTapLikeBar = true;
+    });
+    _tapLikeTimer?.cancel();
+    _tapLikeTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (mounted) {
+        setState(() {
+          _showTapLikeBar = false;
+          _tapLikeCombo = 0;
+        });
+      }
+    });
+  }
+
+  void _checkGoalMilestones(LiveRoom room) {
+    for (final LiveGoalItem g in room.goals) {
+      final int pct = g.percent;
+      int milestone = 0;
+      if (pct >= 100) {
+        milestone = 100;
+      } else if (pct >= 75) {
+        milestone = 75;
+      } else if (pct >= 50) {
+        milestone = 50;
+      } else if (pct >= 25) {
+        milestone = 25;
+      }
+      final int prev = _lastGoalMilestone[g.giftName] ?? 0;
+      if (milestone > prev) {
+        _lastGoalMilestone[g.giftName] = milestone;
+        final String msg = milestone == 100
+            ? '🎉 ${g.emoji} ${g.giftName} Goal 100% Completed!'
+            : '🎯 ${g.emoji} ${g.giftName} Goal $milestone% Reached!';
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() => _goalMilestoneBanner = msg);
+          _milestoneTimer?.cancel();
+          _milestoneTimer = Timer(const Duration(seconds: 3), () {
+            if (mounted) setState(() => _goalMilestoneBanner = null);
+          });
+        });
+      }
+    }
   }
 
   void _scheduleClearGift(String id) {
@@ -1479,15 +1543,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     _bannerTimer?.cancel();
     _bannerTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) widget.store.clearLiveGiftBanner();
-    });
-  }
-
-  void _scheduleClearReaction(LiveReactionEvent r) {
-    final String key = '${r.senderName}_${r.emoji}_${r.label}';
-    if (_lastReactionKey == key) return;
-    _lastReactionKey = key;
-    Timer(const Duration(seconds: 2), () {
-      if (mounted) widget.store.clearLiveReactionBanner();
     });
   }
 
@@ -1825,6 +1880,21 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 const SizedBox(height: 10),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.flag_rounded, color: Colors.pinkAccent),
+                  title: const Text('Set Live Goal (Gifts & Target)'),
+                  subtitle: Text(
+                    room.goals.isEmpty
+                        ? 'Select gifts & target quantities'
+                        : '${room.goals.length} gift goal(s) active',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _showGoalSetupSheet(room);
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.admin_panel_settings_rounded, color: c.accent),
                   title: const Text('Host Controls (Requests, Drop & Block)'),
                   onTap: () {
@@ -1835,6 +1905,149 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+
+  void _showGoalSetupSheet(LiveRoom room) {
+    final CalyxColors c = context.calyx;
+    const List<Map<String, String>> catalog = <Map<String, String>>[
+      <String, String>{'name': 'Pink Rose', 'emoji': '🌷'},
+      <String, String>{'name': 'Red Roses', 'emoji': '🌹'},
+      <String, String>{'name': 'Guldasta', 'emoji': '💐'},
+      <String, String>{'name': 'Calyx Lotus', 'emoji': '🪷'},
+      <String, String>{'name': 'Crown', 'emoji': '👑'},
+      <String, String>{'name': 'Diamond', 'emoji': '💎'},
+    ];
+    final Map<String, int> targets = <String, int>{};
+    for (final LiveGoalItem g in room.goals) {
+      targets[g.giftName] = g.target;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setLocal) {
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Set Live Goal (Gifts Gallery)',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Select gifts & target quantities. Active goals rotate every 10 seconds above the boxes.',
+                      style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+                    ),
+                    const SizedBox(height: 10),
+                    ...catalog.map((Map<String, String> item) {
+                      final String name = item['name']!;
+                      final String emoji = item['emoji']!;
+                      final int qty = targets[name] ?? 0;
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Text(emoji, style: const TextStyle(fontSize: 26)),
+                        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(qty > 0 ? 'Target: $qty' : 'Not added'),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            IconButton(
+                              icon: const Icon(Icons.remove_circle_outline_rounded),
+                              onPressed: qty > 0
+                                  ? () => setLocal(() {
+                                        final int next = qty >= 10 ? qty - 5 : qty - 1;
+                                        if (next <= 0) {
+                                          targets.remove(name);
+                                        } else {
+                                          targets[name] = next;
+                                        }
+                                      })
+                                  : null,
+                            ),
+                            Text(
+                              '$qty',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(Icons.add_circle_outline_rounded, color: c.accent),
+                              onPressed: () => setLocal(() {
+                                targets[name] = qty == 0 ? 10 : qty + 10;
+                              }),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () {
+                              widget.store.updateLiveMode(goals: <LiveGoalItem>[]);
+                              Navigator.of(ctx).pop();
+                            },
+                            child: const Text('Clear Goal'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton(
+                            onPressed: () {
+                              final List<LiveGoalItem> nextGoals = <LiveGoalItem>[];
+                              for (final Map<String, String> item in catalog) {
+                                final String name = item['name']!;
+                                final int qty = targets[name] ?? 0;
+                                if (qty > 0) {
+                                  final int existingCurrent = room.goals
+                                      .where((LiveGoalItem g) => g.giftName == name)
+                                      .fold<int>(0, (_, LiveGoalItem g) => g.current);
+                                  nextGoals.add(
+                                    LiveGoalItem(
+                                      giftName: name,
+                                      emoji: item['emoji']!,
+                                      target: qty,
+                                      current: existingCurrent,
+                                    ),
+                                  );
+                                }
+                              }
+                              widget.store.updateLiveMode(goals: nextGoals);
+                              Navigator.of(ctx).pop();
+                            },
+                            style: FilledButton.styleFrom(backgroundColor: c.accent),
+                            child: const Text('Save Live Goal'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -2320,8 +2533,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         final bool amHandRaised = room.handRaised.any((u) => u.id == myId);
         final LiveGiftEvent? giftBanner = widget.store.lastLiveGift;
         if (giftBanner != null) _scheduleClearGift(giftBanner.id);
-        final LiveReactionEvent? reactBanner = widget.store.lastLiveReaction;
-        if (reactBanner != null) _scheduleClearReaction(reactBanner);
+        _checkGoalMilestones(room);
         final String? camReqHost =
             widget.store.consumePendingCameraRequestHost();
         if (camReqHost != null && mySeat != null && !mySeat.videoOn) {
@@ -2417,60 +2629,100 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 style: TextStyle(
                                   color: c.textPrimary,
                                   fontWeight: FontWeight.w800,
-                                  fontSize: 14,
+                                  fontSize: 13.5,
                                 ),
                               ),
+                              Row(
+                                children: <Widget>[
+                                  Flexible(
+                                    child: Text(
+                                      room.hostName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: _onTapLike,
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.favorite_rounded,
+                                          size: 12,
+                                          color: Colors.redAccent,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          '${room.likes}',
+                                          style: TextStyle(
+                                            color: c.textPrimary,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_showTapLikeBar) ...<Widget>[
+                                const SizedBox(height: 3),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: Container(
+                                    width: 78,
+                                    height: 4,
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    alignment: Alignment.centerLeft,
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 120),
+                                      width: 78 * (_tapLikeCombo / 20.0),
+                                      height: 4,
+                                      color: Colors.redAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surface.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.amber.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              const Text('🪙', style: TextStyle(fontSize: 11)),
+                              const SizedBox(width: 3),
                               Text(
-                                room.hostName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                                '${room.coinsEarned}',
+                                style: const TextStyle(
+                                  color: Colors.amber,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: widget.store.likeActiveLiveRoom,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.surface.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Colors.pinkAccent.withValues(alpha: 0.5),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                const Icon(
-                                  Icons.favorite_rounded,
-                                  size: 13,
-                                  color: Colors.pinkAccent,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${room.likes}',
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 5),
                         InkWell(
                           borderRadius: BorderRadius.circular(14),
                           onTap: () => _showViewersSheet(room),
@@ -2549,7 +2801,135 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   // PK Score Bar
                   if (room.pk.active) _buildPkScoreBar(room, isHost, c),
 
-                  // Gift / Reaction Floating Banner
+                  // Live Goal (Centered above the boxes, rotates every 10s)
+                  if (room.goals.isNotEmpty)
+                    Builder(
+                      builder: (BuildContext _) {
+                        final LiveGoalItem g =
+                            room.goals[_goalCycleIdx % room.goals.length];
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: isHost ? () => _showGoalSetupSheet(room) : null,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.surface.withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: c.accent.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Text(g.emoji, style: const TextStyle(fontSize: 14)),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Live Goal: ${g.giftName}  ${g.current}/${g.target}',
+                                        style: TextStyle(
+                                          color: c.textPrimary,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '${g.percent}%',
+                                        style: TextStyle(
+                                          color: c.accent,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: LinearProgressIndicator(
+                                      value: g.progress,
+                                      minHeight: 4,
+                                      backgroundColor: c.canvas,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        g.percent >= 100
+                                            ? Colors.amber
+                                            : c.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  else if (isHost)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _showGoalSetupSheet(room),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surface.withValues(alpha: 0.75),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: c.cardBorder),
+                          ),
+                          child: Text(
+                            '+ Set Live Goal',
+                            style: TextStyle(
+                              color: c.accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // 25% / 50% / 75% / 100% Goal Milestone Popup
+                  if (_goalMilestoneBanner != null)
+                    Container(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 3,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: <Color>[c.accent, Colors.pinkAccent],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        _goalMilestoneBanner!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+
+                  // Gift Floating Banner
                   if (giftBanner != null)
                     Container(
                       margin: const EdgeInsets.symmetric(
@@ -2585,16 +2965,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         ],
                       ),
                     ),
-                  if (reactBanner != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Chip(
-                        avatar: Text(reactBanner.emoji),
-                        label: Text(
-                          '${reactBanner.senderName} · ${reactBanner.label}',
-                        ),
-                      ),
-                    ),
 
                   // Main Stage Area (4 Layouts) - tap screen to Like
                   Expanded(
@@ -2603,7 +2973,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       children: <Widget>[
                         GestureDetector(
                           behavior: HitTestBehavior.translucent,
-                          onTap: widget.store.likeActiveLiveRoom,
+                          onTap: _onTapLike,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,

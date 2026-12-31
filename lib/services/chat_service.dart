@@ -741,6 +741,7 @@ class ChatService {
     bool? pkActive,
     String? pkRightName,
     bool pkReset = false,
+    List<LiveGoalItem>? goals,
   }) async {
     final http.Response res = await _client
         .patch(
@@ -758,6 +759,8 @@ class ChatService {
             if (pkActive != null) 'pkActive': pkActive,
             if (pkRightName != null) 'pkRightName': pkRightName,
             if (pkReset) 'pkReset': true,
+            if (goals != null)
+              'goals': goals.map((LiveGoalItem g) => g.toJson()).toList(),
           }),
         )
         .timeout(const Duration(seconds: 8));

@@ -720,6 +720,40 @@ class LiveReactionEvent {
 }
 
 @immutable
+class LiveGoalItem {
+  const LiveGoalItem({
+    required this.giftName,
+    required this.emoji,
+    required this.target,
+    this.current = 0,
+  });
+
+  final String giftName;
+  final String emoji;
+  final int target;
+  final int current;
+
+  double get progress => target <= 0 ? 0.0 : (current / target).clamp(0.0, 1.0);
+  int get percent => (progress * 100).floor();
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'giftName': giftName,
+        'emoji': emoji,
+        'target': target,
+        'current': current,
+      };
+
+  factory LiveGoalItem.fromJson(Map<String, dynamic> json) {
+    return LiveGoalItem(
+      giftName: json['giftName'] as String? ?? 'Pink Rose',
+      emoji: json['emoji'] as String? ?? '🌷',
+      target: (json['target'] as num?)?.toInt() ?? 10,
+      current: (json['current'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+@immutable
 class LiveRoom {
   const LiveRoom({
     required this.id,
@@ -737,6 +771,8 @@ class LiveRoom {
     this.pk = const LivePkState(),
     this.messages = const <LiveChatMessage>[],
     this.likes = 0,
+    this.coinsEarned = 0,
+    this.goals = const <LiveGoalItem>[],
   });
 
   final String id;
@@ -754,6 +790,8 @@ class LiveRoom {
   final LivePkState pk;
   final List<LiveChatMessage> messages;
   final int likes;
+  final int coinsEarned;
+  final List<LiveGoalItem> goals;
 
   int get participantCount =>
       seats.where((LiveSeat s) => s.user != null).length + listeners.length;
@@ -770,6 +808,8 @@ class LiveRoom {
         json['blockedUsers'] as List<dynamic>? ?? <dynamic>[];
     final List<dynamic> rawMsgs =
         json['messages'] as List<dynamic>? ?? <dynamic>[];
+    final List<dynamic> rawGoals =
+        json['goals'] as List<dynamic>? ?? <dynamic>[];
     return LiveRoom(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? 'Live Room',
@@ -803,6 +843,11 @@ class LiveRoom {
           .map(LiveChatMessage.fromJson)
           .toList(),
       likes: (json['likes'] as num?)?.toInt() ?? 0,
+      coinsEarned: (json['coinsEarned'] as num?)?.toInt() ?? 0,
+      goals: rawGoals
+          .whereType<Map<String, dynamic>>()
+          .map(LiveGoalItem.fromJson)
+          .toList(),
     );
   }
 }

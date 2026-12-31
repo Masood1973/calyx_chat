@@ -962,6 +962,7 @@ Future<void> _handleRequest(
           pkActive: body?['pkActive'] as bool?,
           pkRightName: body?['pkRightName'] as String?,
           pkReset: body?['pkReset'] == true,
+          goals: body?['goals'] as List<dynamic>?,
         );
         if (room == null) {
           await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
@@ -2364,6 +2365,11 @@ class _AuthStorage {
         room['messages'] as List<dynamic>,
       ),
       'likes': (room['likes'] as num?)?.toInt() ?? 0,
+      'coinsEarned': (room['coinsEarned'] as num?)?.toInt() ?? 0,
+      'goals': (room['goals'] as List<dynamic>? ?? <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map((Map<String, dynamic> g) => Map<String, dynamic>.from(g))
+          .toList(),
       'createdAt': room['createdAt'],
     };
   }
@@ -2424,6 +2430,8 @@ class _AuthStorage {
       'handRaisedIds': <String>[],
       'blockedIds': <String>[],
       'likes': 0,
+      'coinsEarned': 0,
+      'goals': <Map<String, dynamic>>[],
       'pk': <String, dynamic>{
         'active': layout == 'pk',
         'leftName': host?['name'] ?? 'Host',
@@ -2736,6 +2744,7 @@ class _AuthStorage {
     bool? pkActive,
     String? pkRightName,
     bool pkReset = false,
+    List<dynamic>? goals,
   }) {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return null;
@@ -2783,6 +2792,26 @@ class _AuthStorage {
       pk['rightScore'] = 0;
       pk['endsAtMs'] =
           DateTime.now().add(const Duration(minutes: 3)).millisecondsSinceEpoch;
+    }
+    if (goals != null) {
+      final List<Map<String, dynamic>> nextGoals = <Map<String, dynamic>>[];
+      for (final dynamic g in goals) {
+        if (g is Map<String, dynamic>) {
+          final String gName = (g['giftName'] as String? ?? '').trim();
+          final String gEmoji = (g['emoji'] as String? ?? '🌹').trim();
+          final int target = ((g['target'] as num?)?.toInt() ?? 10).clamp(1, 9999);
+          final int current = ((g['current'] as num?)?.toInt() ?? 0).clamp(0, 9999);
+          if (gName.isNotEmpty) {
+            nextGoals.add(<String, dynamic>{
+              'giftName': gName,
+              'emoji': gEmoji,
+              'target': target,
+              'current': current,
+            });
+          }
+        }
+      }
+      room['goals'] = nextGoals;
     }
     return _serializeLiveRoom(room);
   }
@@ -3085,6 +3114,16 @@ class _AuthStorage {
         }
       }
       _persistUsers();
+    }
+    room['coinsEarned'] = ((room['coinsEarned'] as num?)?.toInt() ?? 0) + points;
+    final List<dynamic> goals =
+        (room['goals'] as List<dynamic>? ?? <dynamic>[]);
+    for (final dynamic g in goals) {
+      if (g is Map<String, dynamic> &&
+          (g['giftName'] as String? ?? '').toLowerCase() ==
+              giftName.toLowerCase()) {
+        g['current'] = ((g['current'] as num?)?.toInt() ?? 0) + 1;
+      }
     }
     final Map<String, dynamic> pk = room['pk'] as Map<String, dynamic>;
     if (pk['active'] == true) {
