@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -1121,27 +1122,93 @@ class _CalyxLiveLogo extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: <Color>[Color(0xFF10B981), Color(0xFFEC4899)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+        color: const Color(0xFF111820),
+        borderRadius: BorderRadius.circular(size * 0.24),
+        border: Border.all(
+          color: const Color(0xFF263344),
+          width: (size * 0.025).clamp(1.0, 2.5),
         ),
-        borderRadius: BorderRadius.circular(size * 0.28),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: const Color(0xFF10B981).withValues(alpha: 0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: const Color(0xFF10B981).withValues(alpha: 0.28),
+            blurRadius: size * 0.22,
+            offset: Offset(0, size * 0.06),
           ),
         ],
       ),
-      child: Icon(
-        Icons.sensors_rounded,
-        color: Colors.white,
-        size: size * 0.56,
+      child: CustomPaint(
+        size: Size(size, size),
+        painter: _CalyxLiveOption1Painter(),
       ),
     );
   }
+}
+
+class _CalyxLiveOption1Painter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    const LinearGradient grad = LinearGradient(
+      colors: <Color>[Color(0xFF10B981), Color(0xFFFBBF24)],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
+    final Rect fullRect = Rect.fromLTWH(0, 0, w, h);
+
+    // Bold C arc
+    final Paint cPaint = Paint()
+      ..shader = grad.createShader(fullRect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.11
+      ..strokeCap = StrokeCap.round;
+    final Rect cRect = Rect.fromCircle(
+      center: Offset(w * 0.44, h * 0.50),
+      radius: w * 0.25,
+    );
+    canvas.drawArc(cRect, 0.72, 2 * math.pi - 1.44, false, cPaint);
+
+    // Play triangle
+    final Path playPath = Path()
+      ..moveTo(w * 0.50, h * 0.37)
+      ..lineTo(w * 0.73, h * 0.50)
+      ..lineTo(w * 0.50, h * 0.63)
+      ..close();
+    final Paint playPaint = Paint()
+      ..shader = grad.createShader(fullRect)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(playPath, playPaint);
+
+    // Broadcast wave arcs
+    final Paint wave1 = Paint()
+      ..color = const Color(0xFF10B981).withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (w * 0.032).clamp(1.2, 3.0)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(w * 0.66, h * 0.50), radius: w * 0.15),
+      -0.75,
+      1.5,
+      false,
+      wave1,
+    );
+
+    final Paint wave2 = Paint()
+      ..color = const Color(0xFFFBBF24).withValues(alpha: 0.65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (w * 0.026).clamp(1.0, 2.5)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(w * 0.66, h * 0.50), radius: w * 0.23),
+      -0.75,
+      1.5,
+      false,
+      wave2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _StatPill extends StatelessWidget {
