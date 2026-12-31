@@ -1852,7 +1852,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     ];
     for (final LiveSeat s in room.seats) {
       final UserAccount? u = s.user;
-      if (s.occupied && u != null && u.id != room.hostId && u.id != myId) {
+      if (u != null && u.id != room.hostId && u.id != myId) {
         recipients.add(<String, String>{
           'id': u.id,
           'name': '${u.name} (Seat ${s.index + 1})',
