@@ -1595,30 +1595,82 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                     itemBuilder: (BuildContext _, int idx) {
                                       final LiveChatMessage msg = room.messages[
                                           room.messages.length - 1 - idx];
+                                      final bool isHostMsg =
+                                          msg.senderId == room.hostId;
                                       return Padding(
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 2.5,
                                         ),
-                                        child: RichText(
-                                          text: TextSpan(
-                                            children: <InlineSpan>[
-                                              TextSpan(
-                                                text: '${msg.senderName}: ',
-                                                style: TextStyle(
-                                                  color: c.accent,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 12.5,
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: <Widget>[
+                                            Expanded(
+                                              child: RichText(
+                                                text: TextSpan(
+                                                  children: <InlineSpan>[
+                                                    TextSpan(
+                                                      text: '${msg.senderName} ',
+                                                      style: TextStyle(
+                                                        color: c.accent,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        fontSize: 12.5,
+                                                      ),
+                                                    ),
+                                                    if (isHostMsg)
+                                                      WidgetSpan(
+                                                        alignment:
+                                                            PlaceholderAlignment
+                                                                .middle,
+                                                        child: Container(
+                                                          margin:
+                                                              const EdgeInsets
+                                                                  .only(
+                                                            right: 5,
+                                                          ),
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                            horizontal: 5,
+                                                            vertical: 1,
+                                                          ),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: c.accent
+                                                                .withValues(
+                                                              alpha: 0.25,
+                                                            ),
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                              4,
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            'Host',
+                                                            style: TextStyle(
+                                                              color: c.accent,
+                                                              fontSize: 9.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w800,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    TextSpan(
+                                                      text: msg.text,
+                                                      style: TextStyle(
+                                                        color: c.textPrimary,
+                                                        fontSize: 12.5,
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                              TextSpan(
-                                                text: msg.text,
-                                                style: TextStyle(
-                                                  color: c.textPrimary,
-                                                  fontSize: 12.5,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
+                                            ),
+                                          ],
                                         ),
                                       );
                                     },
@@ -1629,156 +1681,113 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ),
                   ),
 
-                  // Chat Input + Action Dock
+                  // Bottom Row: Type... + Guests + Coins + Gifts + Share + More
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                    child: Row(
                       children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: TextField(
-                                controller: _chatCtrl,
-                                textInputAction: TextInputAction.send,
-                                onSubmitted: (String val) {
-                                  widget.store.sendLiveChat(val);
-                                  _chatCtrl.clear();
-                                },
-                                decoration: InputDecoration(
-                                  hintText: 'Say something live...',
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
+                        Expanded(
+                          child: Container(
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: c.surface.withValues(alpha: 0.9),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: c.cardBorder),
+                            ),
+                            child: TextField(
+                              controller: _chatCtrl,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: (String val) {
+                                widget.store.sendLiveChat(val);
+                                _chatCtrl.clear();
+                              },
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 13,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Type...',
+                                hintStyle: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 13,
+                                ),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                suffixIcon: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  icon: Icon(
+                                    Icons.send_rounded,
+                                    color: c.accent,
+                                    size: 18,
                                   ),
-                                  suffixIcon: IconButton(
-                                    icon: Icon(
-                                      Icons.send_rounded,
-                                      color: c.accent,
-                                    ),
-                                    onPressed: () {
-                                      widget.store.sendLiveChat(_chatCtrl.text);
-                                      _chatCtrl.clear();
-                                    },
-                                  ),
+                                  onPressed: () {
+                                    widget.store.sendLiveChat(_chatCtrl.text);
+                                    _chatCtrl.clear();
+                                  },
                                 ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: <Widget>[
-                            _DockBtn(
-                              icon: Icons.link_rounded,
-                              label: 'PK',
-                              active: room.pk.active,
-                              onTap: () {
-                                if (isHost) {
-                                  widget.store.updateLiveMode(
-                                    layout: room.pk.active ? 'nine_seat' : 'pk',
-                                  );
-                                }
-                              },
-                            ),
-                            const SizedBox(width: 4),
-                            if (isHost)
-                              _DockBtn(
-                                icon: Icons.people_outline_rounded,
-                                label: 'Guests (${room.handRaised.length})',
-                                active: room.handRaised.isNotEmpty,
-                                onTap: () => _showHandQueueSheet(room),
-                              )
-                            else
-                              _DockBtn(
-                                icon: Icons.people_outline_rounded,
-                                label: mySeat != null
-                                    ? 'On Mic'
-                                    : (amHandRaised ? 'Raised' : 'Join'),
-                                active: amHandRaised || mySeat != null,
-                                onTap: () {
-                                  if (mySeat == null) {
-                                    widget.store.updateLiveHand(
-                                      action: amHandRaised ? 'lower' : 'raise',
-                                    );
-                                  }
-                                },
+                        const SizedBox(width: 6),
+                        _CircleIconBtn(
+                          icon: Icons.people_outline_rounded,
+                          color: isHost && room.handRaised.isNotEmpty
+                              ? c.accent
+                              : c.textPrimary,
+                          badgeCount: isHost ? room.handRaised.length : 0,
+                          tooltip: isHost ? 'Guest Requests' : 'Request Seat',
+                          onTap: () {
+                            if (isHost) {
+                              _showHandQueueSheet(room);
+                            } else if (mySeat == null) {
+                              widget.store.updateLiveHand(
+                                action: amHandRaised ? 'lower' : 'raise',
+                              );
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 5),
+                        _CircleIconBtn(
+                          icon: Icons.monetization_on_outlined,
+                          color: Colors.amber,
+                          tooltip: 'Coins Wallet',
+                          onTap: () => showWalletSheet(context, widget.store),
+                        ),
+                        const SizedBox(width: 5),
+                        _CircleIconBtn(
+                          icon: Icons.card_giftcard_rounded,
+                          color: Colors.pinkAccent,
+                          tooltip: 'Send Gift',
+                          onTap: () => _showGiftSheet(room),
+                        ),
+                        const SizedBox(width: 5),
+                        _CircleIconBtn(
+                          icon: Icons.reply_rounded,
+                          flipX: true,
+                          color: c.textPrimary,
+                          tooltip: 'Share Live',
+                          onTap: () {
+                            final String link =
+                                'https://calyxchat-app.cloud.run/?live=${room.id}';
+                            Clipboard.setData(ClipboardData(text: link));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Live invite link copied: $link'),
                               ),
-                            const Spacer(),
-                            _DockBtn(
-                              icon: Icons.card_giftcard_rounded,
-                              label: 'Gifts',
-                              active: true,
-                              onTap: () => _showGiftSheet(room),
-                            ),
-                            const SizedBox(width: 4),
-                            InkWell(
-                              onTap: () {
-                                final String link =
-                                    'https://calyxchat-app.cloud.run/?live=${room.id}';
-                                Clipboard.setData(ClipboardData(text: link));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Live invite link copied: $link',
-                                    ),
-                                  ),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(12),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 4,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Container(
-                                      padding: const EdgeInsets.all(9),
-                                      decoration: BoxDecoration(
-                                        color: c.surface,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: c.cardBorder),
-                                      ),
-                                      child: Transform.flip(
-                                        flipX: true,
-                                        child: Icon(
-                                          Icons.reply_rounded,
-                                          color: c.textPrimary,
-                                          size: 18,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      'Share',
-                                      style: TextStyle(
-                                        color: c.textSecondary,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            _DockBtn(
-                              icon: Icons.auto_fix_high_rounded,
-                              label: 'FX',
-                              active: false,
-                              onTap: _showSoundboardSheet,
-                            ),
-                            const SizedBox(width: 4),
-                            _DockBtn(
-                              icon: Icons.more_horiz_rounded,
-                              label: 'More',
-                              active: false,
-                              onTap: () => _showMoreControlsSheet(room, mySeat),
-                            ),
-                          ],
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 5),
+                        _CircleIconBtn(
+                          icon: Icons.more_horiz_rounded,
+                          color: c.textPrimary,
+                          tooltip: 'More Controls',
+                          onTap: () => _showMoreControlsSheet(room, mySeat),
                         ),
                       ],
                     ),
@@ -2186,9 +2195,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     return GridView.builder(
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 0.95,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+        childAspectRatio: 0.96,
       ),
       itemCount: room.seats.length,
       itemBuilder: (BuildContext _, int idx) {
@@ -2197,6 +2206,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           seat: s,
           accent: c.accent,
           compact: true,
+          isHostSeat: s.user?.id == room.hostId,
           onTap: () => _onSeatTap(room, s, isHost, myId),
         );
       },
@@ -2242,6 +2252,7 @@ class _SeatTile extends StatelessWidget {
     this.labelOverride,
     this.isBigScreen = false,
     this.compact = false,
+    this.isHostSeat = false,
   });
 
   final LiveSeat seat;
@@ -2250,6 +2261,7 @@ class _SeatTile extends StatelessWidget {
   final String? labelOverride;
   final bool isBigScreen;
   final bool compact;
+  final bool isHostSeat;
 
   @override
   Widget build(BuildContext context) {
@@ -2257,17 +2269,17 @@ class _SeatTile extends StatelessWidget {
     final UserAccount? user = seat.user;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: user != null
               ? accent.withValues(alpha: 0.16)
-              : c.surface.withValues(alpha: 0.7),
-          borderRadius: BorderRadius.circular(16),
+              : c.surface.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: user != null ? accent : c.cardBorder,
-            width: isBigScreen ? 2 : 1.2,
+            width: isBigScreen ? 2 : 1,
           ),
         ),
         child: user == null
@@ -2275,97 +2287,127 @@ class _SeatTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   Icon(
-                    seat.locked ? Icons.lock_rounded : Icons.mic_none_rounded,
+                    seat.locked ? Icons.lock_rounded : Icons.add_rounded,
                     color: c.textSecondary,
-                    size: compact ? 22 : 30,
+                    size: compact ? 24 : 30,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     seat.locked
                         ? 'Locked'
-                        : (labelOverride ?? 'Seat ${seat.index + 1}'),
+                        : (labelOverride ?? 'Request'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: c.textSecondary,
-                      fontSize: compact ? 10.5 : 12,
+                      fontSize: compact ? 11 : 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               )
-            : Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+            : Stack(
                 children: <Widget>[
-                  Stack(
-                    children: <Widget>[
-                      CircleAvatar(
-                        radius: isBigScreen ? 36 : (compact ? 20 : 28),
-                        backgroundColor: accent.withValues(alpha: 0.25),
-                        child: Text(
-                          user.name.isNotEmpty
-                              ? user.name[0].toUpperCase()
-                              : '?',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: isBigScreen ? 24 : (compact ? 14 : 18),
-                          ),
+                  if (isHostSeat)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
                         ),
-                      ),
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: seat.muted ? c.danger : accent,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            seat.muted
-                                ? Icons.mic_off_rounded
-                                : (seat.videoOn
-                                      ? Icons.videocam_rounded
-                                      : Icons.mic_rounded),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: const Text(
+                          'Host',
+                          style: TextStyle(
                             color: Colors.white,
-                            size: 11,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          user.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: compact ? 11 : 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (user.isVerified)
-                        CalyxVerifiedBadge(
-                          tier: user.verifiedTier,
-                          size: compact ? 11 : 13,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  CalyxLevelBadge(level: user.level, compact: true),
-                  if (isBigScreen)
-                    Text(
-                      'Featured on Big Screen',
-                      style: TextStyle(color: accent, fontSize: 11),
                     ),
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Stack(
+                          children: <Widget>[
+                            CircleAvatar(
+                              radius: isBigScreen ? 36 : (compact ? 20 : 28),
+                              backgroundColor: accent.withValues(alpha: 0.25),
+                              child: Text(
+                                user.name.isNotEmpty
+                                    ? user.name[0].toUpperCase()
+                                    : '?',
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize:
+                                      isBigScreen ? 24 : (compact ? 14 : 18),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: seat.muted ? c.danger : accent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  seat.muted
+                                      ? Icons.mic_off_rounded
+                                      : (seat.videoOn
+                                            ? Icons.videocam_rounded
+                                            : Icons.mic_rounded),
+                                  color: Colors.white,
+                                  size: 11,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                user.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: compact ? 11 : 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (user.isVerified)
+                              CalyxVerifiedBadge(
+                                tier: user.verifiedTier,
+                                size: compact ? 11 : 13,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        CalyxLevelBadge(level: user.level, compact: true),
+                        if (isBigScreen)
+                          Text(
+                            'Featured on Big Screen',
+                            style: TextStyle(color: accent, fontSize: 11),
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
       ),
@@ -2373,52 +2415,70 @@ class _SeatTile extends StatelessWidget {
   }
 }
 
-class _DockBtn extends StatelessWidget {
-  const _DockBtn({
+class _CircleIconBtn extends StatelessWidget {
+  const _CircleIconBtn({
     required this.icon,
-    required this.label,
-    required this.active,
+    required this.color,
     required this.onTap,
+    required this.tooltip,
+    this.flipX = false,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
-  final String label;
-  final bool active;
+  final Color color;
   final VoidCallback onTap;
+  final String tooltip;
+  final bool flipX;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    final Widget iconWidget = flipX
+        ? Transform.flip(flipX: true, child: Icon(icon, color: color, size: 19))
+        : Icon(icon, color: color, size: 19);
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          clipBehavior: Clip.none,
           children: <Widget>[
             Container(
-              padding: const EdgeInsets.all(9),
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                color: active ? c.accent : c.surface,
+                color: c.surface.withValues(alpha: 0.9),
                 shape: BoxShape.circle,
-                border: Border.all(color: active ? c.accent : c.cardBorder),
+                border: Border.all(color: c.cardBorder),
               ),
-              child: Icon(
-                icon,
-                color: active ? Colors.white : c.textPrimary,
-                size: 18,
-              ),
+              child: Center(child: iconWidget),
             ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
+            if (badgeCount > 0)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$badgeCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
               ),
-            ),
           ],
         ),
       ),
