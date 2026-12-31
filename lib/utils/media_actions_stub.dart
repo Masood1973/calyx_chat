@@ -45,3 +45,11 @@ Widget buildWebVideoPlayer({required String url, required String viewId}) {
 Widget buildWebDocFrame({required String url, required String viewId}) {
   return const Center(child: Text('Use Download to open this document.'));
 }
+
+Widget buildWebVideoFilePickerButton({
+  required String viewId,
+  required String label,
+  required void Function(String name, Uint8List bytes) onPicked,
+}) {
+  return const SizedBox.shrink();
+}

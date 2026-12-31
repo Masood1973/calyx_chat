@@ -192,3 +192,85 @@ Widget buildWebDocFrame({required String url, required String viewId}) {
   }
   return HtmlElementView(viewType: viewId);
 }
+
+final Map<String, void Function(String, Uint8List)> _pickerCallbacks =
+    <String, void Function(String, Uint8List)>{};
+
+Widget buildWebVideoFilePickerButton({
+  required String viewId,
+  required String label,
+  required void Function(String name, Uint8List bytes) onPicked,
+}) {
+  _pickerCallbacks[viewId] = onPicked;
+  if (!_registeredViewIds.contains(viewId)) {
+    _registeredViewIds.add(viewId);
+    ui_web.platformViewRegistry.registerViewFactory(viewId, (int _) {
+      final JSObject doc = globalContext['document']! as JSObject;
+      final JSObject labelEl = doc.callMethod<JSObject>(
+        'createElement'.toJS,
+        'label'.toJS,
+      );
+      final JSObject lStyle = labelEl['style']! as JSObject;
+      lStyle['display'] = 'flex'.toJS;
+      lStyle['alignItems'] = 'center'.toJS;
+      lStyle['justifyContent'] = 'center'.toJS;
+      lStyle['width'] = '100%'.toJS;
+      lStyle['height'] = '100%'.toJS;
+      lStyle['backgroundColor'] = '#16A34A'.toJS;
+      lStyle['color'] = '#FFFFFF'.toJS;
+      lStyle['fontFamily'] = 'sans-serif'.toJS;
+      lStyle['fontWeight'] = '700'.toJS;
+      lStyle['fontSize'] = '14px'.toJS;
+      lStyle['borderRadius'] = '12px'.toJS;
+      lStyle['cursor'] = 'pointer'.toJS;
+      lStyle['userSelect'] = 'none'.toJS;
+
+      final JSObject spanEl = doc.callMethod<JSObject>(
+        'createElement'.toJS,
+        'span'.toJS,
+      );
+      spanEl['textContent'] = label.toJS;
+      labelEl.callMethod<JSAny?>('appendChild'.toJS, spanEl);
+
+      final JSObject input = doc.callMethod<JSObject>(
+        'createElement'.toJS,
+        'input'.toJS,
+      );
+      input['type'] = 'file'.toJS;
+      input['accept'] = 'video/*'.toJS;
+      final JSObject iStyle = input['style']! as JSObject;
+      iStyle['display'] = 'none'.toJS;
+
+      input.callMethod<JSAny?>(
+        'addEventListener'.toJS,
+        'change'.toJS,
+        ((JSObject _) {
+          Future<void>(() async {
+            try {
+              final JSObject? files = input['files'] as JSObject?;
+              final int len = (files?['length'] as JSNumber?)?.toDartInt ?? 0;
+              if (files == null || len == 0) return;
+              final JSObject file =
+                  files.callMethod<JSObject>('item'.toJS, 0.toJS);
+              final String name =
+                  (file['name'] as JSString?)?.toDart ?? 'video.mp4';
+              final JSPromise<JSArrayBuffer> bufPromise =
+                  file.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS);
+              final JSArrayBuffer jsBuf = await bufPromise.toDart;
+              final Uint8List bytes = jsBuf.toDart.asUint8List();
+              _pickerCallbacks[viewId]?.call(name, bytes);
+            } catch (_) {}
+          });
+        }).toJS,
+      );
+
+      labelEl.callMethod<JSAny?>('appendChild'.toJS, input);
+      return labelEl;
+    });
+  }
+  return SizedBox(
+    height: 46,
+    width: double.infinity,
+    child: HtmlElementView(viewType: viewId),
+  );
+}

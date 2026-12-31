@@ -200,124 +200,222 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   }
 
   Future<void> _uploadShortVideo() async {
-    String fileName = 'video.mp4';
-    String ext = 'mp4';
+    final TextEditingController titleCtrl = TextEditingController();
+    final String pickerViewId =
+        'calyx-video-picker-${DateTime.now().microsecondsSinceEpoch}';
+    String fileName = '';
     Uint8List? bytes;
+    String? sizeError;
 
-    if (kIsWeb) {
-      final ({String name, Uint8List bytes})? picked =
-          await pickBrowserMediaFile(accept: 'video/*');
-      if (picked == null) return;
-      fileName = picked.name;
-      bytes = picked.bytes;
-      final int dot = fileName.lastIndexOf('.');
-      if (dot != -1 && dot < fileName.length - 1) {
-        ext = fileName.substring(dot + 1).toLowerCase();
-      }
-    } else {
-      FilePickerResult? res;
-      try {
-        res = await FilePicker.platform.pickFiles(
-          type: FileType.video,
-          withData: true,
-        );
-      } catch (_) {
-        try {
-          res = await FilePicker.platform.pickFiles(
-            type: FileType.any,
-            withData: true,
-          );
-        } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Could not open video picker: $e')),
-            );
-          }
-          return;
-        }
-      }
-      if (res == null || res.files.isEmpty) return;
-      final PlatformFile file = res.files.first;
-      fileName = file.name;
-      ext = (file.extension ?? 'mp4').toLowerCase();
-      bytes = file.bytes;
-      if ((bytes == null || bytes.isEmpty) && file.readStream != null) {
-        try {
-          final BytesBuilder bb = BytesBuilder(copy: false);
-          await for (final List<int> chunk in file.readStream!) {
-            bb.add(chunk);
-          }
-          bytes = bb.takeBytes();
-        } catch (_) {}
-      }
-      if ((bytes == null || bytes.isEmpty) &&
-          file.path != null &&
-          file.path!.isNotEmpty) {
-        try {
-          bytes = await XFile(file.path!).readAsBytes();
-        } catch (_) {}
-      }
-    }
-
-    if (bytes == null || bytes.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not read selected video. Please try another clip.'),
-          ),
-        );
-      }
-      return;
-    }
-
-    const int maxBytes = 22 * 1024 * 1024;
-    if (bytes.length > maxBytes) {
-      if (mounted) {
-        final String mb = (bytes.length / (1024 * 1024)).toStringAsFixed(1);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Video is $mb MB. Please select a short clip under 22 MB.',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    final TextEditingController titleCtrl = TextEditingController(
-      text: fileName.replaceAll(RegExp(r'\.[^.]+$'), ''),
-    );
-    if (!mounted) return;
-    final bool? confirmed = await showDialog<bool>(
+    final bool? confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (BuildContext dCtx) {
-        return AlertDialog(
-          backgroundColor: context.calyx.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Upload Short Video'),
-          content: TextField(
-            controller: titleCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Video Caption / Title',
-              hintText: 'Write a short caption...',
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dCtx).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dCtx).pop(true),
-              style: FilledButton.styleFrom(backgroundColor: context.calyx.accent),
-              child: const Text('Upload'),
-            ),
-          ],
+      backgroundColor: context.calyx.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext sheetCtx) {
+        return StatefulBuilder(
+          builder: (BuildContext sCtx, StateSetter setLocal) {
+            final CalyxColors c = sCtx.calyx;
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  16 + MediaQuery.of(sCtx).viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'Upload Short Video',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Pick a short clip (up to 22 MB) and add a caption.',
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    if (kIsWeb)
+                      buildWebVideoFilePickerButton(
+                        viewId: pickerViewId,
+                        label: bytes == null
+                            ? '🎬 Choose Video from Gallery'
+                            : '🎬 Change Video ($fileName)',
+                        onPicked: (String name, Uint8List pickedBytes) {
+                          if (!sCtx.mounted) return;
+                          setLocal(() {
+                            fileName = name;
+                            if (pickedBytes.length > 22 * 1024 * 1024) {
+                              bytes = null;
+                              final String mb =
+                                  (pickedBytes.length / (1024 * 1024))
+                                      .toStringAsFixed(1);
+                              sizeError =
+                                  'Video is $mb MB (max 22 MB allowed). Please pick a shorter clip.';
+                            } else {
+                              bytes = pickedBytes;
+                              sizeError = null;
+                              if (titleCtrl.text.trim().isEmpty) {
+                                titleCtrl.text = name.replaceAll(
+                                  RegExp(r'\.[^.]+$'),
+                                  '',
+                                );
+                              }
+                            }
+                          });
+                        },
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: () async {
+                          final FilePickerResult? res =
+                              await FilePicker.platform.pickFiles(
+                            type: FileType.video,
+                            withData: true,
+                          );
+                          if (res == null || res.files.isEmpty) return;
+                          final PlatformFile file = res.files.first;
+                          Uint8List? data = file.bytes;
+                          if ((data == null || data.isEmpty) &&
+                              file.path != null &&
+                              file.path!.isNotEmpty) {
+                            try {
+                              data = await XFile(file.path!).readAsBytes();
+                            } catch (_) {}
+                          }
+                          if (!sCtx.mounted || data == null || data.isEmpty) {
+                            return;
+                          }
+                          setLocal(() {
+                            fileName = file.name;
+                            if (data!.length > 22 * 1024 * 1024) {
+                              bytes = null;
+                              final String mb = (data.length / (1024 * 1024))
+                                  .toStringAsFixed(1);
+                              sizeError =
+                                  'Video is $mb MB (max 22 MB allowed). Please pick a shorter clip.';
+                            } else {
+                              bytes = data;
+                              sizeError = null;
+                              if (titleCtrl.text.trim().isEmpty) {
+                                titleCtrl.text = file.name.replaceAll(
+                                  RegExp(r'\.[^.]+$'),
+                                  '',
+                                );
+                              }
+                            }
+                          });
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: c.accent,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        icon: const Icon(Icons.video_library_rounded),
+                        label: Text(
+                          bytes == null
+                              ? 'Choose Video from Gallery'
+                              : 'Change Video ($fileName)',
+                        ),
+                      ),
+                    if (sizeError != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        sizeError!,
+                        style: TextStyle(color: c.danger, fontSize: 12),
+                      ),
+                    ],
+                    if (bytes != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: c.accent.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(Icons.check_circle_rounded,
+                                color: c.accent, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '$fileName (${(bytes!.length / (1024 * 1024)).toStringAsFixed(1)} MB)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Video Caption / Title',
+                        hintText: 'Write a short caption...',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(sheetCtx).pop(false),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton(
+                            onPressed: bytes == null
+                                ? null
+                                : () => Navigator.of(sheetCtx).pop(true),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.accent,
+                            ),
+                            child: const Text('Upload Video'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
-    if (confirmed != true) return;
+
+    if (confirmed != true || bytes == null || bytes!.isEmpty) return;
+
+    String ext = 'mp4';
+    final int dot = fileName.lastIndexOf('.');
+    if (dot != -1 && dot < fileName.length - 1) {
+      ext = fileName.substring(dot + 1).toLowerCase();
+    }
 
     setState(() => _busy = true);
     if (mounted) {
@@ -327,7 +425,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     }
     final String? url = await widget.store.uploadLiveMedia(
       fileName: fileName,
-      bytes: bytes,
+      bytes: bytes!,
       mimeType: 'video/$ext',
     );
     bool ok = false;
