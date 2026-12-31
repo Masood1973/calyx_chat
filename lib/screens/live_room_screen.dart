@@ -1965,59 +1965,67 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           ),
                         ),
                         if (mySeat != null)
-                          Positioned(
-                            right: 16,
-                            bottom: 10,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                _CircleIconBtn(
-                                  icon: mySeat.muted
-                                      ? Icons.mic_off_rounded
-                                      : Icons.mic_rounded,
-                                  color: mySeat.muted ? c.danger : c.accent,
-                                  tooltip: mySeat.hostMuted && !isHost
-                                      ? 'Mic Closed by Host'
-                                      : (mySeat.muted
-                                          ? 'Unmute Mic'
-                                          : 'Mute Mic'),
-                                  onTap: () {
-                                    if (mySeat!.hostMuted && !isHost) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Host has closed your mic for this live.',
-                                          ),
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    widget.store.updateLiveSeat(
-                                      seatIndex: mySeat.index,
-                                      action:
-                                          mySeat.muted ? 'unmute' : 'mute',
-                                    );
-                                  },
+                          Builder(
+                            builder: (BuildContext _) {
+                              final LiveSeat activeSeat = mySeat!;
+                              return Positioned(
+                                right: 16,
+                                bottom: 10,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    _CircleIconBtn(
+                                      icon: activeSeat.muted
+                                          ? Icons.mic_off_rounded
+                                          : Icons.mic_rounded,
+                                      color: activeSeat.muted
+                                          ? c.danger
+                                          : c.accent,
+                                      tooltip: activeSeat.hostMuted && !isHost
+                                          ? 'Mic Closed by Host'
+                                          : (activeSeat.muted
+                                              ? 'Unmute Mic'
+                                              : 'Mute Mic'),
+                                      onTap: () {
+                                        if (activeSeat.hostMuted && !isHost) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Host has closed your mic for this live.',
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                        widget.store.updateLiveSeat(
+                                          seatIndex: activeSeat.index,
+                                          action: activeSeat.muted
+                                              ? 'unmute'
+                                              : 'mute',
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _CircleIconBtn(
+                                      icon: activeSeat.videoOn
+                                          ? Icons.videocam_rounded
+                                          : Icons.videocam_off_rounded,
+                                      color: activeSeat.videoOn
+                                          ? c.accent
+                                          : c.textSecondary,
+                                      tooltip: activeSeat.videoOn
+                                          ? 'Turn Camera Off'
+                                          : 'Turn Camera On',
+                                      onTap: () => widget.store.updateLiveSeat(
+                                        seatIndex: activeSeat.index,
+                                        action: 'video',
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 6),
-                                _CircleIconBtn(
-                                  icon: mySeat.videoOn
-                                      ? Icons.videocam_rounded
-                                      : Icons.videocam_off_rounded,
-                                  color: mySeat.videoOn
-                                      ? c.accent
-                                      : c.textSecondary,
-                                  tooltip: mySeat.videoOn
-                                      ? 'Turn Camera Off'
-                                      : 'Turn Camera On',
-                                  onTap: () => widget.store.updateLiveSeat(
-                                    seatIndex: mySeat!.index,
-                                    action: 'video',
-                                  ),
-                                ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                       ],
                     ),
