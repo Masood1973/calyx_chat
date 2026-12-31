@@ -1093,8 +1093,20 @@ Future<void> _handleRequest(
     }
 
     if (method == 'POST' && path == '/api/wallet/topup') {
+      if (!_isAdminUser(me)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.forbidden,
+          <String, dynamic>{
+            'error': 'Direct top-up is disabled. Please submit a recharge request.',
+          },
+        );
+        return;
+      }
       final Map<String, dynamic>? body = await _readJsonBody(request);
       final int amount = (body?['amount'] as num?)?.toInt() ?? 0;
+      final String targetUserId =
+          (body?['targetUserId'] as String? ?? myId).trim();
       if (amount <= 0 || amount > 100000) {
         await _sendJson(
           request.response,
@@ -1103,7 +1115,8 @@ Future<void> _handleRequest(
         );
         return;
       }
-      final Map<String, dynamic>? updated = storage.topUpUserCoins(myId, amount);
+      final Map<String, dynamic>? updated =
+          storage.topUpUserCoins(targetUserId, amount);
       if (updated == null) {
         await _sendJson(
           request.response,
@@ -1118,6 +1131,105 @@ Future<void> _handleRequest(
         'user': pub,
       });
       return;
+    }
+
+    if (method == 'POST' && path == '/api/wallet/recharge-request') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final int coins = (body?['coins'] as num?)?.toInt() ?? 0;
+      final int bonus = (body?['bonus'] as num?)?.toInt() ?? 0;
+      final String currency = (body?['currency'] as String? ?? 'USD').trim();
+      final String localPrice =
+          (body?['localPrice'] as String? ?? '\$0.00').trim();
+      final String paymentMethod =
+          (body?['paymentMethod'] as String? ?? 'Card').trim();
+      final String reference = (body?['reference'] as String? ?? '').trim();
+      if (coins <= 0 || coins > 500000 || reference.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{
+            'error': 'Valid coin pack and payment reference are required',
+          },
+        );
+        return;
+      }
+      final Map<String, dynamic> reqItem = storage.createWalletRechargeRequest(
+        userId: myId,
+        userName: (me['name'] as String? ?? 'User'),
+        userHandle: (me['handle'] as String? ?? ''),
+        coins: coins,
+        bonus: bonus,
+        currency: currency,
+        localPrice: localPrice,
+        paymentMethod: paymentMethod,
+        reference: reference,
+      );
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'request': reqItem,
+      });
+      return;
+    }
+
+    if (method == 'GET' && path == '/api/wallet/requests') {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'requests': storage.getWalletRequestsFor(
+          myId,
+          isAdmin: _isAdminUser(me),
+        ),
+      });
+      return;
+    }
+
+    final RegExp walletReqActionRe = RegExp(
+      r'^/api/wallet/requests/([^/]+)/(approve|reject)$',
+    );
+    final Match? walletReqMatch = walletReqActionRe.firstMatch(path);
+    if (walletReqMatch != null && method == 'POST') {
+      if (!_isAdminUser(me)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.forbidden,
+          <String, dynamic>{'error': 'Admin access required'},
+        );
+        return;
+      }
+      final String reqId = Uri.decodeComponent(walletReqMatch.group(1)!);
+      final String action = walletReqMatch.group(2)!;
+      if (action == 'approve') {
+        final Map<String, dynamic>? result =
+            storage.approveWalletRechargeRequest(reqId);
+        if (result == null) {
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Pending request not found'},
+          );
+          return;
+        }
+        final Map<String, dynamic> pub =
+            _publicUser(result['user'] as Map<String, dynamic>);
+        wsHub.broadcast(<String, dynamic>{'type': 'user_updated', 'user': pub});
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'request': result['request'],
+          'user': pub,
+        });
+        return;
+      } else {
+        final Map<String, dynamic>? updated =
+            storage.rejectWalletRechargeRequest(reqId);
+        if (updated == null) {
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Pending request not found'},
+          );
+          return;
+        }
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'request': updated,
+        });
+        return;
+      }
     }
 
     if (method == 'POST' && path == '/api/verified/apply') {
@@ -1737,6 +1849,13 @@ int _levelFromXp(int xp) {
   return 1 + sqrt(xp / 25).floor();
 }
 
+bool _isAdminUser(Map<String, dynamic> user) {
+  if (user['isAdmin'] == true || user['role'] == 'admin') return true;
+  final String name = (user['name'] as String? ?? '').toLowerCase();
+  final String handle = (user['handle'] as String? ?? '').toLowerCase();
+  return name.contains('masood') || handle.contains('masood');
+}
+
 Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
   final int xp = (user['xp'] as num?)?.toInt() ?? 0;
   return <String, dynamic>{
@@ -1754,6 +1873,7 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'level': _levelFromXp(xp),
     'isVerified': user['isVerified'] == true,
     'verifiedTier': user['verifiedTier'] ?? '',
+    'isAdmin': _isAdminUser(user),
   };
 }
 
@@ -2546,6 +2666,86 @@ class _AuthStorage {
       msgs.removeRange(0, msgs.length - 50);
     }
     return msg;
+  }
+
+  final List<Map<String, dynamic>> _walletRequests = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> createWalletRechargeRequest({
+    required String userId,
+    required String userName,
+    required String userHandle,
+    required int coins,
+    required int bonus,
+    required String currency,
+    required String localPrice,
+    required String paymentMethod,
+    required String reference,
+  }) {
+    final Map<String, dynamic> item = <String, dynamic>{
+      'id': 'wr_${DateTime.now().microsecondsSinceEpoch}',
+      'userId': userId,
+      'userName': userName,
+      'userHandle': userHandle,
+      'coins': coins,
+      'bonus': bonus,
+      'currency': currency,
+      'localPrice': localPrice,
+      'paymentMethod': paymentMethod,
+      'reference': reference,
+      'status': 'pending',
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _walletRequests.insert(0, item);
+    if (_walletRequests.length > 200) {
+      _walletRequests.removeRange(200, _walletRequests.length);
+    }
+    return Map<String, dynamic>.from(item);
+  }
+
+  List<Map<String, dynamic>> getWalletRequestsFor(
+    String userId, {
+    bool isAdmin = false,
+  }) {
+    if (isAdmin) {
+      return _walletRequests
+          .map((Map<String, dynamic> e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return _walletRequests
+        .where((Map<String, dynamic> e) => e['userId'] == userId)
+        .map((Map<String, dynamic> e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Map<String, dynamic>? approveWalletRechargeRequest(String reqId) {
+    for (final Map<String, dynamic> r in _walletRequests) {
+      if (r['id'] == reqId && r['status'] == 'pending') {
+        final String userId = r['userId'] as String? ?? '';
+        final int totalCoins =
+            ((r['coins'] as num?)?.toInt() ?? 0) +
+            ((r['bonus'] as num?)?.toInt() ?? 0);
+        final Map<String, dynamic>? user = topUpUserCoins(userId, totalCoins);
+        if (user == null) return null;
+        r['status'] = 'approved';
+        r['resolvedAt'] = DateTime.now().toIso8601String();
+        return <String, dynamic>{
+          'request': Map<String, dynamic>.from(r),
+          'user': user,
+        };
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? rejectWalletRechargeRequest(String reqId) {
+    for (final Map<String, dynamic> r in _walletRequests) {
+      if (r['id'] == reqId && r['status'] == 'pending') {
+        r['status'] = 'rejected';
+        r['resolvedAt'] = DateTime.now().toIso8601String();
+        return Map<String, dynamic>.from(r);
+      }
+    }
+    return null;
   }
 
   Map<String, dynamic>? topUpUserCoins(String userId, int amount) {

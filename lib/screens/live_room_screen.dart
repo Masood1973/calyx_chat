@@ -89,253 +89,900 @@ class CalyxVerifiedBadge extends StatelessWidget {
   }
 }
 
+class _RegionCurrency {
+  const _RegionCurrency({
+    required this.code,
+    required this.symbol,
+    required this.flag,
+    required this.country,
+    required this.ratePerUsd,
+    required this.localMethods,
+  });
+
+  final String code;
+  final String symbol;
+  final String flag;
+  final String country;
+  final double ratePerUsd;
+  final String localMethods;
+}
+
+const List<_RegionCurrency> _kRegionCurrencies = <_RegionCurrency>[
+  _RegionCurrency(
+    code: 'PKR',
+    symbol: 'Rs ',
+    flag: '🇵🇰',
+    country: 'Pakistan',
+    ratePerUsd: 280.0,
+    localMethods: 'JazzCash · Easypaisa · Raast / Bank',
+  ),
+  _RegionCurrency(
+    code: 'QAR',
+    symbol: 'QAR ',
+    flag: '🇶🇦',
+    country: 'Qatar',
+    ratePerUsd: 3.65,
+    localMethods: 'QPay · Sadad · Qatar Bank Transfer',
+  ),
+  _RegionCurrency(
+    code: 'USD',
+    symbol: '\$',
+    flag: '🇺🇸',
+    country: 'United States / Global',
+    ratePerUsd: 1.0,
+    localMethods: 'ACH · Wire · Cash App',
+  ),
+  _RegionCurrency(
+    code: 'AED',
+    symbol: 'AED ',
+    flag: '🇦🇪',
+    country: 'UAE',
+    ratePerUsd: 3.67,
+    localMethods: 'Apple Pay · Botim · UAE Bank',
+  ),
+  _RegionCurrency(
+    code: 'SAR',
+    symbol: 'SAR ',
+    flag: '🇸🇦',
+    country: 'Saudi Arabia',
+    ratePerUsd: 3.75,
+    localMethods: 'Mada · STC Pay · Saudi Bank',
+  ),
+  _RegionCurrency(
+    code: 'GBP',
+    symbol: '£',
+    flag: '🇬🇧',
+    country: 'United Kingdom',
+    ratePerUsd: 0.79,
+    localMethods: 'Faster Payments · UK Bank',
+  ),
+  _RegionCurrency(
+    code: 'EUR',
+    symbol: '€',
+    flag: '🇪🇺',
+    country: 'Europe',
+    ratePerUsd: 0.92,
+    localMethods: 'SEPA · iDEAL · Klarna',
+  ),
+  _RegionCurrency(
+    code: 'INR',
+    symbol: '₹',
+    flag: '🇮🇳',
+    country: 'India',
+    ratePerUsd: 84.0,
+    localMethods: 'UPI · PhonePe · Paytm',
+  ),
+];
+
+_RegionCurrency _detectRegionCurrency(BuildContext context) {
+  final Locale locale = Localizations.localeOf(context);
+  final String cc = (locale.countryCode ?? '').toUpperCase();
+  final int offsetMin = DateTime.now().timeZoneOffset.inMinutes;
+  String code = 'USD';
+  if (cc == 'PK' || offsetMin == 300) {
+    code = 'PKR';
+  } else if (cc == 'QA' || cc == 'BH' || cc == 'KW') {
+    code = 'QAR';
+  } else if (cc == 'AE' || offsetMin == 240) {
+    code = 'AED';
+  } else if (cc == 'SA') {
+    code = 'SAR';
+  } else if (cc == 'GB') {
+    code = 'GBP';
+  } else if (cc == 'IN' || offsetMin == 330) {
+    code = 'INR';
+  } else if (<String>{'DE', 'FR', 'IT', 'ES', 'NL', 'BE', 'AT'}.contains(cc)) {
+    code = 'EUR';
+  } else if (offsetMin == 180) {
+    code = 'QAR';
+  }
+  return _kRegionCurrencies.firstWhere(
+    (_RegionCurrency r) => r.code == code,
+    orElse: () => _kRegionCurrencies[2],
+  );
+}
+
+String _formatLocalPrice(double usdPrice, _RegionCurrency region) {
+  final double val = usdPrice * region.ratePerUsd;
+  final String fixed = val.toStringAsFixed(2);
+  final List<String> parts = fixed.split('.');
+  final String intPart = parts[0].replaceAllMapped(
+    RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+    (Match m) => '${m[1]},',
+  );
+  return '${region.symbol}$intPart.${parts[1]}';
+}
+
 Future<void> showWalletSheet(BuildContext context, CalyxStore store) async {
+  await store.refreshWalletRequests();
+  if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (BuildContext ctx) {
-      return AnimatedBuilder(
-        animation: store,
-        builder: (BuildContext ctx, _) {
-          final CalyxColors c = ctx.calyx;
-          final int coins = store.currentCoins;
-          final bool verified = store.isCurrentUserVerified;
-          final String tier = store.currentVerifiedTier;
-          const List<Map<String, dynamic>> packs = <Map<String, dynamic>>[
-            <String, dynamic>{'coins': 100, 'label': '+100 Coins', 'price': 'Starter Pack'},
-            <String, dynamic>{'coins': 500, 'label': '+500 Coins', 'price': 'Popular'},
-            <String, dynamic>{'coins': 1500, 'label': '+1,500 Coins', 'price': 'Creator'},
-            <String, dynamic>{'coins': 5000, 'label': '+5,000 Coins', 'price': 'VIP'},
-          ];
-          const List<Map<String, String>> tiers = <Map<String, String>>[
-            <String, String>{'id': 'creator', 'title': 'Creator Verified', 'desc': 'Emerald badge in chats & Live Rooms'},
-            <String, String>{'id': 'business', 'title': 'Business Verified', 'desc': 'Sky-blue badge for shops & brands'},
-            <String, String>{'id': 'official', 'title': 'Official Gold', 'desc': 'Gold badge for public figures'},
-          ];
-          return Container(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border.all(color: c.cardBorder),
+    builder: (BuildContext ctx) => _GetCoinsSheet(store: store),
+  );
+}
+
+class _GetCoinsSheet extends StatefulWidget {
+  const _GetCoinsSheet({required this.store});
+
+  final CalyxStore store;
+
+  @override
+  State<_GetCoinsSheet> createState() => _GetCoinsSheetState();
+}
+
+class _GetCoinsSheetState extends State<_GetCoinsSheet> {
+  static const List<Map<String, dynamic>> _packs = <Map<String, dynamic>>[
+    <String, dynamic>{'coins': 5, 'bonus': 27, 'usd': 0.0714},
+    <String, dynamic>{'coins': 70, 'bonus': 39, 'usd': 1.00},
+    <String, dynamic>{'coins': 350, 'bonus': 47, 'usd': 5.00},
+    <String, dynamic>{'coins': 700, 'bonus': 47, 'usd': 10.00},
+    <String, dynamic>{'coins': 1400, 'bonus': 47, 'usd': 20.00},
+    <String, dynamic>{'coins': 3500, 'bonus': 47, 'usd': 50.00},
+    <String, dynamic>{'coins': 7000, 'bonus': 47, 'usd': 100.00},
+    <String, dynamic>{'coins': 17500, 'bonus': 47, 'usd': 250.00},
+  ];
+
+  int _selectedIdx = 0;
+  _RegionCurrency? _region;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _region ??= _detectRegionCurrency(context);
+  }
+
+  void _pickRegion() {
+    final CalyxColors c = context.calyx;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+            children: <Widget>[
+              Text(
+                'Select Region / Currency',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ..._kRegionCurrencies.map((_RegionCurrency r) {
+                final bool sel = r.code == _region?.code;
+                return ListTile(
+                  leading: Text(r.flag, style: const TextStyle(fontSize: 24)),
+                  title: Text('${r.country} (${r.code})'),
+                  subtitle: Text(r.localMethods, style: const TextStyle(fontSize: 11.5)),
+                  trailing: sel ? Icon(Icons.check_circle_rounded, color: c.accent) : null,
+                  onTap: () {
+                    setState(() => _region = r);
+                    Navigator.of(ctx).pop();
+                  },
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _openHistoryAndAdmin() {
+    widget.store.refreshWalletRequests();
+    final CalyxColors c = context.calyx;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return AnimatedBuilder(
+          animation: widget.store,
+          builder: (BuildContext _, __) {
+            final List<WalletRechargeRequest> list = widget.store.walletRequests;
+            final bool isAdmin = widget.store.isCurrentUserAdmin;
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        isAdmin
+                            ? 'Recharge Requests & Admin Approvals'
+                            : 'Recharge History',
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: list.isEmpty
+                            ? Center(
+                                child: Text(
+                                  'No recharge requests yet.',
+                                  style: TextStyle(color: c.textSecondary),
+                                ),
+                              )
+                            : ListView.separated(
+                                itemCount: list.length,
+                                separatorBuilder: (_, __) => const Divider(height: 12),
+                                itemBuilder: (BuildContext _, int i) {
+                                  final WalletRechargeRequest r = list[i];
+                                  final Color stColor = r.status == 'approved'
+                                      ? c.accent
+                                      : (r.status == 'rejected'
+                                          ? c.danger
+                                          : Colors.amber);
+                                  return ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(
+                                      '🪙 ${r.coins} (+${r.bonus}) · ${r.localPrice}',
+                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                    ),
+                                    subtitle: Text(
+                                      '${r.userName} · ${r.paymentMethod}\nRef: ${r.reference}',
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                    isThreeLine: true,
+                                    trailing: isAdmin && r.status == 'pending'
+                                        ? Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              IconButton(
+                                                tooltip: 'Approve & Credit Coins',
+                                                icon: Icon(
+                                                  Icons.check_circle_rounded,
+                                                  color: c.accent,
+                                                ),
+                                                onPressed: () async {
+                                                  await widget.store
+                                                      .approveWalletRequest(r.id);
+                                                },
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Reject',
+                                                icon: Icon(
+                                                  Icons.cancel_rounded,
+                                                  color: c.danger,
+                                                ),
+                                                onPressed: () async {
+                                                  await widget.store
+                                                      .rejectWalletRequest(r.id);
+                                                },
+                                              ),
+                                            ],
+                                          )
+                                        : Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: stColor.withValues(alpha: 0.16),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              r.status.toUpperCase(),
+                                              style: TextStyle(
+                                                color: stColor,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openPaymentMethods(
+    Map<String, dynamic> pack,
+    _RegionCurrency region,
+    String localPrice,
+  ) {
+    final CalyxColors c = context.calyx;
+    final int coins = pack['coins'] as int;
+    final int bonus = pack['bonus'] as int;
+    final List<Map<String, String>> methods = <Map<String, String>>[
+      <String, String>{
+        'name': 'Credit / Debit Card (Visa / Mastercard)',
+        'sub': 'Global · Instant card checkout via Stripe',
+        'icon': '💳',
+      },
+      <String, String>{
+        'name': 'Apple Pay / Google Pay',
+        'sub': 'Fast mobile wallet checkout',
+        'icon': '📱',
+      },
+      <String, String>{
+        'name': 'PayPal',
+        'sub': 'Global PayPal account',
+        'icon': '🅿️',
+      },
+      <String, String>{
+        'name': 'Local Payment (${region.country})',
+        'sub': region.localMethods,
+        'icon': region.flag,
+      },
+      <String, String>{
+        'name': 'Crypto (USDT TRC20 / TON)',
+        'sub': 'Borderless global transfer',
+        'icon': '💎',
+      },
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Pay $localPrice for $coins (+$bonus) Coins',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Select your payment method (${region.flag} ${region.code})',
+                  style: TextStyle(color: c.textSecondary, fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                ...methods.map((Map<String, String> m) {
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Text(m['icon']!, style: const TextStyle(fontSize: 24)),
+                    title: Text(
+                      m['name']!,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    subtitle: Text(m['sub']!, style: const TextStyle(fontSize: 11.5)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _showPaymentReferenceDialog(
+                        coins: coins,
+                        bonus: bonus,
+                        currency: region.code,
+                        localPrice: localPrice,
+                        paymentMethod: m['name']!,
+                      );
+                    },
+                  );
+                }),
+              ],
             ),
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: c.cardBorder,
-                          borderRadius: BorderRadius.circular(2),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showPaymentReferenceDialog({
+    required int coins,
+    required int bonus,
+    required String currency,
+    required String localPrice,
+    required String paymentMethod,
+  }) {
+    final TextEditingController refCtrl = TextEditingController();
+    final CalyxColors c = context.calyx;
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dCtx) {
+        return AlertDialog(
+          backgroundColor: c.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Confirm Recharge Payment'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '$coins (+$bonus) Coins · $localPrice\nMethod: $paymentMethod',
+                style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: refCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Transaction ID / Payment Reference',
+                  hintText: 'e.g. TXN-948271 or Last 4 digits',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Coins will be added to your wallet after payment verification/approval.',
+                style: TextStyle(color: c.textMuted, fontSize: 11),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final String ref = refCtrl.text.trim();
+                if (ref.isEmpty) return;
+                Navigator.of(dCtx).pop();
+                final bool ok = await widget.store.submitRechargeRequest(
+                  coins: coins,
+                  bonus: bonus,
+                  currency: currency,
+                  localPrice: localPrice,
+                  paymentMethod: paymentMethod,
+                  reference: ref,
+                );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Recharge request submitted! Pending verification.'
+                            : 'Unable to submit request.',
+                      ),
+                    ),
+                  );
+                }
+              },
+              style: FilledButton.styleFrom(backgroundColor: c.accent),
+              child: const Text('Submit'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _RegionCurrency region = _region ?? _detectRegionCurrency(context);
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (BuildContext ctx, _) {
+        final CalyxColors c = ctx.calyx;
+        final int coins = widget.store.currentCoins;
+        final bool verified = widget.store.isCurrentUserVerified;
+        final String tier = widget.store.currentVerifiedTier;
+        final Map<String, dynamic> selectedPack = _packs[_selectedIdx];
+        final String selectedLocalPrice =
+            _formatLocalPrice(selectedPack['usd'] as double, region);
+
+        const List<Map<String, String>> tiers = <Map<String, String>>[
+          <String, String>{
+            'id': 'creator',
+            'title': 'Creator Verified',
+            'desc': 'Emerald badge in chats & Live Rooms',
+          },
+          <String, String>{
+            'id': 'business',
+            'title': 'Business Verified',
+            'desc': 'Sky-blue badge for shops & brands',
+          },
+          <String, String>{
+            'id': 'official',
+            'title': 'Official Gold',
+            'desc': 'Gold badge for public figures',
+          },
+        ];
+
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border.all(color: c.cardBorder),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                      const Expanded(
+                        child: Text(
+                          'Get Coins',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: _pickRegion,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.canvas,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: c.cardBorder),
+                          ),
+                          child: Text(
+                            '${region.flag} ${region.code}',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Recharge History / Admin',
+                        icon: const Icon(Icons.receipt_long_rounded, size: 20),
+                        onPressed: _openHistoryAndAdmin,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: c.canvas,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: c.cardBorder),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Coin balance',
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: <Widget>[
+                                const Text('🪙', style: TextStyle(fontSize: 22)),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '$coins',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                if (verified) ...<Widget>[
+                                  const SizedBox(width: 6),
+                                  CalyxVerifiedBadge(tier: tier, size: 18),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                        const Spacer(),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: <Widget>[
+                            CalyxLevelBadge(level: widget.store.currentLevel),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${widget.store.currentXp} XP',
+                              style: TextStyle(
+                                color: c.textMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.pinkAccent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.pinkAccent.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Bonus Roses & Coins on first recharge',
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Get Rose x3 in your backpack + bonus coins on your first top-up!',
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Text('🌹x3', style: TextStyle(fontSize: 22)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Recharge (${region.flag} ${region.country})',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      childAspectRatio: 1.48,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                    ),
+                    itemCount: _packs.length,
+                    itemBuilder: (BuildContext _, int i) {
+                      final Map<String, dynamic> p = _packs[i];
+                      final int packCoins = p['coins'] as int;
+                      final int bonus = p['bonus'] as int;
+                      final String priceStr =
+                          _formatLocalPrice(p['usd'] as double, region);
+                      final bool selected = i == _selectedIdx;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => setState(() => _selectedIdx = i),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? Colors.pinkAccent.withValues(alpha: 0.1)
+                                : c.canvas,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected ? Colors.pinkAccent : c.cardBorder,
+                              width: selected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    const Text('🪙', style: TextStyle(fontSize: 13)),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '$packCoins',
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      '+$bonus',
+                                      style: const TextStyle(
+                                        color: Colors.pinkAccent,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  priceStr,
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'By tapping "Recharge", you agree to CalyxChat Virtual Items Policy. Bonuses are credited after payment verification.',
+                    style: TextStyle(color: c.textMuted, fontSize: 10.5),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: FilledButton(
+                      onPressed: () => _openPaymentMethods(
+                        selectedPack,
+                        region,
+                        selectedLocalPrice,
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.pinkAccent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      child: Text(
+                        'Recharge · $selectedLocalPrice',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          color: Colors.white,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(16),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Verified Badges',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...tiers.map((Map<String, String> t) {
+                    final bool active = verified && tier == t['id'];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: <Color>[c.surfaceElevated, c.accent],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                        color: c.canvas,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: active ? c.accent : c.cardBorder,
                         ),
-                        borderRadius: BorderRadius.circular(18),
                       ),
                       child: Row(
                         children: <Widget>[
-                          const Text('🪙', style: TextStyle(fontSize: 32)),
-                          const SizedBox(width: 12),
+                          CalyxVerifiedBadge(tier: t['id']!, size: 22),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                const Text(
-                                  'Calyx Coins Wallet',
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Row(
-                                  children: <Widget>[
-                                    Text(
-                                      '$coins Coins',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    if (verified)
-                                      CalyxVerifiedBadge(tier: tier, size: 18),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
                                 Text(
-                                  'Level ${store.currentLevel} · ${store.currentXp} XP (Send or receive gifts to level up)',
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Top Up Coins (Instant)',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        childAspectRatio: 2.3,
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                      ),
-                      itemCount: packs.length,
-                      itemBuilder: (BuildContext _, int i) {
-                        final Map<String, dynamic> p = packs[i];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () async {
-                            final bool ok = await store.topUpCoins(p['coins'] as int);
-                            if (ctx.mounted && ok) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(
-                                  content: Text('${p['label']} added to your wallet!'),
-                                ),
-                              );
-                            }
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            decoration: BoxDecoration(
-                              color: c.canvas,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: c.cardBorder),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  '🪙 ${p['label']}',
+                                  t['title']!,
                                   style: TextStyle(
                                     color: c.textPrimary,
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 13,
                                   ),
                                 ),
                                 Text(
-                                  p['price'] as String,
+                                  t['desc']!,
                                   style: TextStyle(
-                                    color: c.accent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
+                                    color: c.textSecondary,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Verified Badges',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...tiers.map((Map<String, String> t) {
-                      final bool active = verified && tier == t['id'];
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: c.canvas,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: active ? c.accent : c.cardBorder,
+                          ElevatedButton(
+                            onPressed: active
+                                ? null
+                                : () async {
+                                    final bool ok = await widget.store
+                                        .activateVerifiedBadge(t['id']!);
+                                    if (ctx.mounted && ok) {
+                                      ScaffoldMessenger.of(ctx).showSnackBar(
+                                        SnackBar(
+                                          content: Text('${t['title']} activated!'),
+                                        ),
+                                      );
+                                    }
+                                  },
+                            child: Text(active ? 'Active' : 'Activate'),
                           ),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            CalyxVerifiedBadge(tier: t['id']!, size: 22),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    t['title']!,
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    t['desc']!,
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            ElevatedButton(
-                              onPressed: active
-                                  ? null
-                                  : () async {
-                                      final bool ok = await store
-                                          .activateVerifiedBadge(t['id']!);
-                                      if (ctx.mounted && ok) {
-                                        ScaffoldMessenger.of(ctx).showSnackBar(
-                                          SnackBar(
-                                            content: Text('${t['title']} activated!'),
-                                          ),
-                                        );
-                                      }
-                                    },
-                              child: Text(active ? 'Active' : 'Activate'),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                  ],
-                ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
               ),
             ),
-          );
-        },
-      );
-    },
-  );
+          ),
+        );
+      },
+    );
+  }
 }
 
 class LiveMiniBar extends StatelessWidget {

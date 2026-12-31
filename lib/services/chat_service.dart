@@ -888,6 +888,105 @@ class ChatService {
     return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
   }
 
+  Future<WalletRechargeRequest> submitRechargeRequest(
+    String token, {
+    required int coins,
+    required int bonus,
+    required String currency,
+    required String localPrice,
+    required String paymentMethod,
+    required String reference,
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/wallet/recharge-request'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'coins': coins,
+            'bonus': bonus,
+            'currency': currency,
+            'localPrice': localPrice,
+            'paymentMethod': paymentMethod,
+            'reference': reference,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to submit recharge request');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return WalletRechargeRequest.fromJson(
+      json['request'] as Map<String, dynamic>,
+    );
+  }
+
+  Future<List<WalletRechargeRequest>> fetchWalletRequests(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/wallet/requests'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return <WalletRechargeRequest>[];
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> raw = json['requests'] as List<dynamic>? ?? <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(WalletRechargeRequest.fromJson)
+        .toList();
+  }
+
+  Future<UserAccount> approveWalletRequest(
+    String token,
+    String requestId,
+  ) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/wallet/requests/${Uri.encodeComponent(requestId)}/approve',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to approve request');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
+  Future<void> rejectWalletRequest(String token, String requestId) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/wallet/requests/${Uri.encodeComponent(requestId)}/reject',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to reject request');
+    }
+  }
+
   Future<UserAccount> applyVerifiedBadge(String token, String tier) async {
     final http.Response res = await _client
         .post(

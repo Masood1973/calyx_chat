@@ -493,6 +493,7 @@ class UserAccount {
     this.level = 1,
     this.isVerified = false,
     this.verifiedTier = '',
+    this.isAdmin = false,
   });
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
@@ -511,6 +512,7 @@ class UserAccount {
       level: (json['level'] as num?)?.toInt() ?? 1,
       isVerified: json['isVerified'] == true,
       verifiedTier: json['verifiedTier'] as String? ?? '',
+      isAdmin: json['isAdmin'] == true,
     );
   }
 
@@ -528,6 +530,7 @@ class UserAccount {
   final int level;
   final bool isVerified;
   final String verifiedTier;
+  final bool isAdmin;
 }
 
 @immutable
@@ -779,6 +782,54 @@ class LiveRoom {
           .map(LiveChatMessage.fromJson)
           .toList(),
       likes: (json['likes'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+@immutable
+class WalletRechargeRequest {
+  const WalletRechargeRequest({
+    required this.id,
+    required this.userId,
+    required this.userName,
+    required this.userHandle,
+    required this.coins,
+    required this.bonus,
+    required this.currency,
+    required this.localPrice,
+    required this.paymentMethod,
+    required this.reference,
+    required this.status,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String userId;
+  final String userName;
+  final String userHandle;
+  final int coins;
+  final int bonus;
+  final String currency;
+  final String localPrice;
+  final String paymentMethod;
+  final String reference;
+  final String status;
+  final String createdAt;
+
+  factory WalletRechargeRequest.fromJson(Map<String, dynamic> json) {
+    return WalletRechargeRequest(
+      id: json['id'] as String? ?? '',
+      userId: json['userId'] as String? ?? '',
+      userName: json['userName'] as String? ?? 'User',
+      userHandle: json['userHandle'] as String? ?? '',
+      coins: (json['coins'] as num?)?.toInt() ?? 0,
+      bonus: (json['bonus'] as num?)?.toInt() ?? 0,
+      currency: json['currency'] as String? ?? 'USD',
+      localPrice: json['localPrice'] as String? ?? '\$0.00',
+      paymentMethod: json['paymentMethod'] as String? ?? 'Card',
+      reference: json['reference'] as String? ?? '',
+      status: json['status'] as String? ?? 'pending',
+      createdAt: json['createdAt'] as String? ?? '',
     );
   }
 }

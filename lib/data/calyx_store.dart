@@ -2238,6 +2238,77 @@ class CalyxStore extends ChangeNotifier {
   int get currentXp => _currentUser?.xp ?? 0;
   bool get isCurrentUserVerified => _currentUser?.isVerified ?? false;
   String get currentVerifiedTier => _currentUser?.verifiedTier ?? '';
+  bool get isCurrentUserAdmin => _currentUser?.isAdmin ?? false;
+
+  List<WalletRechargeRequest> _walletRequests = <WalletRechargeRequest>[];
+  List<WalletRechargeRequest> get walletRequests =>
+      List<WalletRechargeRequest>.unmodifiable(_walletRequests);
+
+  Future<void> refreshWalletRequests() async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      _walletRequests = await _chatService.fetchWalletRequests(token);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<bool> submitRechargeRequest({
+    required int coins,
+    required int bonus,
+    required String currency,
+    required String localPrice,
+    required String paymentMethod,
+    required String reference,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      final WalletRechargeRequest created =
+          await _chatService.submitRechargeRequest(
+        token,
+        coins: coins,
+        bonus: bonus,
+        currency: currency,
+        localPrice: localPrice,
+        paymentMethod: paymentMethod,
+        reference: reference,
+      );
+      _walletRequests = <WalletRechargeRequest>[created, ..._walletRequests];
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> approveWalletRequest(String requestId) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      final UserAccount updated =
+          await _chatService.approveWalletRequest(token, requestId);
+      if (updated.id == _currentUser?.id) {
+        _currentUser = updated;
+      }
+      await refreshWalletRequests();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> rejectWalletRequest(String requestId) async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      await _chatService.rejectWalletRequest(token, requestId);
+      await refreshWalletRequests();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<bool> topUpCoins(int amount) async {
     final String? token = _authToken;
