@@ -662,6 +662,11 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                     runSpacing: 6,
                     children: <Widget>[
                       ChoiceChip(
+                        label: const Text('Solo Live'),
+                        selected: _layout == 'stage',
+                        onSelected: (_) => setState(() => _layout = 'stage'),
+                      ),
+                      ChoiceChip(
                         label: const Text('9-Seat Grid'),
                         selected: _layout == 'nine_seat',
                         onSelected: (_) => setState(() => _layout = 'nine_seat'),
@@ -670,11 +675,6 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                         label: const Text('Big Screen'),
                         selected: _layout == 'big_screen',
                         onSelected: (_) => setState(() => _layout = 'big_screen'),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Stage'),
-                        selected: _layout == 'stage',
-                        onSelected: (_) => setState(() => _layout = 'stage'),
                       ),
                       ChoiceChip(
                         label: const Text('PK Match'),
@@ -1438,7 +1438,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       child: Row(
                         children: <Widget>[
                           _ModePill(
-                            label: 'Stage',
+                            label: 'Solo Live',
                             selected: room.layout == 'stage',
                             onTap: () =>
                                 widget.store.updateLiveMode(layout: 'stage'),
@@ -2170,21 +2170,118 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     if (room.layout == 'stage') {
       final List<LiveSeat> occupied =
           room.seats.where((LiveSeat s) => s.user != null).toList();
-      final List<LiveSeat> display =
-          occupied.isEmpty ? <LiveSeat>[const LiveSeat(index: 0)] : occupied;
+      final LiveSeat soloSeat =
+          occupied.isNotEmpty ? occupied.first : const LiveSeat(index: 0);
+      final UserAccount? hostUser = soloSeat.user;
+      if (occupied.length <= 1) {
+        return SizedBox.expand(
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  c.accent.withValues(alpha: 0.22),
+                  c.surface.withValues(alpha: 0.65),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: c.accent.withValues(alpha: 0.45)),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c.accent, width: 2.5),
+                  ),
+                  child: CircleAvatar(
+                    radius: 44,
+                    backgroundColor: c.accentSoft,
+                    child: Text(
+                      (hostUser?.name ?? room.hostName).isNotEmpty
+                          ? (hostUser?.name ?? room.hostName)[0].toUpperCase()
+                          : '?',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 32,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      hostUser?.name ?? room.hostName,
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (hostUser?.isVerified == true)
+                      CalyxVerifiedBadge(
+                        tier: hostUser!.verifiedTier,
+                        size: 16,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    CalyxLevelBadge(level: hostUser?.level ?? 1),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.accent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        room.mode == 'video' ? 'Solo Video Live' : 'Solo Live',
+                        style: TextStyle(
+                          color: c.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Tap screen anywhere to ❤️ Like',
+                  style: TextStyle(color: c.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return GridView.builder(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: display.length <= 1 ? 1 : 2,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          childAspectRatio: display.length <= 1 ? 1.4 : 1.05,
+          childAspectRatio: 1.05,
         ),
-        itemCount: display.length,
+        itemCount: occupied.length,
         itemBuilder: (BuildContext _, int idx) {
-          final LiveSeat s = display[idx];
+          final LiveSeat s = occupied[idx];
           return _SeatTile(
             seat: s,
             accent: c.accent,
+            isHostSeat: s.user?.id == room.hostId,
             onTap: () => _onSeatTap(room, s, isHost, myId),
           );
         },
