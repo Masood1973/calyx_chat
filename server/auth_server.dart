@@ -1984,9 +1984,25 @@ String _formatFileSize(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+const List<int> _kLevelThresholds = <int>[
+  1, 8, 18, 34, 56, 90, 140, 220, 340, 530,
+  820, 1260, 1920, 2840, 4340, 6420, 9280, 13500, 19400, 27800,
+  39600, 54600, 75800, 105000, 144000, 196000, 265000, 357000, 478000, 637000,
+  845000, 1120000, 1470000, 1920000, 2500000, 3230000, 4180000, 5430000, 6890000, 8780000,
+  11200000, 14100000, 17500000, 22300000, 30000000, 37500000, 47500000, 60000000, 75000000, 97500000,
+];
+
 int _levelFromXp(int xp) {
-  if (xp <= 0) return 1;
-  return 1 + sqrt(xp / 25).floor();
+  if (xp <= 0) return 0;
+  int level = 0;
+  for (int i = 0; i < _kLevelThresholds.length; i++) {
+    if (xp >= _kLevelThresholds[i]) {
+      level = i + 1;
+    } else {
+      break;
+    }
+  }
+  return level.clamp(0, 50);
 }
 
 bool _isAdminUser(Map<String, dynamic> user) {

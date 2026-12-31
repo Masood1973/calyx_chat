@@ -40,29 +40,148 @@ class CalyxLevelBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color bg = level >= 10
-        ? const Color(0xFFF59E0B)
-        : (level >= 5 ? const Color(0xFF0EA5E9) : context.calyx.accent);
+    final int lv = level.clamp(0, 50);
+    final bool highTier = lv >= 30;
+    final bool midTier = lv >= 10;
+    final Color borderColor = lv >= 40
+        ? const Color(0xFFFBBF24)
+        : (midTier
+            ? const Color(0xFF10B981)
+            : const Color(0xFF34D399).withValues(alpha: 0.7));
+    final List<Color> bgColors = lv == 0
+        ? <Color>[const Color(0xFF13221D), const Color(0xFF0F172A)]
+        : highTier
+            ? <Color>[const Color(0xFF064E3B), const Color(0xFF78350F)]
+            : <Color>[const Color(0xFF065F46), const Color(0xFF0F3D2E)];
+    final double iconSize = compact ? 11 : 13.5;
+
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 5 : 7,
-        vertical: compact ? 1 : 2,
+        vertical: compact ? 1.5 : 2.5,
       ),
       decoration: BoxDecoration(
-        color: bg.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: bg.withValues(alpha: 0.6)),
-      ),
-      child: Text(
-        'Lv.$level',
-        style: TextStyle(
-          color: bg,
-          fontSize: compact ? 9.5 : 10.5,
-          fontWeight: FontWeight.w800,
+        gradient: LinearGradient(
+          colors: bgColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: borderColor,
+          width: lv >= 40 ? 1.4 : 1.0,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          CustomPaint(
+            size: Size(iconSize, iconSize),
+            painter: _CalyxDiamondPainter(level: lv),
+          ),
+          SizedBox(width: compact ? 3 : 4),
+          Text(
+            'LV $lv',
+            style: TextStyle(
+              color: lv >= 30 ? const Color(0xFFFDE68A) : Colors.white,
+              fontSize: compact ? 9 : 10,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _CalyxDiamondPainter extends CustomPainter {
+  _CalyxDiamondPainter({required this.level});
+
+  final int level;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final Rect rect = Rect.fromLTWH(0, 0, w, h);
+
+    // Golden-Green gradient evolving by level (0..50)
+    final Color c1 = level == 0
+        ? const Color(0xFF6EE7B7)
+        : (level >= 30 ? const Color(0xFFFBBF24) : const Color(0xFF10B981));
+    final Color c2 = level >= 20
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFF34D399);
+
+    final Paint fill = Paint()
+      ..shader = LinearGradient(
+        colors: <Color>[c1, c2],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ).createShader(rect)
+      ..style = PaintingStyle.fill;
+
+    final Paint rim = Paint()
+      ..color = level >= 30 ? const Color(0xFFFEF08A) : const Color(0xFFA7F3D0)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (w * 0.09).clamp(0.8, 1.4)
+      ..strokeJoin = StrokeJoin.round;
+
+    final Path shape = Path();
+    if (level < 10) {
+      // LV 0-9: Sleek Emerald-Gold Prism Triangle
+      shape
+        ..moveTo(w * 0.50, h * 0.08)
+        ..lineTo(w * 0.92, h * 0.88)
+        ..lineTo(w * 0.08, h * 0.88)
+        ..close();
+    } else if (level < 30) {
+      // LV 10-29: Classic Cut Emerald-Gold Diamond
+      shape
+        ..moveTo(w * 0.25, h * 0.14)
+        ..lineTo(w * 0.75, h * 0.14)
+        ..lineTo(w * 0.96, h * 0.42)
+        ..lineTo(w * 0.50, h * 0.94)
+        ..lineTo(w * 0.04, h * 0.42)
+        ..close();
+    } else {
+      // LV 30-50: Royal Multi-Faceted Golden-Green Hexagon Gem
+      shape
+        ..moveTo(w * 0.50, h * 0.04)
+        ..lineTo(w * 0.92, h * 0.28)
+        ..lineTo(w * 0.92, h * 0.72)
+        ..lineTo(w * 0.50, h * 0.96)
+        ..lineTo(w * 0.08, h * 0.72)
+        ..lineTo(w * 0.08, h * 0.28)
+        ..close();
+    }
+
+    canvas.drawPath(shape, fill);
+    canvas.drawPath(shape, rim);
+
+    // Inner facet lines for LV >= 10
+    if (level >= 10) {
+      final Paint facet = Paint()
+        ..color = Colors.white.withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.7;
+      canvas.drawLine(
+        Offset(w * 0.50, h * 0.14),
+        Offset(w * 0.50, h * 0.92),
+        facet,
+      );
+      canvas.drawLine(
+        Offset(w * 0.10, h * 0.42),
+        Offset(w * 0.90, h * 0.42),
+        facet,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CalyxDiamondPainter oldDelegate) =>
+      oldDelegate.level != level;
 }
 
 class CalyxVerifiedBadge extends StatelessWidget {
@@ -2763,6 +2882,17 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  CalyxLevelBadge(
+                                    level: room.seats
+                                            .where((LiveSeat s) =>
+                                                s.user?.id == room.hostId)
+                                            .firstOrNull
+                                            ?.user
+                                            ?.level ??
+                                        0,
+                                    compact: true,
                                   ),
                                   const SizedBox(width: 6),
                                   InkWell(
