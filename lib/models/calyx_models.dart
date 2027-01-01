@@ -59,7 +59,9 @@ class Contact {
   Contact copyWith({
     String? name,
     String? handle,
+    String? phone,
     String? bio,
+    String? statusText,
     String? avatarAsset,
     bool? muted,
     bool? blocked,
@@ -72,9 +74,9 @@ class Contact {
       id: id,
       name: name ?? this.name,
       handle: handle ?? this.handle,
-      phone: phone,
+      phone: phone ?? this.phone,
       bio: bio ?? this.bio,
-      statusText: statusText,
+      statusText: statusText ?? this.statusText,
       avatarAsset: avatarAsset ?? this.avatarAsset,
       hdAvatarAsset: hdAvatarAsset,
       isOnline: isOnline ?? this.isOnline,
@@ -755,11 +757,11 @@ class LiveGoalItem {
   int get percent => (progress * 100).floor();
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'giftName': giftName,
-        'emoji': emoji,
-        'target': target,
-        'current': current,
-      };
+    'giftName': giftName,
+    'emoji': emoji,
+    'target': target,
+    'current': current,
+  };
 
   factory LiveGoalItem.fromJson(Map<String, dynamic> json) {
     return LiveGoalItem(
@@ -815,7 +817,8 @@ class LiveRoom {
       seats.where((LiveSeat s) => s.user != null).length + listeners.length;
 
   factory LiveRoom.fromJson(Map<String, dynamic> json) {
-    final List<dynamic> rawSeats = json['seats'] as List<dynamic>? ?? <dynamic>[];
+    final List<dynamic> rawSeats =
+        json['seats'] as List<dynamic>? ?? <dynamic>[];
     final List<dynamic> rawListeners =
         json['listeners'] as List<dynamic>? ?? <dynamic>[];
     final List<dynamic> rawHands =

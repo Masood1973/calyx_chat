@@ -537,20 +537,266 @@ class ContactInfoScreen extends StatelessWidget {
         centerTitle: true,
         actions: <Widget>[
           IconButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Editing ${liveContact.name}')),
-              );
-            },
+            tooltip: 'Edit Contact',
+            onPressed: () => _showEditContactDialog(context, liveContact),
             icon: const Icon(Icons.edit_outlined, size: 20),
           ),
-          IconButton(
-            onPressed: () {},
+          PopupMenuButton<String>(
+            tooltip: 'More Options',
             icon: const Icon(Icons.more_horiz_rounded),
+            color: c.surface,
+            onSelected: (String value) async {
+              switch (value) {
+                case 'edit':
+                  await _showEditContactDialog(context, liveContact);
+                case 'mute':
+                  store.toggleMuteContact(liveContact.id);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          liveContact.muted
+                              ? 'Unmuted ${liveContact.name}'
+                              : 'Muted ${liveContact.name}',
+                        ),
+                      ),
+                    );
+                  }
+                case 'share':
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Contact card ready: ${liveContact.name} (${liveContact.handle})',
+                      ),
+                    ),
+                  );
+                case 'block':
+                  store.toggleBlockContact(liveContact.id);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          liveContact.blocked
+                              ? 'Unblocked ${liveContact.name}'
+                              : 'Blocked ${liveContact.name}',
+                        ),
+                      ),
+                    );
+                  }
+                case 'delete':
+                  final bool? ok = await showDialog<bool>(
+                    context: context,
+                    builder: (BuildContext ctx) => AlertDialog(
+                      backgroundColor: c.surface,
+                      title: Text(
+                        'Delete ${liveContact.name}?',
+                        style: TextStyle(color: c.textPrimary),
+                      ),
+                      content: Text(
+                        'This will remove this contact and its chat from your list.',
+                        style: TextStyle(color: c.textSecondary),
+                      ),
+                      actions: <Widget>[
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(false),
+                          child: const Text('Cancel'),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => Navigator.of(ctx).pop(true),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.redAccent,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text('Delete'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    store.deleteContact(liveContact.id);
+                    if (context.mounted && Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    }
+                  }
+              }
+            },
+            itemBuilder: (BuildContext ctx) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'edit',
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.edit_outlined, size: 18, color: c.textPrimary),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Edit Contact',
+                      style: TextStyle(color: c.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'share',
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.share_outlined, size: 18, color: c.textPrimary),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Share Contact',
+                      style: TextStyle(color: c.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'mute',
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      liveContact.muted
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_off_outlined,
+                      size: 18,
+                      color: c.textPrimary,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      liveContact.muted ? 'Unmute' : 'Mute Notifications',
+                      style: TextStyle(color: c.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'block',
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.block_rounded, size: 18, color: c.danger),
+                    const SizedBox(width: 10),
+                    Text(
+                      liveContact.blocked ? 'Unblock Contact' : 'Block Contact',
+                      style: TextStyle(color: c.danger),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'delete',
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: c.danger,
+                    ),
+                    const SizedBox(width: 10),
+                    Text('Delete Contact', style: TextStyle(color: c.danger)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
       body: content,
+    );
+  }
+
+  Future<void> _showEditContactDialog(
+    BuildContext context,
+    Contact liveContact,
+  ) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController nameCtrl = TextEditingController(
+      text: liveContact.name,
+    );
+    final TextEditingController handleCtrl = TextEditingController(
+      text: liveContact.handle,
+    );
+    final TextEditingController phoneCtrl = TextEditingController(
+      text: liveContact.phone,
+    );
+    final TextEditingController bioCtrl = TextEditingController(
+      text: liveContact.bio,
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text(
+          liveContact.isGroup ? 'Edit Group Info' : 'Edit Contact Info',
+          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: nameCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Name',
+                  labelStyle: TextStyle(color: c.textSecondary),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: handleCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Username / Handle',
+                  labelStyle: TextStyle(color: c.textSecondary),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneCtrl,
+                style: TextStyle(color: c.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Phone / Email',
+                  labelStyle: TextStyle(color: c.textSecondary),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: bioCtrl,
+                maxLines: 2,
+                style: TextStyle(color: c.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'About / Bio',
+                  labelStyle: TextStyle(color: c.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              store.updateContactInfo(
+                liveContact.id,
+                name: nameCtrl.text,
+                handle: handleCtrl.text,
+                phone: phoneCtrl.text,
+                bio: bioCtrl.text,
+              );
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Contact information updated')),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.accent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
     );
   }
 }

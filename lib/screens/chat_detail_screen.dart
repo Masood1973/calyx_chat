@@ -1177,43 +1177,42 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                 ),
               ),
               const SizedBox(width: 6),
-              // Green HD Call pill matching desktop reference
-              InkWell(
-                onTap: () => _startCall(context, video: false),
-                borderRadius: BorderRadius.circular(20),
+              // Unified HD Audio & Video Call menu button
+              PopupMenuButton<String>(
+                tooltip: 'HD Audio & Video Call',
+                color: c.surface,
+                onSelected: (String callType) =>
+                    _startCall(context, video: callType == 'video'),
+                itemBuilder: (BuildContext ctx) => <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'audio',
+                    child: _MenuRow(
+                      icon: Icons.call_rounded,
+                      label: contact.isGroup
+                          ? 'HD Group Audio Call'
+                          : 'HD Audio Call',
+                      color: c.accent,
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'video',
+                    child: _MenuRow(
+                      icon: Icons.videocam_rounded,
+                      label: contact.isGroup
+                          ? 'HD Group Video Call'
+                          : 'HD Video Call',
+                      color: c.accent,
+                    ),
+                  ),
+                ],
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: c.accent,
-                    borderRadius: BorderRadius.circular(20),
+                    color: c.accent.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(Icons.call_rounded, color: Colors.white, size: 15),
-                      SizedBox(width: 5),
-                      Text(
-                        'HD Call',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: Icon(Icons.call_rounded, color: c.accent, size: 20),
                 ),
-              ),
-              const SizedBox(width: 4),
-              IconButton(
-                onPressed: () => _startCall(context, video: true),
-                icon: Icon(Icons.videocam_outlined, color: c.textPrimary),
-                tooltip: contact.isGroup
-                    ? 'HD Group Video Call'
-                    : 'HD Video Call',
               ),
               if (widget.showInspectorToggle)
                 IconButton(
@@ -1225,15 +1224,6 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                     color: c.accent,
                   ),
                   tooltip: 'Toggle Right Panel',
-                )
-              else
-                IconButton(
-                  onPressed: () => _openContactInfo(context),
-                  icon: Icon(
-                    Icons.info_outline_rounded,
-                    color: c.textSecondary,
-                  ),
-                  tooltip: 'Contact Info',
                 ),
               PopupMenuButton<String>(
                 icon: Icon(Icons.more_vert_rounded, color: c.textSecondary),
