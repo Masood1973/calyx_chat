@@ -3406,7 +3406,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               builder: (BuildContext _) {
                 const bool isFullScreenImmersive = true;
                 final bool isEdgeToEdgeStage =
-                    room.layout == 'stage' ||
+                    (room.layout == 'stage' &&
+                        room.seats
+                                .where((LiveSeat s) => s.user != null)
+                                .length <=
+                            1) ||
                     room.layout == 'big_screen' ||
                     room.layout == 'fluid_panel' ||
                     room.layout == 'fluid_grid' ||
