@@ -2936,6 +2936,7 @@ class _AuthStorage {
         <String>{
           'stage',
           'nine_seat',
+          'thirteen_round',
           'big_screen',
           'pk',
           'fluid_panel',
