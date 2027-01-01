@@ -4691,8 +4691,8 @@ class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
                   const SizedBox(height: 6),
                   Text(
                     _isSignUp
-                        ? 'Create your Calyx Live ID (works even without CalyxChat)'
-                        : 'Sign in with your Calyx Live or CalyxChat ID',
+                        ? 'Create your separate Calyx Live ID'
+                        : 'Sign in to your Calyx Live account',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.textSecondary, fontSize: 12.5),
                   ),

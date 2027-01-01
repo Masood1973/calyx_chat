@@ -11,7 +11,6 @@ import '../utils/media_actions.dart';
 import '../widgets/calyx_widgets.dart';
 import 'call_screen.dart';
 import 'calls_and_files_screens.dart';
-import 'calyx_live_hub_screen.dart';
 import 'channels_screen.dart';
 import 'chat_detail_screen.dart';
 import 'contact_info_screen.dart';
@@ -45,7 +44,7 @@ void showInstallCalyxAppsSheet(BuildContext context) {
               ),
               const SizedBox(height: 4),
               Text(
-                'Install CalyxChat aur Calyx Live dono alag-alag apps ki tarah apni home screen par add karein.',
+                'Install CalyxChat apni home screen par add karein.',
                 style: TextStyle(color: c.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 14),
@@ -114,90 +113,6 @@ void showInstallCalyxAppsSheet(BuildContext context) {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: c.canvas,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFFD4AF37).withValues(alpha: 0.65),
-                  ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: const Color(0xFF0A2E24),
-                      child: const Icon(
-                        Icons.podcasts_rounded,
-                        color: Color(0xFFD4AF37),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            '2. Calyx Live',
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
-                          Text(
-                            'Live Rooms, Short Videos, PK & Gifts',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    FilledButton(
-                      onPressed: () async {
-                        if (onLiveRoute) {
-                          final bool triggered =
-                              await triggerPwaInstallPrompt();
-                          if (!ctx.mounted) return;
-                          Navigator.of(ctx).pop();
-                          if (!triggered && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Browser menu (⋮ / Share) se "Add to Home screen / Install app" select karein.',
-                                ),
-                              ),
-                            );
-                          }
-                          return;
-                        }
-                        await openUrlInNewTab(
-                          'https://calyxchat-app.cloud.run/live/',
-                        );
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Calyx Live tab open ho gaya — browser menu se "Install Calyx Live" karein!',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFD4AF37),
-                        foregroundColor: Colors.black,
-                      ),
-                      child: const Text('Install'),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -216,21 +131,6 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  bool _openedLiveRoute = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (kIsWeb && Uri.base.path.startsWith('/live') && !_openedLiveRoute) {
-      _openedLiveRoute = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          openCalyxLiveHub(context, widget.store);
-        }
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(

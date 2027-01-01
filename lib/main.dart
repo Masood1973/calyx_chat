@@ -31,7 +31,10 @@ class _CalyxChatAppState extends State<CalyxChatApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _store = CalyxStore();
+    final bool isLiveStandalone =
+        Uri.base.queryParameters['app'] == 'live' ||
+        Uri.base.path.toLowerCase().endsWith('/live');
+    _store = CalyxStore(isLiveStandalone: isLiveStandalone);
     if (widget.initialSkipOnboarding) {
       _store.completeOnboarding();
     } else {

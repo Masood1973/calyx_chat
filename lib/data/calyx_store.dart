@@ -31,13 +31,21 @@ class IncomingCall {
 }
 
 class CalyxStore extends ChangeNotifier {
-  CalyxStore({AuthService? authService, ChatService? chatService})
-    : _authService = authService ?? AuthService(),
-      _chatService = chatService ?? ChatService() {
+  CalyxStore({
+    AuthService? authService,
+    ChatService? chatService,
+    this.isLiveStandalone = false,
+  }) : _authService = authService ?? AuthService(),
+       _chatService = chatService ?? ChatService() {
     _seedInitialData();
   }
 
+  final bool isLiveStandalone;
+
   static const String _tokenStorageKey = 'calyx_auth_token';
+  static const String _liveTokenStorageKey = 'calyx_live_auth_token';
+  String get _activeTokenStorageKey =>
+      isLiveStandalone ? _liveTokenStorageKey : _tokenStorageKey;
   static const String _appLockEnabledKey = 'calyx_app_lock_enabled';
   static const String _appLockPinKey = 'calyx_app_lock_pin';
   static const String _appLockTimeoutKey = 'calyx_app_lock_timeout_sec';
@@ -398,7 +406,7 @@ class CalyxStore extends ChangeNotifier {
       _appLockPin = prefs.getString(_appLockPinKey) ?? '';
       _appLockTimeoutSeconds = prefs.getInt(_appLockTimeoutKey) ?? 0;
       _security = _security.copyWith(biometricAppLock: isAppLockEnabled);
-      final String? savedToken = prefs.getString(_tokenStorageKey);
+      final String? savedToken = prefs.getString(_activeTokenStorageKey);
       if (savedToken != null && savedToken.isNotEmpty) {
         final UserAccount user = await _authService.fetchMe(savedToken);
         _authToken = savedToken;
@@ -416,7 +424,7 @@ class CalyxStore extends ChangeNotifier {
       // Token invalid or server offline; stay on welcome/login screen
       try {
         final SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.remove(_tokenStorageKey);
+        await prefs.remove(_activeTokenStorageKey);
       } catch (_) {}
       _authToken = null;
       _currentUser = null;
@@ -450,7 +458,7 @@ class CalyxStore extends ChangeNotifier {
         twoStepVerification: result.user.twoStepEnabled,
       );
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenStorageKey, result.token);
+      await prefs.setString(_activeTokenStorageKey, result.token);
       await _syncChatsAndConnectWs();
       return true;
     } on AuthException catch (e) {
@@ -487,7 +495,7 @@ class CalyxStore extends ChangeNotifier {
         twoStepVerification: result.user.twoStepEnabled,
       );
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenStorageKey, result.token);
+      await prefs.setString(_activeTokenStorageKey, result.token);
       await _syncChatsAndConnectWs();
       return true;
     } on AuthException catch (e) {
@@ -543,7 +551,7 @@ class CalyxStore extends ChangeNotifier {
         twoStepVerification: result.user.twoStepEnabled,
       );
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenStorageKey, result.token);
+      await prefs.setString(_activeTokenStorageKey, result.token);
       await _syncChatsAndConnectWs();
       return true;
     } on AuthException catch (e) {
@@ -602,7 +610,7 @@ class CalyxStore extends ChangeNotifier {
         await _authService.logout(token);
       }
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_tokenStorageKey);
+      await prefs.remove(_activeTokenStorageKey);
     } catch (_) {
       // Always clear local session
     } finally {
