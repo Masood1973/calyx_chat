@@ -39,6 +39,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   bool _showSplash = true;
   final GlobalKey<ScaffoldState> _hubScaffoldKey = GlobalKey<ScaffoldState>();
   bool _enteredHub = false;
+  bool _forceAuthGate = false;
   bool _editingProfile = false;
   int _hubBottomTab = 4; // 0: Home, 1: Friends, 3: Inbox, 4: Profile
   int _profileTab = 0; // 0: Videos, 1: Private, 2: Reposts, 3: Saved, 4: Liked
@@ -91,8 +92,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   void initState() {
     super.initState();
     _syncControllersFromUser();
+    _forceAuthGate = Uri.base.queryParameters['auth'] == '1';
     final UserAccount? u = widget.store.currentUser;
-    if (u != null && u.liveIdVerified && u.liveProfileReady) {
+    if (u != null && u.liveIdVerified && u.liveProfileReady && !_forceAuthGate) {
       _enteredHub = true;
     }
     Timer(const Duration(milliseconds: 900), () {
@@ -1381,13 +1383,14 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
           );
         }
 
-        if (user == null) {
+        if (user == null || _forceAuthGate) {
           return _CalyxLiveAuthGate(
             store: widget.store,
             onAuthenticated: () {
               _syncControllersFromUser();
               final UserAccount? u = widget.store.currentUser;
               setState(() {
+                _forceAuthGate = false;
                 _enteredHub = u != null && u.liveIdVerified && u.liveProfileReady;
               });
             },
@@ -2172,6 +2175,27 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     onTap: () {
                       Navigator.of(context).pop();
                       _showPrivacySafetySheet();
+                    },
+                  ),
+                  const Divider(),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.logout_rounded, color: c.danger),
+                    title: Text(
+                      'Sign Out / Switch Live ID',
+                      style: TextStyle(
+                        color: c.danger,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onTap: () async {
+                      Navigator.of(context).pop();
+                      await widget.store.logout();
+                      if (!mounted) return;
+                      setState(() {
+                        _forceAuthGate = true;
+                        _enteredHub = false;
+                      });
                     },
                   ),
                 ],
