@@ -5387,13 +5387,21 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       setState(() {
                         _seatBoxImages[mySeat.index] = url;
                       });
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Video box picture updated (DP unchanged)!',
+                      if (mySeat.videoOn) {
+                        await widget.store.updateLiveSeat(
+                          seatIndex: mySeat.index,
+                          action: 'video',
+                        );
+                      }
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Video box picture updated (DP unchanged)!',
+                            ),
                           ),
-                        ),
-                      );
+                        );
+                      }
                     }
                   },
                 ),
@@ -6503,11 +6511,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: left ?? const LiveSeat(index: 0),
               labelOverride: room.pk.leftName,
               accent: c.accent,
+              boxImageUrl: _seatBoxImages[(left ?? const LiveSeat(index: 0)).index],
               isCircle: isVoiceMode,
               videoRenderer: left?.user == null
                   ? null
                   : widget.store.liveVideoRendererFor(left!.user!.id),
-              mirrorVideo: left?.user?.id == myId,
+              mirrorVideo:
+                  left?.user?.id == myId && widget.store.isLiveFrontCamera,
               onTap: () {
                 if (left != null) _onSeatTap(room, left, isHost, myId);
               },
@@ -6519,11 +6529,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: right ?? const LiveSeat(index: 1),
               labelOverride: room.pk.rightName,
               accent: Colors.pinkAccent,
+              boxImageUrl: _seatBoxImages[(right ?? const LiveSeat(index: 1)).index],
               isCircle: isVoiceMode,
               videoRenderer: right?.user == null
                   ? null
                   : widget.store.liveVideoRendererFor(right!.user!.id),
-              mirrorVideo: right?.user?.id == myId,
+              mirrorVideo:
+                  right?.user?.id == myId && widget.store.isLiveFrontCamera,
               onTap: () =>
                   _onSeatTap(room, right ?? room.seats[1], isHost, myId),
             ),
@@ -6568,11 +6580,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   seat: mainSeat,
                   accent: c.accent,
                   isBigScreen: true,
+                  boxImageUrl: _seatBoxImages[mainSeat.index],
                   isHostSeat: mainSeat.user?.id == room.hostId,
                   videoRenderer: mainSeat.user == null
                       ? null
                       : widget.store.liveVideoRendererFor(mainSeat.user!.id),
-                  mirrorVideo: mainSeat.user?.id == myId,
+                  mirrorVideo:
+                      mainSeat.user?.id == myId && widget.store.isLiveFrontCamera,
                   onTap: () => _onSeatTap(room, mainSeat!, isHost, myId),
                 ),
               ),
@@ -6590,6 +6604,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 seat: threeRight[i],
                                 accent: c.accent,
                                 compact: true,
+                                boxImageUrl: _seatBoxImages[threeRight[i].index],
                                 isHostSeat:
                                     threeRight[i].user?.id == room.hostId,
                                 videoRenderer: threeRight[i].user == null
@@ -6597,7 +6612,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                     : widget.store.liveVideoRendererFor(
                                         threeRight[i].user!.id,
                                       ),
-                                mirrorVideo: threeRight[i].user?.id == myId,
+                                mirrorVideo: threeRight[i].user?.id == myId &&
+                                    widget.store.isLiveFrontCamera,
                                 onTap: () {
                                   final LiveSeat s = threeRight[i];
                                   if (isHost && s.user != null) {
@@ -6627,11 +6643,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: mainSeat,
               accent: c.accent,
               isBigScreen: true,
+              boxImageUrl: _seatBoxImages[mainSeat.index],
               isCircle: isVoiceMode,
               videoRenderer: mainSeat.user == null
                   ? null
                   : widget.store.liveVideoRendererFor(mainSeat.user!.id),
-              mirrorVideo: mainSeat.user?.id == myId,
+              mirrorVideo:
+                  mainSeat.user?.id == myId && widget.store.isLiveFrontCamera,
               onTap: () => _onSeatTap(room, mainSeat!, isHost, myId),
             ),
           ),
@@ -6649,6 +6667,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     seat: s,
                     accent: c.accent,
                     compact: true,
+                    boxImageUrl: _seatBoxImages[s.index],
                     isCircle: isVoiceMode,
                     videoRenderer: s.user == null
                         ? null
@@ -6718,6 +6737,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 borderRadius: BorderRadius.circular(16),
                                 child: RTCVideoView(
                                   soloRenderer,
+                                  key: ValueKey<String>(
+                                    'solo_${soloRenderer.hashCode}_${widget.store.isLiveFrontCamera}',
+                                  ),
                                   mirror: hostUser?.id == myId &&
                                       widget.store.isLiveFrontCamera,
                                   objectFit: RTCVideoViewObjectFit
@@ -6729,11 +6751,23 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         )
                       : RTCVideoView(
                           soloRenderer,
+                          key: ValueKey<String>(
+                            'solo_full_${soloRenderer.hashCode}_${widget.store.isLiveFrontCamera}',
+                          ),
                           mirror: hostUser?.id == myId &&
                               widget.store.isLiveFrontCamera,
                           objectFit:
                               RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                         )
+                else if (_seatBoxImages[soloSeat.index] != null &&
+                    _seatBoxImages[soloSeat.index]!.isNotEmpty)
+                  Positioned.fill(
+                    child: Image.network(
+                      _seatBoxImages[soloSeat.index]!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  )
                 else
                   Container(
                     padding: const EdgeInsets.all(20),
@@ -6903,6 +6937,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     seat: s,
                     accent: c.accent,
                     compact: true,
+                    boxImageUrl: _seatBoxImages[s.index],
                     isCircle: false,
                     isHostSeat: s.user?.id == room.hostId,
                     videoRenderer: s.user == null
@@ -6949,6 +6984,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 seat: s,
                 accent: c.accent,
                 compact: true,
+                boxImageUrl: _seatBoxImages[s.index],
                 isCircle: true,
                 isHostSeat: isHostTile,
                 videoRenderer: null,
@@ -7024,6 +7060,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               seat: s,
               accent: c.accent,
               compact: true,
+              boxImageUrl: _seatBoxImages[s.index],
               isCircle: true,
               isHostSeat: isHostTile,
               videoRenderer: s.user == null
@@ -7311,6 +7348,9 @@ class _SeatTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   child: RTCVideoView(
                     videoRenderer!,
+                    key: ValueKey<String>(
+                      'seat_${seat.index}_${videoRenderer.hashCode}_$mirrorVideo',
+                    ),
                     mirror: mirrorVideo,
                     objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                   ),
@@ -7321,6 +7361,9 @@ class _SeatTile extends StatelessWidget {
         ] else if (hasLiveVideo)
           RTCVideoView(
             videoRenderer!,
+            key: ValueKey<String>(
+              'seat_plain_${seat.index}_${videoRenderer.hashCode}_$mirrorVideo',
+            ),
             mirror: mirrorVideo,
             objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
           )

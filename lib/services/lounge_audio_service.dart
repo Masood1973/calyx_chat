@@ -213,55 +213,47 @@ class LoungeAudioService {
       });
     } catch (_) {
       try {
+        newStream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+          'audio': false,
+          'video': <String, dynamic>{'facingMode': targetFacing},
+        });
+      } catch (_) {}
+    }
+
+    if (newStream == null) {
+      try {
         final List<MediaDeviceInfo> devices =
             await navigator.mediaDevices.enumerateDevices();
         final List<MediaDeviceInfo> cams = devices
             .where((MediaDeviceInfo d) => d.kind == 'videoinput')
             .toList();
-        MediaDeviceInfo? picked;
-        if (cams.length > 1) {
-          for (final MediaDeviceInfo cam in cams) {
-            if (oldDeviceId != null && cam.deviceId == oldDeviceId) continue;
-            final String lbl = cam.label.toLowerCase();
-            if (!nextFront &&
-                (lbl.contains('back') ||
-                    lbl.contains('rear') ||
-                    lbl.contains('environment'))) {
-              picked = cam;
-              break;
-            }
-            if (nextFront &&
-                (lbl.contains('front') || lbl.contains('user'))) {
-              picked = cam;
-              break;
-            }
-          }
-          picked ??= cams.firstWhere(
-            (MediaDeviceInfo c) => c.deviceId != oldDeviceId,
-            orElse: () => nextFront ? cams.first : cams.last,
-          );
+        for (final MediaDeviceInfo cam in cams) {
+          if (oldDeviceId != null && cam.deviceId == oldDeviceId) continue;
+          try {
+            newStream = await navigator.mediaDevices.getUserMedia(
+              <String, dynamic>{
+                'audio': false,
+                'video': <String, dynamic>{
+                  'deviceId': <String, dynamic>{'exact': cam.deviceId},
+                },
+              },
+            );
+            break;
+          } catch (_) {}
         }
+      } catch (_) {}
+    }
+
+    if (newStream == null) {
+      // Fallback: re-open previous camera if switch failed
+      try {
         newStream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
           'audio': false,
-          'video': picked != null
-              ? <String, dynamic>{
-                  'deviceId': <String, dynamic>{'exact': picked.deviceId},
-                }
-              : <String, dynamic>{'facingMode': targetFacing},
+          'video': <String, dynamic>{
+            'facingMode': _isFrontCamera ? 'user' : 'environment',
+          },
         });
-      } catch (_) {
-        // Fallback: re-open previous camera if switch failed
-        try {
-          newStream = await navigator.mediaDevices.getUserMedia(
-            <String, dynamic>{
-              'audio': false,
-              'video': <String, dynamic>{
-                'facingMode': _isFrontCamera ? 'user' : 'environment',
-              },
-            },
-          );
-        } catch (_) {}
-      }
+      } catch (_) {}
     }
 
     if (newStream == null) return;
