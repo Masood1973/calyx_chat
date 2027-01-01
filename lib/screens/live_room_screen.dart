@@ -25,11 +25,9 @@ Future<void> showLiveLobbySheet(BuildContext context, CalyxStore store) async {
 
 void openActiveLiveRoom(BuildContext context, CalyxStore store) {
   store.setLiveMinimized(false);
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => LiveRoomScreen(store: store),
-    ),
-  );
+  Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => LiveRoomScreen(store: store)));
 }
 
 class CalyxLevelBadge extends StatelessWidget {
@@ -46,13 +44,13 @@ class CalyxLevelBadge extends StatelessWidget {
     final Color borderColor = lv >= 40
         ? const Color(0xFFFBBF24)
         : (midTier
-            ? const Color(0xFF10B981)
-            : const Color(0xFF34D399).withValues(alpha: 0.7));
+              ? const Color(0xFF10B981)
+              : const Color(0xFF34D399).withValues(alpha: 0.7));
     final List<Color> bgColors = lv == 0
         ? <Color>[const Color(0xFF13221D), const Color(0xFF0F172A)]
         : highTier
-            ? <Color>[const Color(0xFF064E3B), const Color(0xFF78350F)]
-            : <Color>[const Color(0xFF065F46), const Color(0xFF0F3D2E)];
+        ? <Color>[const Color(0xFF064E3B), const Color(0xFF78350F)]
+        : <Color>[const Color(0xFF065F46), const Color(0xFF0F3D2E)];
     final double iconSize = compact ? 11 : 13.5;
 
     return Container(
@@ -67,10 +65,7 @@ class CalyxLevelBadge extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: borderColor,
-          width: lv >= 40 ? 1.4 : 1.0,
-        ),
+        border: Border.all(color: borderColor, width: lv >= 40 ? 1.4 : 1.0),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -402,8 +397,13 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                 return ListTile(
                   leading: Text(r.flag, style: const TextStyle(fontSize: 24)),
                   title: Text('${r.country} (${r.code})'),
-                  subtitle: Text(r.localMethods, style: const TextStyle(fontSize: 11.5)),
-                  trailing: sel ? Icon(Icons.check_circle_rounded, color: c.accent) : null,
+                  subtitle: Text(
+                    r.localMethods,
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  trailing: sel
+                      ? Icon(Icons.check_circle_rounded, color: c.accent)
+                      : null,
                   onTap: () {
                     setState(() => _region = r);
                     Navigator.of(ctx).pop();
@@ -431,7 +431,8 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
         return AnimatedBuilder(
           animation: widget.store,
           builder: (BuildContext _, __) {
-            final List<WalletRechargeRequest> list = widget.store.walletRequests;
+            final List<WalletRechargeRequest> list =
+                widget.store.walletRequests;
             final bool isAdmin = widget.store.isCurrentUserAdmin;
             return SafeArea(
               child: ConstrainedBox(
@@ -464,19 +465,22 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                               )
                             : ListView.separated(
                                 itemCount: list.length,
-                                separatorBuilder: (_, __) => const Divider(height: 12),
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: 12),
                                 itemBuilder: (BuildContext _, int i) {
                                   final WalletRechargeRequest r = list[i];
                                   final Color stColor = r.status == 'approved'
                                       ? c.accent
                                       : (r.status == 'rejected'
-                                          ? c.danger
-                                          : Colors.amber);
+                                            ? c.danger
+                                            : Colors.amber);
                                   return ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(
                                       '🪙 ${r.coins} (+${r.bonus}) · ${r.localPrice}',
-                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                     subtitle: Text(
                                       '${r.userName} · ${r.paymentMethod}\nRef: ${r.reference}',
@@ -488,14 +492,17 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: <Widget>[
                                               IconButton(
-                                                tooltip: 'Approve & Credit Coins',
+                                                tooltip:
+                                                    'Approve & Credit Coins',
                                                 icon: Icon(
                                                   Icons.check_circle_rounded,
                                                   color: c.accent,
                                                 ),
                                                 onPressed: () async {
                                                   await widget.store
-                                                      .approveWalletRequest(r.id);
+                                                      .approveWalletRequest(
+                                                        r.id,
+                                                      );
                                                 },
                                               ),
                                               IconButton(
@@ -506,7 +513,9 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                                                 ),
                                                 onPressed: () async {
                                                   await widget.store
-                                                      .rejectWalletRequest(r.id);
+                                                      .rejectWalletRequest(
+                                                        r.id,
+                                                      );
                                                 },
                                               ),
                                             ],
@@ -517,8 +526,11 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                                               vertical: 3,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: stColor.withValues(alpha: 0.16),
-                                              borderRadius: BorderRadius.circular(8),
+                                              color: stColor.withValues(
+                                                alpha: 0.16,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
                                             ),
                                             child: Text(
                                               r.status.toUpperCase(),
@@ -612,12 +624,21 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                 ...methods.map((Map<String, String> m) {
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Text(m['icon']!, style: const TextStyle(fontSize: 24)),
+                    leading: Text(
+                      m['icon']!,
+                      style: const TextStyle(fontSize: 24),
+                    ),
                     title: Text(
                       m['name']!,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
                     ),
-                    subtitle: Text(m['sub']!, style: const TextStyle(fontSize: 11.5)),
+                    subtitle: Text(
+                      m['sub']!,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () {
                       Navigator.of(ctx).pop();
@@ -653,7 +674,9 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
       builder: (BuildContext dCtx) {
         return AlertDialog(
           backgroundColor: c.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: const Text('Confirm Recharge Payment'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -728,8 +751,10 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
         final bool verified = widget.store.isCurrentUserVerified;
         final String tier = widget.store.currentVerifiedTier;
         final Map<String, dynamic> selectedPack = _packs[_selectedIdx];
-        final String selectedLocalPrice =
-            _formatLocalPrice(selectedPack['usd'] as double, region);
+        final String selectedLocalPrice = _formatLocalPrice(
+          selectedPack['usd'] as double,
+          region,
+        );
 
         const List<Map<String, String>> tiers = <Map<String, String>>[
           <String, String>{
@@ -766,14 +791,20 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                   Row(
                     children: <Widget>[
                       IconButton(
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 18,
+                        ),
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                       const Expanded(
                         child: Text(
                           'Get Coins',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                       InkWell(
@@ -830,7 +861,10 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                             const SizedBox(height: 4),
                             Row(
                               children: <Widget>[
-                                const Text('🪙', style: TextStyle(fontSize: 22)),
+                                const Text(
+                                  '🪙',
+                                  style: TextStyle(fontSize: 22),
+                                ),
                                 const SizedBox(width: 6),
                                 Text(
                                   '$coins',
@@ -920,32 +954,40 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      childAspectRatio: 1.48,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                    ),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          childAspectRatio: 1.48,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                        ),
                     itemCount: _packs.length,
                     itemBuilder: (BuildContext _, int i) {
                       final Map<String, dynamic> p = _packs[i];
                       final int packCoins = p['coins'] as int;
                       final int bonus = p['bonus'] as int;
-                      final String priceStr =
-                          _formatLocalPrice(p['usd'] as double, region);
+                      final String priceStr = _formatLocalPrice(
+                        p['usd'] as double,
+                        region,
+                      );
                       final bool selected = i == _selectedIdx;
                       return InkWell(
                         borderRadius: BorderRadius.circular(12),
                         onTap: () => setState(() => _selectedIdx = i),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: selected
                                 ? Colors.pinkAccent.withValues(alpha: 0.1)
                                 : c.canvas,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: selected ? Colors.pinkAccent : c.cardBorder,
+                              color: selected
+                                  ? Colors.pinkAccent
+                                  : c.cardBorder,
                               width: selected ? 1.5 : 1,
                             ),
                           ),
@@ -957,7 +999,10 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
-                                    const Text('🪙', style: TextStyle(fontSize: 13)),
+                                    const Text(
+                                      '🪙',
+                                      style: TextStyle(fontSize: 13),
+                                    ),
                                     const SizedBox(width: 3),
                                     Text(
                                       '$packCoins',
@@ -1084,7 +1129,9 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                                     if (ctx.mounted && ok) {
                                       ScaffoldMessenger.of(ctx).showSnackBar(
                                         SnackBar(
-                                          content: Text('${t['title']} activated!'),
+                                          content: Text(
+                                            '${t['title']} activated!',
+                                          ),
                                         ),
                                       );
                                     }
@@ -1350,7 +1397,9 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                       decoration: BoxDecoration(
                         color: c.accentSoft,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: c.accent.withValues(alpha: 0.4)),
+                        border: Border.all(
+                          color: c.accent.withValues(alpha: 0.4),
+                        ),
                       ),
                       child: Row(
                         children: <Widget>[
@@ -1399,7 +1448,8 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                   TextField(
                     controller: _titleCtrl,
                     decoration: const InputDecoration(
-                      hintText: 'Room title (e.g. Evening Hangout, Quran, Tech)...',
+                      hintText:
+                          'Room title (e.g. Evening Hangout, Quran, Tech)...',
                       prefixIcon: Icon(Icons.edit_rounded),
                     ),
                   ),
@@ -1438,12 +1488,14 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                       ChoiceChip(
                         label: const Text('9-Seat Grid'),
                         selected: _layout == 'nine_seat',
-                        onSelected: (_) => setState(() => _layout = 'nine_seat'),
+                        onSelected: (_) =>
+                            setState(() => _layout = 'nine_seat'),
                       ),
                       ChoiceChip(
                         label: const Text('Big Screen'),
                         selected: _layout == 'big_screen',
-                        onSelected: (_) => setState(() => _layout = 'big_screen'),
+                        onSelected: (_) =>
+                            setState(() => _layout = 'big_screen'),
                       ),
                       ChoiceChip(
                         label: const Text('PK Match'),
@@ -1458,7 +1510,9 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                     child: ElevatedButton.icon(
                       onPressed: _creating ? null : _startNewRoom,
                       icon: const Icon(Icons.sensors_rounded),
-                      label: Text(_creating ? 'Starting Live...' : 'Go Live Now'),
+                      label: Text(
+                        _creating ? 'Starting Live...' : 'Go Live Now',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -1482,7 +1536,10 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                       ),
                       child: Text(
                         'No active Live rooms right now. Tap "Go Live Now" above to start the first room!',
-                        style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 12.5,
+                        ),
                       ),
                     )
                   else
@@ -1530,8 +1587,8 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
                             ),
                             ElevatedButton(
                               onPressed: () async {
-                                final LiveRoom? joined =
-                                    await widget.store.joinLiveRoomById(room.id);
+                                final LiveRoom? joined = await widget.store
+                                    .joinLiveRoomById(room.id);
                                 if (!context.mounted) return;
                                 if (joined != null) {
                                   Navigator.of(context).pop();
@@ -1696,8 +1753,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     widget.store.likeActiveLiveRoom();
     final Size sz = MediaQuery.of(context).size;
     final RenderBox? box = context.findRenderObject() as RenderBox?;
-    final Offset localStart =
-        box != null ? box.globalToLocal(globalPos) : globalPos;
+    final Offset localStart = box != null
+        ? box.globalToLocal(globalPos)
+        : globalPos;
     setState(() {
       _tapLikeCombo = _tapLikeCombo >= 20 ? 20 : _tapLikeCombo + 1;
       _showTapLikeBar = true;
@@ -1769,41 +1827,207 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
   }
 
-  static const List<Map<String, dynamic>> _kGiftCatalog = <Map<String, dynamic>>[
-    <String, dynamic>{'name': 'Heart Me', 'emoji': '❤️‍🔥', 'points': 1, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Pink Rose', 'emoji': '🌷', 'points': 1, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Panda', 'emoji': '🐼', 'points': 5, 'fx': 'animal'},
-    <String, dynamic>{'name': 'Red Roses', 'emoji': '🌹', 'points': 5, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Rosa', 'emoji': '🌺', 'points': 10, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Guldasta', 'emoji': '💐', 'points': 10, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Perfume', 'emoji': '🧴', 'points': 20, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Doughnut', 'emoji': '🍩', 'points': 30, 'fx': 'floral'},
-    <String, dynamic>{'name': 'I Love You', 'emoji': '❤️', 'points': 49, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Calyx Lotus', 'emoji': '🪷', 'points': 50, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Hand Heart', 'emoji': '🫶', 'points': 100, 'fx': 'floral'},
-    <String, dynamic>{'name': 'Confetti', 'emoji': '🎉', 'points': 100, 'fx': 'rain'},
-    <String, dynamic>{'name': 'Crown', 'emoji': '👑', 'points': 100, 'fx': 'animal'},
-    <String, dynamic>{'name': 'Sunglasses', 'emoji': '🕶️', 'points': 199, 'fx': 'animal'},
-    <String, dynamic>{'name': 'Corgi', 'emoji': '🐕', 'points': 299, 'fx': 'animal'},
-    <String, dynamic>{'name': 'Money Gun', 'emoji': '🔫', 'points': 500, 'fx': 'rain'},
-    <String, dynamic>{'name': 'Money Rain', 'emoji': '💸', 'points': 500, 'fx': 'rain'},
-    <String, dynamic>{'name': 'Swan', 'emoji': '🦢', 'points': 699, 'fx': 'animal'},
-    <String, dynamic>{'name': 'Galaxy', 'emoji': '🌌', 'points': 1000, 'fx': 'cosmos'},
-    <String, dynamic>{'name': 'Disco Ball', 'emoji': '🪩', 'points': 1000, 'fx': 'cosmos'},
-    <String, dynamic>{'name': 'Whale Diving', 'emoji': '🐋', 'points': 2150, 'fx': 'ocean'},
-    <String, dynamic>{'name': 'Mermaid', 'emoji': '🧜‍♀️', 'points': 2988, 'fx': 'ocean'},
-    <String, dynamic>{'name': 'Meteor Shower', 'emoji': '☄️', 'points': 3000, 'fx': 'rain'},
-    <String, dynamic>{'name': 'Leon the Kitten', 'emoji': '🐱', 'points': 4888, 'fx': 'animal'},
-    <String, dynamic>{'name': 'Flying Jets', 'emoji': '🛩️', 'points': 5000, 'fx': 'jet'},
-    <String, dynamic>{'name': 'Airplane', 'emoji': '✈️', 'points': 6000, 'fx': 'jet'},
-    <String, dynamic>{'name': 'Sports Car', 'emoji': '🏎️', 'points': 7000, 'fx': 'car'},
-    <String, dynamic>{'name': 'Interstellar', 'emoji': '🚀', 'points': 10000, 'fx': 'car'},
-    <String, dynamic>{'name': 'Planet', 'emoji': '🪐', 'points': 15000, 'fx': 'cosmos'},
-    <String, dynamic>{'name': 'Rosa Nebula', 'emoji': '🌺', 'points': 15000, 'fx': 'cosmos'},
-    <String, dynamic>{'name': 'Diamond Flight', 'emoji': '💎', 'points': 18000, 'fx': 'jet'},
-    <String, dynamic>{'name': 'Lion', 'emoji': '🦁', 'points': 29999, 'fx': 'animal'},
-    <String, dynamic>{'name': 'Calyx Universe', 'emoji': '✨', 'points': 44999, 'fx': 'cosmos'},
-  ];
+  static const List<Map<String, dynamic>> _kGiftCatalog =
+      <Map<String, dynamic>>[
+        <String, dynamic>{
+          'name': 'Heart Me',
+          'emoji': '❤️‍🔥',
+          'points': 1,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Pink Rose',
+          'emoji': '🌷',
+          'points': 1,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Panda',
+          'emoji': '🐼',
+          'points': 5,
+          'fx': 'animal',
+        },
+        <String, dynamic>{
+          'name': 'Red Roses',
+          'emoji': '🌹',
+          'points': 5,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Rosa',
+          'emoji': '🌺',
+          'points': 10,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Guldasta',
+          'emoji': '💐',
+          'points': 10,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Perfume',
+          'emoji': '🧴',
+          'points': 20,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Doughnut',
+          'emoji': '🍩',
+          'points': 30,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'I Love You',
+          'emoji': '❤️',
+          'points': 49,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Calyx Lotus',
+          'emoji': '🪷',
+          'points': 50,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Hand Heart',
+          'emoji': '🫶',
+          'points': 100,
+          'fx': 'floral',
+        },
+        <String, dynamic>{
+          'name': 'Confetti',
+          'emoji': '🎉',
+          'points': 100,
+          'fx': 'rain',
+        },
+        <String, dynamic>{
+          'name': 'Crown',
+          'emoji': '👑',
+          'points': 100,
+          'fx': 'animal',
+        },
+        <String, dynamic>{
+          'name': 'Sunglasses',
+          'emoji': '🕶️',
+          'points': 199,
+          'fx': 'animal',
+        },
+        <String, dynamic>{
+          'name': 'Corgi',
+          'emoji': '🐕',
+          'points': 299,
+          'fx': 'animal',
+        },
+        <String, dynamic>{
+          'name': 'Money Gun',
+          'emoji': '🔫',
+          'points': 500,
+          'fx': 'rain',
+        },
+        <String, dynamic>{
+          'name': 'Money Rain',
+          'emoji': '💸',
+          'points': 500,
+          'fx': 'rain',
+        },
+        <String, dynamic>{
+          'name': 'Swan',
+          'emoji': '🦢',
+          'points': 699,
+          'fx': 'animal',
+        },
+        <String, dynamic>{
+          'name': 'Galaxy',
+          'emoji': '🌌',
+          'points': 1000,
+          'fx': 'cosmos',
+        },
+        <String, dynamic>{
+          'name': 'Disco Ball',
+          'emoji': '🪩',
+          'points': 1000,
+          'fx': 'cosmos',
+        },
+        <String, dynamic>{
+          'name': 'Whale Diving',
+          'emoji': '🐋',
+          'points': 2150,
+          'fx': 'ocean',
+        },
+        <String, dynamic>{
+          'name': 'Mermaid',
+          'emoji': '🧜‍♀️',
+          'points': 2988,
+          'fx': 'ocean',
+        },
+        <String, dynamic>{
+          'name': 'Meteor Shower',
+          'emoji': '☄️',
+          'points': 3000,
+          'fx': 'rain',
+        },
+        <String, dynamic>{
+          'name': 'Leon the Kitten',
+          'emoji': '🐱',
+          'points': 4888,
+          'fx': 'animal',
+        },
+        <String, dynamic>{
+          'name': 'Flying Jets',
+          'emoji': '🛩️',
+          'points': 5000,
+          'fx': 'jet',
+        },
+        <String, dynamic>{
+          'name': 'Airplane',
+          'emoji': '✈️',
+          'points': 6000,
+          'fx': 'jet',
+        },
+        <String, dynamic>{
+          'name': 'Sports Car',
+          'emoji': '🏎️',
+          'points': 7000,
+          'fx': 'car',
+        },
+        <String, dynamic>{
+          'name': 'Interstellar',
+          'emoji': '🚀',
+          'points': 10000,
+          'fx': 'car',
+        },
+        <String, dynamic>{
+          'name': 'Planet',
+          'emoji': '🪐',
+          'points': 15000,
+          'fx': 'cosmos',
+        },
+        <String, dynamic>{
+          'name': 'Rosa Nebula',
+          'emoji': '🌺',
+          'points': 15000,
+          'fx': 'cosmos',
+        },
+        <String, dynamic>{
+          'name': 'Diamond Flight',
+          'emoji': '💎',
+          'points': 18000,
+          'fx': 'jet',
+        },
+        <String, dynamic>{
+          'name': 'Lion',
+          'emoji': '🦁',
+          'points': 29999,
+          'fx': 'animal',
+        },
+        <String, dynamic>{
+          'name': 'Calyx Universe',
+          'emoji': '✨',
+          'points': 44999,
+          'fx': 'cosmos',
+        },
+      ];
 
   void _scheduleClearGift(LiveGiftEvent gift) {
     if (_lastGiftId == gift.id) return;
@@ -1873,7 +2097,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       builder: (BuildContext ctx) {
         return StatefulBuilder(
           builder: (BuildContext ctx, void Function(void Function()) setLocal) {
-            final List<Map<String, dynamic>> filtered = _kGiftCatalog.where((g) {
+            final List<Map<String, dynamic>> filtered = _kGiftCatalog.where((
+              g,
+            ) {
               final int pts = g['points'] as int;
               if (tierFilter == 'small') return pts < 100;
               if (tierFilter == 'mid') return pts >= 100 && pts < 1000;
@@ -1905,7 +2131,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             avatar: const Text('🪙'),
                             label: Text(
                               '${_formatCoins(widget.store.currentCoins)} · Top Up',
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             onPressed: () {
                               Navigator.of(ctx).pop();
@@ -2004,11 +2232,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         child: GridView.builder(
                           gridDelegate:
                               const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            childAspectRatio: 0.96,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 8,
-                          ),
+                                crossAxisCount: 3,
+                                childAspectRatio: 0.96,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                              ),
                           itemCount: filtered.length,
                           itemBuilder: (BuildContext _, int i) {
                             final Map<String, dynamic> g = filtered[i];
@@ -2049,7 +2277,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   border: Border.all(
                                     color: isLuxury
                                         ? const Color(0xFFFFD54F)
-                                            .withValues(alpha: 0.7)
+                                              .withValues(alpha: 0.7)
                                         : c.cardBorder,
                                     width: isLuxury ? 1.3 : 1,
                                   ),
@@ -2161,16 +2389,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   void _showLiveSettingsSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
     const List<Map<String, String>> layoutOptions = <Map<String, String>>[
-      <String, String>{'id': 'stage', 'label': 'Full Screen'},
-      <String, String>{'id': 'fluid_panel', 'label': 'Fluid Panel'},
-      <String, String>{'id': 'fluid_grid', 'label': 'Fluid Grid'},
       <String, String>{'id': 'nine_seat', 'label': 'Fixed Grid'},
-      <String, String>{'id': 'big_screen', 'label': 'Fixed Panel'},
       <String, String>{'id': 'side_by_side', 'label': 'Side by Side'},
-      <String, String>{'id': 'spotlight', 'label': 'Spotlight'},
-      <String, String>{'id': 'roundtable_1', 'label': 'Roundtable I'},
-      <String, String>{'id': 'roundtable_2', 'label': 'Roundtable II'},
-      <String, String>{'id': 'pk', 'label': 'PK Match'},
+      <String, String>{'id': 'spotlight', 'label': 'Spot Grid'},
     ];
     showModalBottomSheet<void>(
       context: context,
@@ -2209,10 +2430,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
+                    crossAxisCount: 3,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 10,
-                    childAspectRatio: 0.66,
+                    childAspectRatio: 0.78,
                   ),
                   itemCount: layoutOptions.length,
                   itemBuilder: (BuildContext _, int i) {
@@ -2311,7 +2532,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 const SizedBox(height: 10),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.flag_rounded, color: Colors.pinkAccent),
+                  leading: const Icon(
+                    Icons.flag_rounded,
+                    color: Colors.pinkAccent,
+                  ),
                   title: const Text('Set Live Goal (Gifts & Target)'),
                   subtitle: Text(
                     room.goals.isEmpty
@@ -2326,7 +2550,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.admin_panel_settings_rounded, color: c.accent),
+                  leading: Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: c.accent,
+                  ),
                   title: const Text('Host Controls (Requests, Drop & Block)'),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -2377,7 +2604,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       const SizedBox(height: 4),
                       Text(
                         'Select gifts & target quantities. Active goals rotate every 10 seconds above the boxes.',
-                        style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 11.5,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Expanded(
@@ -2391,7 +2621,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             final int qty = targets[name] ?? 0;
                             return ListTile(
                               contentPadding: EdgeInsets.zero,
-                              leading: Text(emoji, style: const TextStyle(fontSize: 26)),
+                              leading: Text(
+                                emoji,
+                                style: const TextStyle(fontSize: 26),
+                              ),
                               title: Text(
                                 '$name (🪙 ${_formatCoins(pts)})',
                                 style: const TextStyle(
@@ -2399,22 +2632,27 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   fontSize: 13.5,
                                 ),
                               ),
-                              subtitle: Text(qty > 0 ? 'Target: $qty' : 'Not added'),
+                              subtitle: Text(
+                                qty > 0 ? 'Target: $qty' : 'Not added',
+                              ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
                                   IconButton(
-                                    icon: const Icon(Icons.remove_circle_outline_rounded),
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline_rounded,
+                                    ),
                                     onPressed: qty > 0
                                         ? () => setLocal(() {
-                                              final int next =
-                                                  qty >= 10 ? qty - 5 : qty - 1;
-                                              if (next <= 0) {
-                                                targets.remove(name);
-                                              } else {
-                                                targets[name] = next;
-                                              }
-                                            })
+                                            final int next = qty >= 10
+                                                ? qty - 5
+                                                : qty - 1;
+                                            if (next <= 0) {
+                                              targets.remove(name);
+                                            } else {
+                                              targets[name] = next;
+                                            }
+                                          })
                                         : null,
                                   ),
                                   Text(
@@ -2446,7 +2684,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           Expanded(
                             child: OutlinedButton(
                               onPressed: () {
-                                widget.store.updateLiveMode(goals: <LiveGoalItem>[]);
+                                widget.store.updateLiveMode(
+                                  goals: <LiveGoalItem>[],
+                                );
                                 Navigator.of(ctx).pop();
                               },
                               child: const Text('Clear Goal'),
@@ -2465,10 +2705,14 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   final int qty = targets[name] ?? 0;
                                   if (qty > 0) {
                                     final int existingCurrent = room.goals
-                                        .where((LiveGoalItem g) =>
-                                            g.giftName == name)
-                                        .fold<int>(0,
-                                            (_, LiveGoalItem g) => g.current);
+                                        .where(
+                                          (LiveGoalItem g) =>
+                                              g.giftName == name,
+                                        )
+                                        .fold<int>(
+                                          0,
+                                          (_, LiveGoalItem g) => g.current,
+                                        );
                                     nextGoals.add(
                                       LiveGoalItem(
                                         giftName: name,
@@ -2483,7 +2727,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 Navigator.of(ctx).pop();
                               },
                               style: FilledButton.styleFrom(
-                                  backgroundColor: c.accent),
+                                backgroundColor: c.accent,
+                              ),
                               child: const Text('Save Live Goal'),
                             ),
                           ),
@@ -2548,7 +2793,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       title: Row(
                         children: <Widget>[
                           Flexible(
-                            child: Text(u.name, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              u.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           if (u.isVerified)
                             CalyxVerifiedBadge(tier: u.verifiedTier),
@@ -2568,15 +2816,23 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             },
                             style: FilledButton.styleFrom(
                               backgroundColor: c.accent,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
                               minimumSize: const Size(0, 32),
                             ),
-                            child: const Text('Accept', style: TextStyle(fontSize: 12)),
+                            child: const Text(
+                              'Accept',
+                              style: TextStyle(fontSize: 12),
+                            ),
                           ),
                           const SizedBox(width: 4),
                           IconButton(
                             tooltip: 'Decline',
-                            icon: Icon(Icons.cancel_rounded, color: c.textSecondary),
+                            icon: Icon(
+                              Icons.cancel_rounded,
+                              color: c.textSecondary,
+                            ),
                             onPressed: () {
                               widget.store.updateLiveHand(
                                 action: 'decline',
@@ -2631,7 +2887,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           IconButton(
                             tooltip: s.muted ? 'Unmute' : 'Mute',
                             icon: Icon(
-                              s.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                              s.muted
+                                  ? Icons.mic_off_rounded
+                                  : Icons.mic_rounded,
                               color: s.muted ? c.danger : c.accent,
                             ),
                             onPressed: () {
@@ -2644,7 +2902,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           ),
                           IconButton(
                             tooltip: 'Drop from Guest',
-                            icon: Icon(Icons.person_remove_rounded, color: Colors.orange),
+                            icon: Icon(
+                              Icons.person_remove_rounded,
+                              color: Colors.orange,
+                            ),
                             onPressed: () {
                               widget.store.updateLiveSeat(
                                 seatIndex: s.index,
@@ -2687,7 +2948,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
                         backgroundColor: c.danger.withValues(alpha: 0.15),
-                        child: Icon(Icons.block_rounded, color: c.danger, size: 18),
+                        child: Icon(
+                          Icons.block_rounded,
+                          color: c.danger,
+                          size: 18,
+                        ),
                       ),
                       title: Text(u.name),
                       subtitle: Text('@${u.handle}'),
@@ -2720,7 +2985,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           widget.store.updateLiveSeat(seatIndex: seat.index, action: 'unlock');
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('This guest seat is locked by the host.')),
+            const SnackBar(
+              content: Text('This guest seat is locked by the host.'),
+            ),
           );
         }
         return;
@@ -2728,20 +2995,21 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       if (isHost) {
         widget.store.updateLiveSeat(seatIndex: seat.index, action: 'take');
       } else {
-        final bool alreadyRequested =
-            room.handRaised.any((UserAccount u) => u.id == myId);
+        final bool alreadyRequested = room.handRaised.any(
+          (UserAccount u) => u.id == myId,
+        );
         if (alreadyRequested) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Guest request already sent. Waiting for host to accept.'),
+              content: Text(
+                'Guest request already sent. Waiting for host to accept.',
+              ),
             ),
           );
         } else {
           widget.store.updateLiveHand(action: 'raise');
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Guest seat request sent to host!'),
-            ),
+            const SnackBar(content: Text('Guest seat request sent to host!')),
           );
         }
       }
@@ -2789,15 +3057,17 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   isHost && !isMe
                       ? (seat.muted ? 'Allow Guest Mic' : 'Close Guest Mic')
                       : (seat.hostMuted
-                          ? 'Mic Closed by Host'
-                          : (seat.muted ? 'Unmute Mic' : 'Mute Mic')),
+                            ? 'Mic Closed by Host'
+                            : (seat.muted ? 'Unmute Mic' : 'Mute Mic')),
                 ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   if (!isHost && isMe && seat.hostMuted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Host has closed your mic for this live.'),
+                        content: Text(
+                          'Host has closed your mic for this live.',
+                        ),
                       ),
                     );
                     return;
@@ -2832,7 +3102,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     seat.videoOn
                         ? Icons.videocam_off_rounded
                         : Icons.videocam_rounded,
-                    color: seat.videoOn ? context.calyx.danger : context.calyx.accent,
+                    color: seat.videoOn
+                        ? context.calyx.danger
+                        : context.calyx.accent,
                   ),
                   title: Text(
                     seat.videoOn
@@ -2984,8 +3256,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         final LiveGiftEvent? giftBanner = widget.store.lastLiveGift;
         if (giftBanner != null) _scheduleClearGift(giftBanner);
         _checkGoalMilestones(room);
-        final String? camReqHost =
-            widget.store.consumePendingCameraRequestHost();
+        final String? camReqHost = widget.store
+            .consumePendingCameraRequestHost();
         if (camReqHost != null && mySeat != null && !mySeat.videoOn) {
           final int targetSeatIndex = mySeat.index;
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -3067,596 +3339,524 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     SafeArea(
                       child: Column(
                         children: <Widget>[
-                  // Top Header
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                    child: Row(
-                      children: <Widget>[
-                        CircleAvatar(
-                          radius: 17,
-                          backgroundColor: c.accentSoft,
-                          child: Text(
-                            room.hostName.isNotEmpty
-                                ? room.hostName[0].toUpperCase()
-                                : '?',
-                            style: TextStyle(
-                              color: c.accent,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                room.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              Row(
-                                children: <Widget>[
-                                  Flexible(
-                                    child: Text(
-                                      room.hostName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: c.textSecondary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  CalyxLevelBadge(
-                                    level: room.seats
-                                            .where((LiveSeat s) =>
-                                                s.user?.id == room.hostId)
-                                            .firstOrNull
-                                            ?.user
-                                            ?.level ??
-                                        0,
-                                    compact: true,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  InkWell(
-                                    onTap: _onTapLike,
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: <Widget>[
-                                        const Icon(
-                                          Icons.favorite_rounded,
-                                          size: 12,
-                                          color: Colors.redAccent,
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Text(
-                                          '${room.likes}',
-                                          style: TextStyle(
-                                            color: c.textPrimary,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (_showTapLikeBar) ...<Widget>[
-                                const SizedBox(height: 3),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: Container(
-                                    width: 78,
-                                    height: 4,
-                                    color: Colors.white.withValues(alpha: 0.9),
-                                    alignment: Alignment.centerLeft,
-                                    child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 120),
-                                      width: 78 * (_tapLikeCombo / 20.0),
-                                      height: 4,
-                                      color: Colors.redAccent,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.surface.withValues(alpha: 0.9),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: Colors.amber.withValues(alpha: 0.45),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              const Text('🪙', style: TextStyle(fontSize: 11)),
-                              const SizedBox(width: 3),
-                              Text(
-                                '${room.coinsEarned}',
-                                style: const TextStyle(
-                                  color: Colors.amber,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => _showViewersSheet(room),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.surface.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: c.cardBorder),
-                            ),
+                          // Top Header
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                             child: Row(
-                              mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
-                                Icon(
-                                  Icons.person_rounded,
-                                  size: 13,
-                                  color: c.accent,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  '${room.participantCount}',
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
+                                CircleAvatar(
+                                  radius: 17,
+                                  backgroundColor: c.accentSoft,
+                                  child: Text(
+                                    room.hostName.isNotEmpty
+                                        ? room.hostName[0].toUpperCase()
+                                        : '?',
+                                    style: TextStyle(
+                                      color: c.accent,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
+                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (isHost) ...<Widget>[
-                          const SizedBox(width: 4),
-                          IconButton(
-                            tooltip: 'Live Settings (Solo / 9-Seat / Guest Mode / PK)',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 32,
-                            ),
-                            icon: Icon(
-                              Icons.settings_rounded,
-                              color: c.textPrimary,
-                              size: 20,
-                            ),
-                            onPressed: () => _showLiveSettingsSheet(room),
-                          ),
-                        ],
-                        const SizedBox(width: 2),
-                        IconButton(
-                          tooltip: 'End / Leave Live',
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
-                          ),
-                          icon: Icon(
-                            Icons.power_settings_new_rounded,
-                            color: c.textPrimary,
-                            size: 22,
-                          ),
-                          onPressed: () async {
-                            await widget.store.leaveActiveLiveRoom();
-                            if (context.mounted) {
-                              Navigator.of(context).pop();
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // PK Score Bar
-                  if (room.pk.active) _buildPkScoreBar(room, isHost, c),
-
-                  // Live Goal (Centered above the boxes, rotates every 10s)
-                  if (room.goals.isNotEmpty)
-                    Builder(
-                      builder: (BuildContext _) {
-                        final LiveGoalItem g =
-                            room.goals[_goalCycleIdx % room.goals.length];
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: isHost ? () => _showGoalSetupSheet(room) : null,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.surface.withValues(alpha: 0.9),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: c.accent.withValues(alpha: 0.5),
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: <Widget>[
-                                      Text(g.emoji, style: const TextStyle(fontSize: 14)),
-                                      const SizedBox(width: 5),
                                       Text(
-                                        'Live Goal: ${g.giftName}  ${g.current}/${g.target}',
+                                        room.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: c.textPrimary,
-                                          fontSize: 11.5,
                                           fontWeight: FontWeight.w800,
+                                          fontSize: 13.5,
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        '${g.percent}%',
-                                        style: TextStyle(
-                                          color: c.accent,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: LinearProgressIndicator(
-                                      value: g.progress,
-                                      minHeight: 4,
-                                      backgroundColor: c.canvas,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        g.percent >= 100
-                                            ? Colors.amber
-                                            : c.accent,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    )
-                  else if (isHost)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => _showGoalSetupSheet(room),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.surface.withValues(alpha: 0.75),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: c.cardBorder),
-                          ),
-                          child: Text(
-                            '+ Set Live Goal',
-                            style: TextStyle(
-                              color: c.accent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // 25% / 50% / 75% / 100% Goal Milestone Popup
-                  if (_goalMilestoneBanner != null)
-                    Container(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 3,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: <Color>[c.accent, Colors.pinkAccent],
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        _goalMilestoneBanner!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-
-                  // Gift Floating Banner
-                  if (giftBanner != null)
-                    Container(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: <Color>[c.surfaceElevated, c.accent],
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            giftBanner.emoji,
-                            style: const TextStyle(fontSize: 22),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${giftBanner.senderName} sent ${giftBanner.giftName} (+${giftBanner.points})',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                  // Main Stage Area - tap screen to Like
-                  if (isFullScreenImmersive && isEdgeToEdgeStage)
-                    const Spacer()
-                  else
-                    Expanded(
-                      flex: 5,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTapDown: (TapDownDetails d) =>
-                            _onTapLikeAt(d.globalPosition),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isFullScreenImmersive ? 8 : 12,
-                            vertical: 4,
-                          ),
-                          child: _buildStageArea(room, isHost, myId, c),
-                        ),
-                      ),
-                    ),
-
-                  // Live Chat Feed: Transparent overlay in Video/Full-Screen, boxed in Voice Mode
-                  if (isFullScreenImmersive)
-                    SizedBox(
-                      height: 138,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTapDown: (TapDownDetails d) =>
-                            _onTapLikeAt(d.globalPosition),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 2, 92, 4),
-                          child: ShaderMask(
-                            shaderCallback: (Rect bounds) {
-                              return const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: <Color>[
-                                  Colors.transparent,
-                                  Colors.white,
-                                  Colors.white,
-                                ],
-                                stops: <double>[0.0, 0.22, 1.0],
-                              ).createShader(bounds);
-                            },
-                            blendMode: BlendMode.dstIn,
-                            child: room.messages.isEmpty
-                                ? const SizedBox.shrink()
-                                : ListView.builder(
-                                    reverse: true,
-                                    itemCount: room.messages.length,
-                                    itemBuilder: (BuildContext _, int idx) {
-                                      final LiveChatMessage msg = room.messages[
-                                          room.messages.length - 1 - idx];
-                                      final bool isHostMsg =
-                                          msg.senderId == room.hostId;
-                                      return Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Container(
-                                          margin: const EdgeInsets.symmetric(
-                                            vertical: 2,
+                                      Row(
+                                        children: <Widget>[
+                                          Flexible(
+                                            child: Text(
+                                              room.hostName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: c.textSecondary,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
                                           ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 4,
+                                          const SizedBox(width: 5),
+                                          CalyxLevelBadge(
+                                            level:
+                                                room.seats
+                                                    .where(
+                                                      (LiveSeat s) =>
+                                                          s.user?.id ==
+                                                          room.hostId,
+                                                    )
+                                                    .firstOrNull
+                                                    ?.user
+                                                    ?.level ??
+                                                0,
+                                            compact: true,
                                           ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black
-                                                .withValues(alpha: 0.36),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                          child: RichText(
-                                            text: TextSpan(
-                                              children: <InlineSpan>[
-                                                TextSpan(
-                                                  text: '${msg.senderName} ',
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF4ADE80),
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 12,
-                                                  ),
+                                          const SizedBox(width: 6),
+                                          InkWell(
+                                            onTap: _onTapLike,
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: <Widget>[
+                                                const Icon(
+                                                  Icons.favorite_rounded,
+                                                  size: 12,
+                                                  color: Colors.redAccent,
                                                 ),
-                                                if (isHostMsg)
-                                                  WidgetSpan(
-                                                    alignment:
-                                                        PlaceholderAlignment
-                                                            .middle,
-                                                    child: Container(
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                        right: 4,
-                                                      ),
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                        horizontal: 4,
-                                                        vertical: 1,
-                                                      ),
-                                                      decoration: BoxDecoration(
-                                                        color: c.accent
-                                                            .withValues(
-                                                                alpha: 0.45),
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(4),
-                                                      ),
-                                                      child: const Text(
-                                                        'Host',
-                                                        style: TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 9,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                TextSpan(
-                                                  text: msg.text,
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 12,
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  '${room.likes}',
+                                                  style: TextStyle(
+                                                    color: c.textPrimary,
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w800,
                                                   ),
                                                 ),
                                               ],
                                             ),
                                           ),
+                                        ],
+                                      ),
+                                      if (_showTapLikeBar) ...<Widget>[
+                                        const SizedBox(height: 3),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                          child: Container(
+                                            width: 78,
+                                            height: 4,
+                                            color: Colors.white.withValues(
+                                              alpha: 0.9,
+                                            ),
+                                            alignment: Alignment.centerLeft,
+                                            child: AnimatedContainer(
+                                              duration: const Duration(
+                                                milliseconds: 120,
+                                              ),
+                                              width:
+                                                  78 * (_tapLikeCombo / 20.0),
+                                              height: 4,
+                                              color: Colors.redAccent,
+                                            ),
+                                          ),
                                         ),
-                                      );
-                                    },
+                                      ],
+                                    ],
                                   ),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      flex: 3,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTapDown: (TapDownDetails d) =>
-                            _onTapLikeAt(d.globalPosition),
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 12),
-                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                          decoration: BoxDecoration(
-                            color: c.surface.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: c.cardBorder),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  Icon(
-                                    Icons.chat_bubble_outline_rounded,
-                                    size: 13,
-                                    color: c.accent,
+                                ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'Live Chat · Guests & Viewers (${room.messages.length})',
+                                  decoration: BoxDecoration(
+                                    color: c.surface.withValues(alpha: 0.9),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: Colors.amber.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      const Text(
+                                        '🪙',
+                                        style: TextStyle(fontSize: 11),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '${room.coinsEarned}',
+                                        style: const TextStyle(
+                                          color: Colors.amber,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => _showViewersSheet(room),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: c.surface.withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: c.cardBorder),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        Icon(
+                                          Icons.person_rounded,
+                                          size: 13,
+                                          color: c.accent,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          '${room.participantCount}',
+                                          style: TextStyle(
+                                            color: c.textPrimary,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (isHost) ...<Widget>[
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    tooltip: 'Live Settings (Solo / 9-Seat / Guest Mode / PK)',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 32,
+                                      minHeight: 32,
+                                    ),
+                                    icon: Icon(
+                                      Icons.settings_rounded,
+                                      color: c.textPrimary,
+                                      size: 20,
+                                    ),
+                                    onPressed: () =>
+                                        _showLiveSettingsSheet(room),
+                                  ),
+                                ],
+                                const SizedBox(width: 2),
+                                IconButton(
+                                  tooltip: 'End / Leave Live',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 32,
+                                    minHeight: 32,
+                                  ),
+                                  icon: Icon(
+                                    Icons.power_settings_new_rounded,
+                                    color: c.textPrimary,
+                                    size: 22,
+                                  ),
+                                  onPressed: () async {
+                                    await widget.store.leaveActiveLiveRoom();
+                                    if (context.mounted) {
+                                      Navigator.of(context).pop();
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // PK Score Bar
+                          if (room.pk.active) _buildPkScoreBar(room, isHost, c),
+
+                          // Live Goal (Centered above the boxes, rotates every 10s)
+                          if (room.goals.isNotEmpty)
+                            Builder(
+                              builder: (BuildContext _) {
+                                final LiveGoalItem g = room
+                                    .goals[_goalCycleIdx % room.goals.length];
+                                return Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    2,
+                                    20,
+                                    4,
+                                  ),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: isHost
+                                        ? () => _showGoalSetupSheet(room)
+                                        : null,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.surface.withValues(alpha: 0.9),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: c.accent.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              Text(
+                                                g.emoji,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                'Live Goal: ${g.giftName}  ${g.current}/${g.target}',
+                                                style: TextStyle(
+                                                  color: c.textPrimary,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                '${g.percent}%',
+                                                style: TextStyle(
+                                                  color: c.accent,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                            child: LinearProgressIndicator(
+                                              value: g.progress,
+                                              minHeight: 4,
+                                              backgroundColor: c.canvas,
+                                              valueColor:
+                                                  AlwaysStoppedAnimation<Color>(
+                                                    g.percent >= 100
+                                                        ? Colors.amber
+                                                        : c.accent,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            )
+                          else if (isHost)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => _showGoalSetupSheet(room),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.surface.withValues(alpha: 0.75),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: c.cardBorder),
+                                  ),
+                                  child: Text(
+                                    '+ Set Live Goal',
                                     style: TextStyle(
-                                      color: c.textSecondary,
+                                      color: c.accent,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
+                                ),
+                              ),
+                            ),
+
+                          // 25% / 50% / 75% / 100% Goal Milestone Popup
+                          if (_goalMilestoneBanner != null)
+                            Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 3,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: <Color>[c.accent, Colors.pinkAccent],
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                _goalMilestoneBanner!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+
+                          // Gift Floating Banner
+                          if (giftBanner != null)
+                            Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 4,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: <Color>[c.surfaceElevated, c.accent],
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    giftBanner.emoji,
+                                    style: const TextStyle(fontSize: 22),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${giftBanner.senderName} sent ${giftBanner.giftName} (+${giftBanner.points})',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
                                 ],
                               ),
-                              const SizedBox(height: 4),
-                              Expanded(
-                                child: room.messages.isEmpty
-                                    ? Center(
-                                        child: Text(
-                                          'No messages yet — say hi below!',
-                                          style: TextStyle(
-                                            color: c.textSecondary,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      )
-                                    : ListView.builder(
-                                        reverse: true,
-                                        itemCount: room.messages.length,
-                                        itemBuilder: (BuildContext _, int idx) {
-                                          final LiveChatMessage msg =
-                                              room.messages[
-                                                  room.messages.length - 1 - idx];
-                                          final bool isHostMsg =
-                                              msg.senderId == room.hostId;
-                                          return Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 2.5,
-                                            ),
-                                            child: Row(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: <Widget>[
-                                                Expanded(
+                            ),
+
+                          // Main Stage Area - tap screen to Like
+                          if (isFullScreenImmersive && isEdgeToEdgeStage)
+                            const Spacer()
+                          else
+                            Expanded(
+                              flex: 5,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTapDown: (TapDownDetails d) =>
+                                    _onTapLikeAt(d.globalPosition),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isFullScreenImmersive ? 8 : 12,
+                                    vertical: 4,
+                                  ),
+                                  child: _buildStageArea(room, isHost, myId, c),
+                                ),
+                              ),
+                            ),
+
+                          // Live Chat Feed: Transparent overlay in Video/Full-Screen, boxed in Voice Mode
+                          if (isFullScreenImmersive)
+                            SizedBox(
+                              height: 138,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTapDown: (TapDownDetails d) =>
+                                    _onTapLikeAt(d.globalPosition),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    2,
+                                    92,
+                                    4,
+                                  ),
+                                  child: ShaderMask(
+                                    shaderCallback: (Rect bounds) {
+                                      return const LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: <Color>[
+                                          Colors.transparent,
+                                          Colors.white,
+                                          Colors.white,
+                                        ],
+                                        stops: <double>[0.0, 0.22, 1.0],
+                                      ).createShader(bounds);
+                                    },
+                                    blendMode: BlendMode.dstIn,
+                                    child: room.messages.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : ListView.builder(
+                                            reverse: true,
+                                            itemCount: room.messages.length,
+                                            itemBuilder: (BuildContext _, int idx) {
+                                              final LiveChatMessage msg =
+                                                  room.messages[room
+                                                          .messages
+                                                          .length -
+                                                      1 -
+                                                      idx];
+                                              final bool isHostMsg =
+                                                  msg.senderId == room.hostId;
+                                              return Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: Container(
+                                                  margin:
+                                                      const EdgeInsets.symmetric(
+                                                        vertical: 2,
+                                                      ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 9,
+                                                        vertical: 4,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                          alpha: 0.36,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                  ),
                                                   child: RichText(
                                                     text: TextSpan(
                                                       children: <InlineSpan>[
                                                         TextSpan(
                                                           text:
                                                               '${msg.senderName} ',
-                                                          style: TextStyle(
-                                                            color: c.accent,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            fontSize: 12.5,
-                                                          ),
+                                                          style:
+                                                              const TextStyle(
+                                                                color: Color(
+                                                                  0xFF4ADE80,
+                                                                ),
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                fontSize: 12,
+                                                              ),
                                                         ),
                                                         if (isHostMsg)
                                                           WidgetSpan(
@@ -3665,35 +3865,32 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                                                     .middle,
                                                             child: Container(
                                                               margin:
-                                                                  const EdgeInsets
-                                                                      .only(
-                                                                right: 5,
-                                                              ),
+                                                                  const EdgeInsets.only(
+                                                                    right: 4,
+                                                                  ),
                                                               padding:
-                                                                  const EdgeInsets
-                                                                      .symmetric(
-                                                                horizontal: 5,
-                                                                vertical: 1,
-                                                              ),
-                                                              decoration:
-                                                                  BoxDecoration(
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        4,
+                                                                    vertical: 1,
+                                                                  ),
+                                                              decoration: BoxDecoration(
                                                                 color: c.accent
                                                                     .withValues(
-                                                                  alpha: 0.25,
-                                                                ),
+                                                                      alpha:
+                                                                          0.45,
+                                                                    ),
                                                                 borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                  4,
-                                                                ),
+                                                                    BorderRadius.circular(
+                                                                      4,
+                                                                    ),
                                                               ),
-                                                              child: Text(
+                                                              child: const Text(
                                                                 'Host',
-                                                                style:
-                                                                    TextStyle(
-                                                                  color:
-                                                                      c.accent,
-                                                                  fontSize: 9.5,
+                                                                style: TextStyle(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontSize: 9,
                                                                   fontWeight:
                                                                       FontWeight
                                                                           .w800,
@@ -3703,188 +3900,369 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                                           ),
                                                         TextSpan(
                                                           text: msg.text,
-                                                          style: TextStyle(
-                                                            color:
-                                                                c.textPrimary,
-                                                            fontSize: 12.5,
-                                                          ),
+                                                          style:
+                                                              const TextStyle(
+                                                                color: Colors
+                                                                    .white,
+                                                                fontSize: 12,
+                                                              ),
                                                         ),
                                                       ],
                                                     ),
                                                   ),
                                                 ),
-                                              ],
-                                            ),
-                                          );
-                                        },
-                                      ),
+                                              );
+                                            },
+                                          ),
+                                  ),
+                                ),
                               ),
-                            ],
+                            )
+                          else
+                            Expanded(
+                              flex: 3,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTapDown: (TapDownDetails d) =>
+                                    _onTapLikeAt(d.globalPosition),
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    10,
+                                    8,
+                                    10,
+                                    8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.surface.withValues(alpha: 0.85),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: c.cardBorder),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Row(
+                                        children: <Widget>[
+                                          Icon(
+                                            Icons.chat_bubble_outline_rounded,
+                                            size: 13,
+                                            color: c.accent,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            'Live Chat · Guests & Viewers (${room.messages.length})',
+                                            style: TextStyle(
+                                              color: c.textSecondary,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Expanded(
+                                        child: room.messages.isEmpty
+                                            ? Center(
+                                                child: Text(
+                                                  'No messages yet — say hi below!',
+                                                  style: TextStyle(
+                                                    color: c.textSecondary,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              )
+                                            : ListView.builder(
+                                                reverse: true,
+                                                itemCount: room.messages.length,
+                                                itemBuilder: (BuildContext _, int idx) {
+                                                  final LiveChatMessage msg =
+                                                      room.messages[room
+                                                              .messages
+                                                              .length -
+                                                          1 -
+                                                          idx];
+                                                  final bool isHostMsg =
+                                                      msg.senderId ==
+                                                      room.hostId;
+                                                  return Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          vertical: 2.5,
+                                                        ),
+                                                    child: Row(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: <Widget>[
+                                                        Expanded(
+                                                          child: RichText(
+                                                            text: TextSpan(
+                                                              children: <InlineSpan>[
+                                                                TextSpan(
+                                                                  text:
+                                                                      '${msg.senderName} ',
+                                                                  style: TextStyle(
+                                                                    color: c
+                                                                        .accent,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    fontSize:
+                                                                        12.5,
+                                                                  ),
+                                                                ),
+                                                                if (isHostMsg)
+                                                                  WidgetSpan(
+                                                                    alignment:
+                                                                        PlaceholderAlignment
+                                                                            .middle,
+                                                                    child: Container(
+                                                                      margin: const EdgeInsets.only(
+                                                                        right:
+                                                                            5,
+                                                                      ),
+                                                                      padding: const EdgeInsets.symmetric(
+                                                                        horizontal:
+                                                                            5,
+                                                                        vertical:
+                                                                            1,
+                                                                      ),
+                                                                      decoration: BoxDecoration(
+                                                                        color: c
+                                                                            .accent
+                                                                            .withValues(
+                                                                              alpha: 0.25,
+                                                                            ),
+                                                                        borderRadius:
+                                                                            BorderRadius.circular(
+                                                                              4,
+                                                                            ),
+                                                                      ),
+                                                                      child: Text(
+                                                                        'Host',
+                                                                        style: TextStyle(
+                                                                          color:
+                                                                              c.accent,
+                                                                          fontSize:
+                                                                              9.5,
+                                                                          fontWeight:
+                                                                              FontWeight.w800,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                TextSpan(
+                                                                  text:
+                                                                      msg.text,
+                                                                  style: TextStyle(
+                                                                    color: c
+                                                                        .textPrimary,
+                                                                    fontSize:
+                                                                        12.5,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                          // Bottom Row: Type... + Guests + Coins + Gifts + Share + More
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Container(
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: c.surface.withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(color: c.cardBorder),
+                                    ),
+                                    child: TextField(
+                                      controller: _chatCtrl,
+                                      textInputAction: TextInputAction.send,
+                                      onSubmitted: (String val) {
+                                        widget.store.sendLiveChat(val);
+                                        _chatCtrl.clear();
+                                      },
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 13,
+                                      ),
+                                      decoration: InputDecoration(
+                                        hintText: 'Type...',
+                                        hintStyle: TextStyle(
+                                          color: c.textSecondary,
+                                          fontSize: 13,
+                                        ),
+                                        border: InputBorder.none,
+                                        isDense: true,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 10,
+                                            ),
+                                        suffixIcon: IconButton(
+                                          padding: EdgeInsets.zero,
+                                          icon: Icon(
+                                            Icons.send_rounded,
+                                            color: c.accent,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            widget.store.sendLiveChat(
+                                              _chatCtrl.text,
+                                            );
+                                            _chatCtrl.clear();
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                _CircleIconBtn(
+                                  icon: Icons.people_outline_rounded,
+                                  color: isHost && room.handRaised.isNotEmpty
+                                      ? c.accent
+                                      : c.textPrimary,
+                                  badgeCount: isHost
+                                      ? room.handRaised.length
+                                      : 0,
+                                  tooltip: isHost
+                                      ? 'Guest Requests'
+                                      : 'Request Seat',
+                                  onTap: () {
+                                    if (isHost) {
+                                      _showHandQueueSheet(room);
+                                    } else if (mySeat == null) {
+                                      widget.store.updateLiveHand(
+                                        action: amHandRaised
+                                            ? 'lower'
+                                            : 'raise',
+                                      );
+                                    }
+                                  },
+                                ),
+                                const SizedBox(width: 5),
+                                _CircleIconBtn(
+                                  icon: Icons.monetization_on_outlined,
+                                  color: Colors.amber,
+                                  tooltip: 'Coins Wallet',
+                                  onTap: () =>
+                                      showWalletSheet(context, widget.store),
+                                ),
+                                const SizedBox(width: 5),
+                                _CircleIconBtn(
+                                  icon: Icons.card_giftcard_rounded,
+                                  color: Colors.pinkAccent,
+                                  tooltip: 'Send Gift',
+                                  onTap: () => _showGiftSheet(room),
+                                ),
+                                const SizedBox(width: 5),
+                                _CircleIconBtn(
+                                  icon: Icons.reply_rounded,
+                                  flipX: true,
+                                  color: c.textPrimary,
+                                  tooltip: 'Share Live',
+                                  onTap: () {
+                                    final String link =
+                                        'https://calyxchat-app.cloud.run/?live=${room.id}';
+                                    Clipboard.setData(
+                                      ClipboardData(text: link),
+                                    );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Live invite link copied: $link',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 5),
+                                _CircleIconBtn(
+                                  icon: Icons.more_horiz_rounded,
+                                  color: c.textPrimary,
+                                  tooltip: 'More Controls',
+                                  onTap: () =>
+                                      _showMoreControlsSheet(room, mySeat),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_particles.isNotEmpty)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Stack(
+                            children: _particles.map((_LikeParticle p) {
+                              return TweenAnimationBuilder<double>(
+                                key: ValueKey<int>(p.id),
+                                tween: Tween<double>(begin: 0.0, end: 1.0),
+                                duration: Duration(milliseconds: p.durationMs),
+                                builder: (BuildContext _, double t, __) {
+                                  final double curve = Curves.easeOut.transform(
+                                    t,
+                                  );
+                                  final Offset pos = Offset.lerp(
+                                    p.start,
+                                    p.end,
+                                    curve,
+                                  )!;
+                                  final double sway =
+                                      math.sin(t * math.pi * 2) * 10;
+                                  final double opacity = t < 0.7
+                                      ? 1.0
+                                      : ((1.0 - t) / 0.3).clamp(0.0, 1.0);
+                                  return Positioned(
+                                    left: pos.dx + sway - p.size * 0.5,
+                                    top: pos.dy - p.size * 0.5,
+                                    child: Opacity(
+                                      opacity: opacity,
+                                      child: Text(
+                                        p.emoji,
+                                        style: TextStyle(fontSize: p.size),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            }).toList(),
                           ),
                         ),
                       ),
-                    ),
-
-                  // Bottom Row: Type... + Guests + Coins + Gifts + Share + More
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Container(
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: c.surface.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: c.cardBorder),
-                            ),
-                            child: TextField(
-                              controller: _chatCtrl,
-                              textInputAction: TextInputAction.send,
-                              onSubmitted: (String val) {
-                                widget.store.sendLiveChat(val);
-                                _chatCtrl.clear();
-                              },
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontSize: 13,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Type...',
-                                hintStyle: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 13,
-                                ),
-                                border: InputBorder.none,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                suffixIcon: IconButton(
-                                  padding: EdgeInsets.zero,
-                                  icon: Icon(
-                                    Icons.send_rounded,
-                                    color: c.accent,
-                                    size: 18,
-                                  ),
-                                  onPressed: () {
-                                    widget.store.sendLiveChat(_chatCtrl.text);
-                                    _chatCtrl.clear();
-                                  },
-                                ),
-                              ),
-                            ),
+                    if (giftBanner != null)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: _GiftStageOverlay(
+                            key: ValueKey<String>(giftBanner.id),
+                            gift: giftBanner,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        _CircleIconBtn(
-                          icon: Icons.people_outline_rounded,
-                          color: isHost && room.handRaised.isNotEmpty
-                              ? c.accent
-                              : c.textPrimary,
-                          badgeCount: isHost ? room.handRaised.length : 0,
-                          tooltip: isHost ? 'Guest Requests' : 'Request Seat',
-                          onTap: () {
-                            if (isHost) {
-                              _showHandQueueSheet(room);
-                            } else if (mySeat == null) {
-                              widget.store.updateLiveHand(
-                                action: amHandRaised ? 'lower' : 'raise',
-                              );
-                            }
-                          },
-                        ),
-                        const SizedBox(width: 5),
-                        _CircleIconBtn(
-                          icon: Icons.monetization_on_outlined,
-                          color: Colors.amber,
-                          tooltip: 'Coins Wallet',
-                          onTap: () => showWalletSheet(context, widget.store),
-                        ),
-                        const SizedBox(width: 5),
-                        _CircleIconBtn(
-                          icon: Icons.card_giftcard_rounded,
-                          color: Colors.pinkAccent,
-                          tooltip: 'Send Gift',
-                          onTap: () => _showGiftSheet(room),
-                        ),
-                        const SizedBox(width: 5),
-                        _CircleIconBtn(
-                          icon: Icons.reply_rounded,
-                          flipX: true,
-                          color: c.textPrimary,
-                          tooltip: 'Share Live',
-                          onTap: () {
-                            final String link =
-                                'https://calyxchat-app.cloud.run/?live=${room.id}';
-                            Clipboard.setData(ClipboardData(text: link));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Live invite link copied: $link'),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(width: 5),
-                        _CircleIconBtn(
-                          icon: Icons.more_horiz_rounded,
-                          color: c.textPrimary,
-                          tooltip: 'More Controls',
-                          onTap: () => _showMoreControlsSheet(room, mySeat),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_particles.isNotEmpty)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Stack(
-                    children: _particles.map((_LikeParticle p) {
-                      return TweenAnimationBuilder<double>(
-                        key: ValueKey<int>(p.id),
-                        tween: Tween<double>(begin: 0.0, end: 1.0),
-                        duration: Duration(milliseconds: p.durationMs),
-                        builder: (BuildContext _, double t, __) {
-                          final double curve = Curves.easeOut.transform(t);
-                          final Offset pos = Offset.lerp(p.start, p.end, curve)!;
-                          final double sway = math.sin(t * math.pi * 2) * 10;
-                          final double opacity =
-                              t < 0.7 ? 1.0 : ((1.0 - t) / 0.3).clamp(0.0, 1.0);
-                          return Positioned(
-                            left: pos.dx + sway - p.size * 0.5,
-                            top: pos.dy - p.size * 0.5,
-                            child: Opacity(
-                              opacity: opacity,
-                              child: Text(
-                                p.emoji,
-                                style: TextStyle(fontSize: p.size),
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-            if (giftBanner != null)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: _GiftStageOverlay(
-                    key: ValueKey<String>(giftBanner.id),
-                    gift: giftBanner,
-                  ),
-                ),
-              ),
-          ],
-        );
+                      ),
+                  ],
+                );
               },
             ),
-        ),
+          ),
         );
       },
     );
@@ -3987,8 +4365,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     final CalyxColors c = context.calyx;
     final String myId = widget.store.currentUser?.id ?? '';
     final bool isHost = room.hostId == myId;
-    final List<LiveSeat> speakerSeats =
-        room.seats.where((LiveSeat s) => s.user != null).toList();
+    final List<LiveSeat> speakerSeats = room.seats
+        .where((LiveSeat s) => s.user != null)
+        .toList();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
@@ -4039,7 +4418,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       title: Row(
                         children: <Widget>[
                           Flexible(
-                            child: Text(u.name, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              u.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           if (u.isVerified)
                             CalyxVerifiedBadge(tier: u.verifiedTier),
@@ -4112,7 +4494,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       title: Row(
                         children: <Widget>[
                           Flexible(
-                            child: Text(u.name, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              u.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           if (u.isVerified)
                             CalyxVerifiedBadge(tier: u.verifiedTier),
@@ -4271,9 +4656,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
     final LiveSeat mainHostSeat = room.seats.firstWhere(
       (LiveSeat s) => s.user?.id == room.hostId,
-      orElse: () => room.seats.isNotEmpty
-          ? room.seats.first
-          : const LiveSeat(index: 0),
+      orElse: () =>
+          room.seats.isNotEmpty ? room.seats.first : const LiveSeat(index: 0),
     );
     final List<LiveSeat> otherSeats = room.seats
         .where((LiveSeat s) => s.index != mainHostSeat.index)
@@ -4283,7 +4667,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final List<LiveSeat> pipSeats = otherSeats.take(2).toList();
       return Stack(
         children: <Widget>[
-          Positioned.fill(child: tileFor(mainHostSeat, compact: false, isBig: true)),
+          Positioned.fill(
+            child: tileFor(mainHostSeat, compact: false, isBig: true),
+          ),
           Positioned(
             right: 10,
             bottom: isVoiceMode ? 8 : 70,
@@ -4307,7 +4693,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
     if (room.layout == 'fluid_grid') {
       final LiveSeat? rightTop = otherSeats.isNotEmpty ? otherSeats[0] : null;
-      final LiveSeat? rightBottom = otherSeats.length > 1 ? otherSeats[1] : null;
+      final LiveSeat? rightBottom = otherSeats.length > 1
+          ? otherSeats[1]
+          : null;
       return Center(
         child: AspectRatio(
           aspectRatio: 1.0,
@@ -4343,8 +4731,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
 
     if (room.layout == 'side_by_side') {
-      final LiveSeat secondTop =
-          otherSeats.isNotEmpty ? otherSeats.first : const LiveSeat(index: 1);
+      final LiveSeat secondTop = otherSeats.isNotEmpty
+          ? otherSeats.first
+          : const LiveSeat(index: 1);
       final List<LiveSeat> bottomGrid = otherSeats.skip(1).take(8).toList();
       return Column(
         children: <Widget>[
@@ -4352,9 +4741,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             flex: 5,
             child: Row(
               children: <Widget>[
-                Expanded(child: tileFor(mainHostSeat, compact: false, isBig: true)),
+                Expanded(
+                  child: tileFor(mainHostSeat, compact: false, isBig: true),
+                ),
                 const SizedBox(width: 6),
-                Expanded(child: tileFor(secondTop, compact: false, isBig: true)),
+                Expanded(
+                  child: tileFor(secondTop, compact: false, isBig: true),
+                ),
               ],
             ),
           ),
@@ -4483,9 +4876,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             ),
           ),
           const SizedBox(width: 6),
-          Expanded(
-            child: tileFor(mainHostSeat, compact: false, isBig: true),
-          ),
+          Expanded(child: tileFor(mainHostSeat, compact: false, isBig: true)),
           const SizedBox(width: 6),
           SizedBox(
             width: 74,
@@ -4512,8 +4903,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
 
     if (room.layout == 'pk') {
-      final List<LiveSeat> occupied =
-          room.seats.where((LiveSeat s) => s.user != null).toList();
+      final List<LiveSeat> occupied = room.seats
+          .where((LiveSeat s) => s.user != null)
+          .toList();
       final LiveSeat? left = occupied.isNotEmpty ? occupied[0] : null;
       final LiveSeat? right = occupied.length > 1 ? occupied[1] : null;
       return Row(
@@ -4544,12 +4936,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   ? null
                   : widget.store.liveVideoRendererFor(right!.user!.id),
               mirrorVideo: right?.user?.id == myId,
-              onTap: () => _onSeatTap(
-                room,
-                right ?? room.seats[1],
-                isHost,
-                myId,
-              ),
+              onTap: () =>
+                  _onSeatTap(room, right ?? room.seats[1], isHost, myId),
             ),
           ),
         ],
@@ -4557,8 +4945,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
 
     if (room.layout == 'big_screen') {
-      final List<LiveSeat> occupied =
-          room.seats.where((LiveSeat s) => s.user != null).toList();
+      final List<LiveSeat> occupied = room.seats
+          .where((LiveSeat s) => s.user != null)
+          .toList();
       LiveSeat? mainSeat;
       for (final LiveSeat s in occupied) {
         if (s.user?.id == room.bigScreenUserId) {
@@ -4566,16 +4955,18 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           break;
         }
       }
-      mainSeat ??= occupied.isNotEmpty ? occupied.first : const LiveSeat(index: 0);
+      mainSeat ??= occupied.isNotEmpty
+          ? occupied.first
+          : const LiveSeat(index: 0);
       final List<LiveSeat> occupiedSide = occupied
           .where((LiveSeat s) => s.index != mainSeat!.index)
           .toList();
       final List<LiveSeat> sideSeats = occupiedSide.isNotEmpty
           ? occupiedSide
           : room.seats
-              .where((LiveSeat s) => s.index != mainSeat!.index)
-              .take(3)
-              .toList();
+                .where((LiveSeat s) => s.index != mainSeat!.index)
+                .take(3)
+                .toList();
       if (!isVoiceMode) {
         return Stack(
           children: <Widget>[
@@ -4616,7 +5007,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         mirrorVideo: s.user?.id == myId,
                         onTap: () {
                           if (isHost && s.user != null) {
-                            widget.store.updateLiveMode(bigScreenUserId: s.user!.id);
+                            widget.store.updateLiveMode(
+                              bigScreenUserId: s.user!.id,
+                            );
                           } else {
                             _onSeatTap(room, s, isHost, myId);
                           }
@@ -4667,7 +5060,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     mirrorVideo: s.user?.id == myId,
                     onTap: () {
                       if (isHost && s.user != null) {
-                        widget.store.updateLiveMode(bigScreenUserId: s.user!.id);
+                        widget.store.updateLiveMode(
+                          bigScreenUserId: s.user!.id,
+                        );
                       } else {
                         _onSeatTap(room, s, isHost, myId);
                       }
@@ -4682,10 +5077,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
 
     if (room.layout == 'stage') {
-      final List<LiveSeat> occupied =
-          room.seats.where((LiveSeat s) => s.user != null).toList();
-      final LiveSeat soloSeat =
-          occupied.isNotEmpty ? occupied.first : const LiveSeat(index: 0);
+      final List<LiveSeat> occupied = room.seats
+          .where((LiveSeat s) => s.user != null)
+          .toList();
+      final LiveSeat soloSeat = occupied.isNotEmpty
+          ? occupied.first
+          : const LiveSeat(index: 0);
       final UserAccount? hostUser = soloSeat.user;
       final RTCVideoRenderer? soloRenderer = hostUser == null
           ? null
@@ -4697,7 +5094,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                if (soloSeat.videoOn && soloRenderer != null)
+                if (room.mode == 'video' &&
+                    soloSeat.videoOn &&
+                    soloRenderer != null)
                   RTCVideoView(
                     soloRenderer,
                     mirror: hostUser?.id == myId,
@@ -4716,8 +5115,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         ],
                       ),
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: c.accent.withValues(alpha: 0.45)),
+                      border: Border.all(
+                        color: c.accent.withValues(alpha: 0.45),
+                      ),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -4734,7 +5134,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             child: Text(
                               (hostUser?.name ?? room.hostName).isNotEmpty
                                   ? (hostUser?.name ?? room.hostName)[0]
-                                      .toUpperCase()
+                                        .toUpperCase()
                                   : '?',
                               style: TextStyle(
                                 color: c.textPrimary,
@@ -4794,40 +5194,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         const SizedBox(height: 10),
                         Text(
                           'Tap screen anywhere to ❤️ Like',
-                          style:
-                              TextStyle(color: c.textSecondary, fontSize: 12),
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
-                    ),
-                  ),
-                if (soloSeat.videoOn && soloRenderer != null)
-                  Positioned(
-                    left: 12,
-                    top: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            hostUser?.name ?? room.hostName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          CalyxLevelBadge(level: hostUser?.level ?? 1),
-                        ],
-                      ),
                     ),
                   ),
               ],
@@ -4898,9 +5270,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     // Voice Mode Default: 1 Host centered at top + 9 Guest circles (3x3) below
     final LiveSeat hostSeat = room.seats.firstWhere(
       (LiveSeat s) => s.user?.id == room.hostId,
-      orElse: () => room.seats.isNotEmpty
-          ? room.seats.first
-          : const LiveSeat(index: 0),
+      orElse: () =>
+          room.seats.isNotEmpty ? room.seats.first : const LiveSeat(index: 0),
     );
     final List<LiveSeat> guestSeats = room.seats
         .where((LiveSeat s) => s.index != hostSeat.index)
@@ -4909,10 +5280,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
     return LayoutBuilder(
       builder: (BuildContext _, BoxConstraints box) {
-        final double circleSize = math.min(
-          (box.maxWidth - 20) / 3.0,
-          (box.maxHeight - 28) / 4.0,
-        ).clamp(54.0, 96.0);
+        final double circleSize = math
+            .min((box.maxWidth - 20) / 3.0, (box.maxHeight - 28) / 4.0)
+            .clamp(54.0, 96.0);
 
         Widget buildVoiceTile(LiveSeat s, {bool host = false}) {
           return SizedBox(
@@ -5017,7 +5387,8 @@ class _SeatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
     final UserAccount? user = seat.user;
-    final bool hasLiveVideo = seat.videoOn && videoRenderer != null;
+    final bool hasLiveVideo =
+        !isCircle && seat.videoOn && videoRenderer != null;
     final Widget tileContent = InkWell(
       onTap: onTap,
       customBorder: isCircle ? const CircleBorder() : null,
@@ -5030,8 +5401,8 @@ class _SeatTile extends StatelessWidget {
           color: isHostSeat
               ? const Color(0xFFFFD54F).withValues(alpha: 0.14)
               : (user != null
-                  ? accent.withValues(alpha: 0.16)
-                  : c.surface.withValues(alpha: 0.72)),
+                    ? accent.withValues(alpha: 0.16)
+                    : c.surface.withValues(alpha: 0.72)),
           shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
           borderRadius: isCircle ? null : BorderRadius.circular(12),
           border: Border.all(
@@ -5061,9 +5432,7 @@ class _SeatTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    seat.locked
-                        ? 'Locked'
-                        : (labelOverride ?? 'Request'),
+                    seat.locked ? 'Locked' : (labelOverride ?? 'Request'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -5075,22 +5444,15 @@ class _SeatTile extends StatelessWidget {
                 ],
               )
             : (isCircle
-                ? ClipOval(
-                    child: _buildOccupiedStack(c, user, hasLiveVideo),
-                  )
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(11),
-                    child: _buildOccupiedStack(c, user, hasLiveVideo),
-                  )),
+                  ? ClipOval(child: _buildOccupiedStack(c, user, hasLiveVideo))
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: _buildOccupiedStack(c, user, hasLiveVideo),
+                    )),
       ),
     );
     if (isCircle) {
-      return Center(
-        child: AspectRatio(
-          aspectRatio: 1.0,
-          child: tileContent,
-        ),
-      );
+      return Center(child: AspectRatio(aspectRatio: 1.0, child: tileContent));
     }
     return tileContent;
   }
@@ -5136,131 +5498,120 @@ class _SeatTile extends StatelessWidget {
               ),
             ),
           ),
-                    if (hasLiveVideo)
-                      Positioned(
-                        left: 4,
-                        right: 4,
-                        bottom: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(
-                                seat.muted
-                                    ? Icons.mic_off_rounded
-                                    : Icons.videocam_rounded,
-                                color: seat.muted ? c.danger : accent,
-                                size: 11,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  user.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            Stack(
-                              children: <Widget>[
-                                CircleAvatar(
-                                  radius:
-                                      isBigScreen ? 36 : (compact ? 20 : 28),
-                                  backgroundColor:
-                                      accent.withValues(alpha: 0.25),
-                                  child: Text(
-                                    user.name.isNotEmpty
-                                        ? user.name[0].toUpperCase()
-                                        : '?',
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: isBigScreen
-                                          ? 24
-                                          : (compact ? 14 : 18),
-                                    ),
-                                  ),
-                                ),
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: seat.muted ? c.danger : accent,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  seat.muted
-                                      ? Icons.mic_off_rounded
-                                      : (seat.videoOn
-                                            ? Icons.videocam_rounded
-                                            : Icons.mic_rounded),
-                                  color: Colors.white,
-                                  size: 11,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Flexible(
-                              child: Text(
-                                user.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: compact ? 11 : 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            if (user.isVerified)
-                              CalyxVerifiedBadge(
-                                tier: user.verifiedTier,
-                                size: compact ? 11 : 13,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        CalyxLevelBadge(level: user.level, compact: true),
-                        if (isBigScreen)
-                          Text(
-                            'Featured on Big Screen',
-                            style: TextStyle(color: accent, fontSize: 11),
-                          ),
-                      ],
+        if (hasLiveVideo)
+          Positioned(
+            left: 4,
+            right: 4,
+            bottom: 4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    seat.muted ? Icons.mic_off_rounded : Icons.videocam_rounded,
+                    color: seat.muted ? c.danger : accent,
+                    size: 11,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      user.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
-              );
+              ),
+            ),
+          )
+        else
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Stack(
+                  children: <Widget>[
+                    CircleAvatar(
+                      radius: isBigScreen ? 36 : (compact ? 20 : 28),
+                      backgroundColor: accent.withValues(alpha: 0.25),
+                      child: Text(
+                        user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: isBigScreen ? 24 : (compact ? 14 : 18),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: seat.muted ? c.danger : accent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          seat.muted
+                              ? Icons.mic_off_rounded
+                              : (seat.videoOn
+                                    ? Icons.videocam_rounded
+                                    : Icons.mic_rounded),
+                          color: Colors.white,
+                          size: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        user.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: compact ? 11 : 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (user.isVerified)
+                      CalyxVerifiedBadge(
+                        tier: user.verifiedTier,
+                        size: compact ? 11 : 13,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                CalyxLevelBadge(level: user.level, compact: true),
+                if (isBigScreen)
+                  Text(
+                    'Featured on Big Screen',
+                    style: TextStyle(color: accent, fontSize: 11),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -5611,7 +5962,8 @@ class _GiftStagePainter extends CustomPainter {
       if (t > 0.35 && t < 0.75) {
         final double ringK = (t - 0.35) / 0.40;
         glowPaint
-          ..color = const Color(0xFF4ADE80).withValues(alpha: (1.0 - ringK) * 0.7)
+          ..color = const Color(0xFF4ADE80)
+              .withValues(alpha: (1.0 - ringK) * 0.7)
           ..strokeWidth = 3;
         canvas.drawCircle(c, 30 + ringK * 150, glowPaint);
       }
@@ -5623,19 +5975,24 @@ class _GiftStagePainter extends CustomPainter {
       _drawEmoji(
         canvas,
         '✨',
-        Offset(now.dx - math.cos(heading) * 34, now.dy - math.sin(heading) * 34),
+        Offset(
+          now.dx - math.cos(heading) * 34,
+          now.dy - math.sin(heading) * 34,
+        ),
         28,
       );
       return;
     }
 
     if (fx == 'car') {
-      final double x = -80 + (size.width + 160) * Curves.easeInOutCubic.transform(t);
+      final double x =
+          -80 + (size.width + 160) * Curves.easeInOutCubic.transform(t);
       final double y = c.dy + math.sin(t * math.pi * 3) * 26;
       for (int i = 1; i <= 6; i++) {
         final Paint streak = Paint()
-          ..color = (i.isEven ? const Color(0xFFFFD54F) : const Color(0xFF22C55E))
-              .withValues(alpha: 0.55 - i * 0.07)
+          ..color =
+              (i.isEven ? const Color(0xFFFFD54F) : const Color(0xFF22C55E))
+                  .withValues(alpha: 0.55 - i * 0.07)
           ..strokeWidth = 4
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(
@@ -5662,7 +6019,13 @@ class _GiftStagePainter extends CustomPainter {
           Paint()..color = Colors.lightBlueAccent.withValues(alpha: 0.55),
         );
       }
-      _drawEmoji(canvas, emoji, Offset(x, y), 74, angle: math.cos(t * math.pi * 2) * 0.25);
+      _drawEmoji(
+        canvas,
+        emoji,
+        Offset(x, y),
+        74,
+        angle: math.cos(t * math.pi * 2) * 0.25,
+      );
       return;
     }
 
@@ -5691,10 +6054,14 @@ class _GiftStagePainter extends CustomPainter {
 
     if (fx == 'cosmos') {
       for (int r = 1; r <= 3; r++) {
-        final double radius = ((t * 1.3 + r * 0.25) % 1.0) * (size.width * 0.55);
+        final double radius =
+            ((t * 1.3 + r * 0.25) % 1.0) * (size.width * 0.55);
         glowPaint
-          ..color = (r.isEven ? const Color(0xFFFFD54F) : const Color(0xFF4ADE80))
-              .withValues(alpha: (1.0 - radius / (size.width * 0.55)) * 0.65)
+          ..color =
+              (r.isEven ? const Color(0xFFFFD54F) : const Color(0xFF4ADE80))
+                  .withValues(
+                    alpha: (1.0 - radius / (size.width * 0.55)) * 0.65,
+                  )
           ..strokeWidth = 3.0;
         canvas.drawCircle(c, radius, glowPaint);
       }
@@ -5755,7 +6122,10 @@ class _LayoutThumbPainter extends CustomPainter {
 
   void _box(Canvas canvas, double l, double t, double w, double h, Paint p) {
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(l, t, w, h), const Radius.circular(3)),
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(l, t, w, h),
+        const Radius.circular(3),
+      ),
       p,
     );
   }

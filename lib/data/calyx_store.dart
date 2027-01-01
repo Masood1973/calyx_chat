@@ -2223,6 +2223,11 @@ class CalyxStore extends ChangeNotifier {
         goals: goals,
       );
       _upsertLiveRoom(room);
+      if (mode == 'voice') {
+        await _loungeAudio?.setVideoEnabled(false);
+      } else if (mode == 'video') {
+        await _loungeAudio?.setVideoEnabled(true);
+      }
       notifyListeners();
     } catch (_) {}
   }

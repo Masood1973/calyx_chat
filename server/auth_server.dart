@@ -2894,6 +2894,15 @@ class _AuthStorage {
     }
     if (mode == 'voice' || mode == 'video') {
       room['mode'] = mode;
+      final List<dynamic> seats = room['seats'] as List<dynamic>;
+      for (int i = 0; i < seats.length; i++) {
+        final Map<String, dynamic> s = seats[i] as Map<String, dynamic>;
+        if (mode == 'voice') {
+          s['videoOn'] = false;
+        } else if (i == 0 && s['userId'] != null) {
+          s['videoOn'] = true;
+        }
+      }
     }
     if (layout != null &&
         <String>{
