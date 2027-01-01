@@ -12,6 +12,7 @@ import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
 import '../theme/calyx_theme.dart';
 import '../utils/media_actions.dart';
+import '../widgets/calyx_widgets.dart';
 import 'live_room_screen.dart';
 
 Future<void> openCalyxLiveHub(BuildContext context, CalyxStore store) async {
@@ -49,6 +50,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   final Set<String> _savedVideoIds = <String>{};
   final Set<String> _repostedVideoIds = <String>{};
   final Set<String> _pinnedVideoIds = <String>{};
+  final Set<String> _followedCreatorIds = <String>{};
   final Map<String, List<Map<String, String>>> _videoComments =
       <String, List<Map<String, String>>>{};
   bool _privateAccount = false;
@@ -707,21 +709,54 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                                         bottom: -6,
                                         left: 0,
                                         right: 0,
-                                        child: Center(
-                                          child: Container(
-                                            width: 18,
-                                            height: 18,
-                                            decoration: const BoxDecoration(
-                                              color: Colors.pinkAccent,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.add_rounded,
-                                              color: Colors.white,
-                                              size: 13,
-                                            ),
-                                          ),
-                                        ),
+                                        child:
+                                            (current.userId !=
+                                                    (widget
+                                                            .store
+                                                            .currentUser
+                                                            ?.id ??
+                                                        '') &&
+                                                !_followedCreatorIds.contains(
+                                                  current.userId,
+                                                ))
+                                            ? Center(
+                                                child: GestureDetector(
+                                                  onTap: () {
+                                                    setState(() {
+                                                      _followedCreatorIds.add(
+                                                        current.userId,
+                                                      );
+                                                    });
+                                                    setLocal(() {});
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'Followed ${current.userName}',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                  child: Container(
+                                                    width: 18,
+                                                    height: 18,
+                                                    decoration:
+                                                        const BoxDecoration(
+                                                          color:
+                                                              Colors.pinkAccent,
+                                                          shape:
+                                                              BoxShape.circle,
+                                                        ),
+                                                    child: const Icon(
+                                                      Icons.add_rounded,
+                                                      color: Colors.white,
+                                                      size: 13,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : const SizedBox.shrink(),
                                       ),
                                     ],
                                   ),
@@ -1815,7 +1850,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
           );
         }
 
-        void showCreateActionSheet() {
+        void showDpSelectionSheet() {
           showModalBottomSheet<void>(
             context: context,
             backgroundColor: c.surface,
@@ -1828,48 +1863,63 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: Colors.pinkAccent.withValues(
-                            alpha: 0.18,
-                          ),
-                          child: const Icon(
-                            Icons.sensors_rounded,
-                            color: Colors.pinkAccent,
-                          ),
+                      Text(
+                        'Profile Photo (DP)',
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                         ),
-                        title: const Text(
-                          'Go Live',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        subtitle: const Text(
-                          'Start a Voice or Video Live Room (9-Seat, Full Screen, PK)',
-                        ),
-                        onTap: () {
-                          Navigator.of(sCtx).pop();
-                          showLiveLobbySheet(context, widget.store);
-                        },
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
                       ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: c.accent.withValues(alpha: 0.18),
+                          backgroundColor: c.accent.withValues(alpha: 0.16),
                           child: Icon(
-                            Icons.video_call_rounded,
+                            Icons.photo_library_outlined,
                             color: c.accent,
                           ),
                         ),
                         title: const Text(
-                          'Upload Short Video',
-                          style: TextStyle(fontWeight: FontWeight.w800),
+                          'Upload Photo from Gallery',
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: const Text(
-                          'Post a short clip to your Calyx Live profile grid',
+                          'Pick a new DP for your Calyx Live profile',
+                        ),
+                        onTap: () async {
+                          Navigator.of(sCtx).pop();
+                          await _pickAndUploadLiveAvatar();
+                          if (mounted) {
+                            await widget.store.updateLiveProfile(
+                              liveAvatarUrl: _uploadedAvatarUrl,
+                            );
+                          }
+                        },
+                      ),
+                      ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: Colors.purpleAccent.withValues(
+                            alpha: 0.16,
+                          ),
+                          child: const Icon(
+                            Icons.auto_fix_high_rounded,
+                            color: Colors.purpleAccent,
+                          ),
+                        ),
+                        title: const Text(
+                          'Edit Profile & Bio',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text(
+                          'Update name, @handle, bio, and DP',
                         ),
                         onTap: () {
                           Navigator.of(sCtx).pop();
-                          _uploadShortVideo();
+                          _syncControllersFromUser();
+                          setState(() => _editingProfile = true);
                         },
                       ),
                     ],
@@ -1877,6 +1927,17 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                 ),
               );
             },
+          );
+        }
+
+        void showCreateActionSheet() {
+          Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => _CalyxCreateStudioPage(
+                store: widget.store,
+                onUploadVideo: _uploadShortVideo,
+              ),
+            ),
           );
         }
 
@@ -2396,6 +2457,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         itemCount: filteredVideos.length,
                         itemBuilder: (BuildContext _, int i) {
                           final LiveShortVideo v = filteredVideos[i];
+                          final bool showPlus =
+                              v.userId != user.id &&
+                              !_followedCreatorIds.contains(v.userId);
                           return InkWell(
                             onTap: () => _openVideoViewer(v),
                             child: Container(
@@ -2415,6 +2479,75 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                                       Icons.play_circle_filled_rounded,
                                       color: c.accent,
                                       size: 36,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 6,
+                                    left: 6,
+                                    child: GestureDetector(
+                                      onTap: showPlus
+                                          ? () {
+                                              setState(() {
+                                                _followedCreatorIds.add(
+                                                  v.userId,
+                                                );
+                                              });
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    'Followed ${v.userName}',
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          : null,
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: <Widget>[
+                                          CircleAvatar(
+                                            radius: 12,
+                                            backgroundColor: c.accentSoft,
+                                            backgroundImage:
+                                                v.userAvatarUrl.isNotEmpty
+                                                ? NetworkImage(v.userAvatarUrl)
+                                                : null,
+                                            child: v.userAvatarUrl.isEmpty
+                                                ? Text(
+                                                    v.userName.isNotEmpty
+                                                        ? v.userName[0]
+                                                              .toUpperCase()
+                                                        : '?',
+                                                    style: TextStyle(
+                                                      color: c.accent,
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  )
+                                                : null,
+                                          ),
+                                          if (showPlus)
+                                            Positioned(
+                                              right: -3,
+                                              bottom: -3,
+                                              child: Container(
+                                                width: 12,
+                                                height: 12,
+                                                decoration: const BoxDecoration(
+                                                  color: Colors.pinkAccent,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: const Icon(
+                                                  Icons.add_rounded,
+                                                  color: Colors.white,
+                                                  size: 9,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                   Positioned(
@@ -2451,98 +2584,438 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                 },
               ),
               1 => ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
                 children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: c.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: c.cardBorder),
-                    ),
-                    child: Column(
+                  SizedBox(
+                    height: 92,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
                       children: <Widget>[
-                        Icon(Icons.group_rounded, color: c.accent, size: 42),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Following: ${user.friendsCount} · Followers: ${user.followersCount}',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: GestureDetector(
+                            onTap: showCreateActionSheet,
+                            child: Column(
+                              children: <Widget>[
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: <Widget>[
+                                    CircleAvatar(
+                                      radius: 28,
+                                      backgroundColor: c.accentSoft,
+                                      backgroundImage: displayAvatar.isNotEmpty
+                                          ? NetworkImage(displayAvatar)
+                                          : null,
+                                      child: displayAvatar.isEmpty
+                                          ? Text(
+                                              displayName.isNotEmpty
+                                                  ? displayName[0].toUpperCase()
+                                                  : '?',
+                                              style: TextStyle(
+                                                color: c.accent,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                    Positioned(
+                                      right: -2,
+                                      bottom: -2,
+                                      child: Container(
+                                        width: 20,
+                                        height: 20,
+                                        decoration: BoxDecoration(
+                                          color: Colors.lightBlueAccent,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: c.canvas,
+                                            width: 2,
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.add_rounded,
+                                          color: Colors.white,
+                                          size: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  'Create',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Invite friends to follow $displayHandle on Calyx Live!',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: showQrCard,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: c.accent,
-                          ),
-                          icon: const Icon(Icons.qr_code_2_rounded),
-                          label: const Text('Show My QR Code'),
-                        ),
+                        ...widget.store.contacts
+                            .where((Contact ct) => !ct.isGroup)
+                            .map((Contact ct) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: Column(
+                                  children: <Widget>[
+                                    Container(
+                                      padding: const EdgeInsets.all(2.5),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: const LinearGradient(
+                                          colors: <Color>[
+                                            Color(0xFF06B6D4),
+                                            Color(0xFF10B981),
+                                          ],
+                                        ),
+                                      ),
+                                      child: CalyxAvatar(
+                                        contact: ct,
+                                        radius: 26,
+                                        showOnlineDot: true,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    SizedBox(
+                                      width: 58,
+                                      child: Text(
+                                        ct.name.split(' ').first,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: c.textPrimary,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  if (videos.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: Text(
+                        'No friends videos yet. Tap + to post a video!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: c.textSecondary, fontSize: 13),
+                      ),
+                    )
+                  else
+                    ...videos.map((LiveShortVideo v) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: c.cardBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            ListTile(
+                              dense: true,
+                              leading: CircleAvatar(
+                                radius: 18,
+                                backgroundColor: c.accentSoft,
+                                backgroundImage: v.userAvatarUrl.isNotEmpty
+                                    ? NetworkImage(v.userAvatarUrl)
+                                    : null,
+                                child: v.userAvatarUrl.isEmpty
+                                    ? Text(
+                                        v.userName.isNotEmpty
+                                            ? v.userName[0].toUpperCase()
+                                            : '?',
+                                        style: TextStyle(
+                                          color: c.accent,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              title: Text(
+                                v.userName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              subtitle: Text(
+                                v.userHandle,
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                              trailing: Text(
+                                '${v.viewsCount} views',
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => _openVideoViewer(v),
+                              child: Container(
+                                height: 220,
+                                width: double.infinity,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  gradient: LinearGradient(
+                                    colors: <Color>[
+                                      c.surfaceElevated,
+                                      c.canvas,
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    Icons.play_circle_filled_rounded,
+                                    color: c.accent,
+                                    size: 56,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                              child: Text(
+                                v.title,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
                 ],
               ),
               3 => ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
                 children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: c.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: c.cardBorder),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  SizedBox(
+                    height: 88,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
                       children: <Widget>[
-                        Text(
-                          'Live Inbox & Activity',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: GestureDetector(
+                            onTap: showCreateActionSheet,
+                            child: Column(
+                              children: <Widget>[
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: <Widget>[
+                                    CircleAvatar(
+                                      radius: 26,
+                                      backgroundColor: c.accentSoft,
+                                      backgroundImage: displayAvatar.isNotEmpty
+                                          ? NetworkImage(displayAvatar)
+                                          : null,
+                                      child: displayAvatar.isEmpty
+                                          ? Text(
+                                              displayName.isNotEmpty
+                                                  ? displayName[0].toUpperCase()
+                                                  : '?',
+                                              style: TextStyle(
+                                                color: c.accent,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                    Positioned(
+                                      right: -2,
+                                      bottom: -2,
+                                      child: Container(
+                                        width: 18,
+                                        height: 18,
+                                        decoration: const BoxDecoration(
+                                          color: Colors.lightBlueAccent,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.add_rounded,
+                                          color: Colors.white,
+                                          size: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Create',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            Icons.favorite_rounded,
-                            color: c.accent,
-                          ),
-                          title: Text('$totalLikes Total Video Likes'),
-                          subtitle: Text('$totalViews Total Video Views'),
-                        ),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Text(
-                            '🪙',
-                            style: TextStyle(fontSize: 22),
-                          ),
-                          title: Text('Coins Balance: ${user.coins}'),
-                          subtitle: Text('Current Level: LV ${user.level}'),
-                          trailing: TextButton(
-                            onPressed: () =>
-                                showWalletSheet(context, widget.store),
-                            child: const Text('Wallet'),
-                          ),
-                        ),
+                        ...widget.store.contacts
+                            .where((Contact ct) => !ct.isGroup)
+                            .map((Contact ct) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: Column(
+                                  children: <Widget>[
+                                    Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: ct.isOnline
+                                              ? Colors.pinkAccent
+                                              : c.cardBorder,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: CalyxAvatar(
+                                        contact: ct,
+                                        radius: 24,
+                                        showOnlineDot: true,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    SizedBox(
+                                      width: 56,
+                                      child: Text(
+                                        ct.name.split(' ').first,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: c.textPrimary,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      radius: 22,
+                      backgroundColor: Colors.pinkAccent,
+                      child: Icon(Icons.bolt_rounded, color: Colors.white),
+                    ),
+                    title: const Text(
+                      'Activity & new followers',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      '$totalLikes likes · $totalViews views on your videos',
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                    ),
+                    trailing: CircleAvatar(
+                      radius: 10,
+                      backgroundColor: Colors.pinkAccent,
+                      child: Text(
+                        '${user.followersCount}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      radius: 22,
+                      backgroundColor: c.surfaceElevated,
+                      child: Icon(
+                        Icons.notifications_none_rounded,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    title: const Text(
+                      'System notifications',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      'Coins Balance: 🪙 ${user.coins} · LV ${user.level}',
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                    ),
+                    trailing: TextButton(
+                      onPressed: () => showWalletSheet(context, widget.store),
+                      child: const Text('Wallet'),
+                    ),
+                  ),
+                  const Divider(),
+                  ...widget.store.contacts
+                      .where((Contact ct) => !ct.isGroup)
+                      .map((Contact ct) {
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CalyxAvatar(
+                            contact: ct,
+                            radius: 22,
+                            showOnlineDot: true,
+                          ),
+                          title: Text(
+                            ct.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            ct.isOnline ? 'Active now' : ct.lastActiveLabel,
+                            style: TextStyle(
+                              color: ct.isOnline ? c.accent : c.textSecondary,
+                              fontSize: 12,
+                              fontWeight: ct.isOnline
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                          trailing: IconButton(
+                            icon: Icon(
+                              Icons.camera_alt_outlined,
+                              color: c.textSecondary,
+                            ),
+                            onPressed: showCreateActionSheet,
+                          ),
+                          onTap: () {
+                            widget.store.selectContactById(ct.id);
+                            Navigator.of(context).pop();
+                          },
+                        );
+                      }),
                 ],
               ),
               _ => Padding(
@@ -2629,7 +3102,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         ),
                         const SizedBox(width: 12),
                         GestureDetector(
-                          onTap: showCreateActionSheet,
+                          onTap: showDpSelectionSheet,
                           child: Stack(
                             clipBehavior: Clip.none,
                             children: <Widget>[
@@ -3315,6 +3788,740 @@ class _AnalyticsStatBox extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalyxCreateStudioPage extends StatefulWidget {
+  const _CalyxCreateStudioPage({
+    required this.store,
+    required this.onUploadVideo,
+  });
+
+  final CalyxStore store;
+  final Future<void> Function() onUploadVideo;
+
+  @override
+  State<_CalyxCreateStudioPage> createState() => _CalyxCreateStudioPageState();
+}
+
+class _CalyxCreateStudioPageState extends State<_CalyxCreateStudioPage> {
+  String _bottomMode = 'live'; // 'live' | 'camera' | 'create'
+  String _liveSubMode = 'voice'; // 'voice' | 'camera' | 'gaming' | 'studio'
+  final TextEditingController _liveTitleCtrl = TextEditingController();
+  int _timerSeconds = 0;
+  String _speed = '1x';
+  bool _starting = false;
+
+  @override
+  void dispose() {
+    _liveTitleCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _goLive({required String mode}) async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      final String title = _liveTitleCtrl.text.trim().isNotEmpty
+          ? _liveTitleCtrl.text.trim()
+          : (mode == 'voice' ? 'Voice Chat Live' : 'Calyx Live Stream');
+      final LiveRoom? room = await widget.store.createAndJoinLiveRoom(
+        title: title,
+        mode: mode,
+      );
+      if (!mounted) return;
+      if (room != null) {
+        Navigator.of(context).pop();
+        openActiveLiveRoom(context, widget.store);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not start Live Room')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    final UserAccount? user = widget.store.currentUser;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            // Top bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+              child: Row(
+                children: <Widget>[
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  const Spacer(),
+                  if (_bottomMode == 'live')
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.card_giftcard_rounded,
+                            color: Colors.amber,
+                            size: 15,
+                          ),
+                          SizedBox(width: 5),
+                          Text(
+                            'Scaled LIVE Rewards',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (_bottomMode == 'create')
+                    const Text(
+                      'CREATE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  const Spacer(),
+                  const SizedBox(width: 40),
+                ],
+              ),
+            ),
+
+            // Main Body
+            Expanded(
+              child: switch (_bottomMode) {
+                'create' => _buildCreateTab(c),
+                'camera' => _buildCameraTab(c),
+                _ => _buildLiveTab(c, user),
+              },
+            ),
+
+            // Bottom Mode Switcher: LIVE | CAMERA | CREATE
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              color: Colors.black,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  for (final List<String> m in const <List<String>>[
+                    <String>['live', 'LIVE'],
+                    <String>['camera', 'CAMERA'],
+                    <String>['create', 'CREATE'],
+                  ])
+                    GestureDetector(
+                      onTap: () => setState(() => _bottomMode = m[0]),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              m[1],
+                              style: TextStyle(
+                                color: _bottomMode == m[0]
+                                    ? Colors.white
+                                    : Colors.white54,
+                                fontWeight: _bottomMode == m[0]
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            if (_bottomMode == m[0])
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCreateTab(CalyxColors c) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      children: <Widget>[
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: <Widget>[
+            _studioToolIcon(Icons.photo_outlined, 'Photo editor', () async {
+              Navigator.of(context).pop();
+              await widget.onUploadVideo();
+            }),
+            _studioToolIcon(Icons.auto_awesome_motion, 'AutoCut', () async {
+              Navigator.of(context).pop();
+              await widget.onUploadVideo();
+            }),
+            _studioToolIcon(
+              Icons.closed_caption_outlined,
+              'Captions',
+              () async {
+                Navigator.of(context).pop();
+                await widget.onUploadVideo();
+              },
+            ),
+            _studioToolIcon(Icons.content_cut_rounded, 'Cutout', () async {
+              Navigator.of(context).pop();
+              await widget.onUploadVideo();
+            }),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: <Widget>[
+            Expanded(
+              flex: 3,
+              child: InkWell(
+                onTap: () async {
+                  Navigator.of(context).pop();
+                  await widget.onUploadVideo();
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFFFFF1F2), Color(0xFFECFDF5)],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Column(
+                    children: <Widget>[
+                      Icon(
+                        Icons.add_circle_rounded,
+                        color: Colors.black,
+                        size: 28,
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'New video',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1F2937),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Column(
+                  children: <Widget>[
+                    Icon(Icons.folder_outlined, color: Colors.white, size: 26),
+                    SizedBox(height: 4),
+                    Text(
+                      'Drafts',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Templates',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 12),
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.78,
+          children: <Widget>[
+            _templateCard(
+              '2027 New Year',
+              '1.7M videos · 1 clip',
+              const <Color>[Color(0xFF0EA5E9), Color(0xFF1E3A8A)],
+            ),
+            _templateCard(
+              'Moments of the year',
+              '919K videos · 1 clip',
+              const <Color>[Color(0xFF065F46), Color(0xFF0F172A)],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _templateCard(String title, String sub, List<Color> colors) {
+    return InkWell(
+      onTap: () async {
+        Navigator.of(context).pop();
+        await widget.onUploadVideo();
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: colors,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: <Widget>[
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              sub,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCameraTab(CalyxColors c) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        Container(
+          width: 110,
+          height: 110,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.pinkAccent, width: 4),
+            color: Colors.white.withValues(alpha: 0.08),
+          ),
+          child: IconButton(
+            icon: const Icon(
+              Icons.videocam_rounded,
+              color: Colors.white,
+              size: 46,
+            ),
+            onPressed: () async {
+              Navigator.of(context).pop();
+              await widget.onUploadVideo();
+            },
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Text(
+          'Tap to Record / Upload Short Video',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            for (final String sp in const <String>['0.5x', '1x', '2x'])
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: ChoiceChip(
+                  label: Text(sp),
+                  selected: _speed == sp,
+                  onSelected: (_) => setState(() => _speed = sp),
+                ),
+              ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: Text(
+                _timerSeconds == 0 ? 'Timer Off' : '${_timerSeconds}s',
+              ),
+              selected: _timerSeconds > 0,
+              onSelected: (_) => setState(
+                () => _timerSeconds = _timerSeconds == 0
+                    ? 3
+                    : (_timerSeconds == 3 ? 10 : 0),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLiveTab(CalyxColors c, UserAccount? user) {
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: switch (_liveSubMode) {
+            'voice' => _buildVoiceLivePreview(c, user),
+            'gaming' => _buildGamingLivePreview(c),
+            'studio' => _buildLiveStudioPreview(c),
+            _ => _buildCameraLivePreview(c),
+          },
+        ),
+        // Bottom Live Sub-mode Bar: Voice chat | Device camera | Mobile gaming | LIVE Studio
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            children: <Widget>[
+              for (final List<dynamic> sub in const <List<dynamic>>[
+                <dynamic>['voice', Icons.call_rounded, 'Voice chat'],
+                <dynamic>['camera', Icons.videocam_rounded, 'Device camera'],
+                <dynamic>[
+                  'gaming',
+                  Icons.sports_esports_rounded,
+                  'Mobile gaming',
+                ],
+                <dynamic>[
+                  'studio',
+                  Icons.desktop_windows_rounded,
+                  'LIVE Studio',
+                ],
+              ])
+                GestureDetector(
+                  onTap: () => setState(() => _liveSubMode = sub[0] as String),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _liveSubMode == sub[0]
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          sub[1] as IconData,
+                          size: 14,
+                          color: _liveSubMode == sub[0]
+                              ? Colors.white
+                              : Colors.white54,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          sub[2] as String,
+                          style: TextStyle(
+                            color: _liveSubMode == sub[0]
+                                ? Colors.white
+                                : Colors.white54,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVoiceLivePreview(CalyxColors c, UserAccount? user) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Column(
+        children: <Widget>[
+          const Spacer(),
+          GridView.count(
+            shrinkWrap: true,
+            crossAxisCount: 3,
+            mainAxisSpacing: 16,
+            crossAxisSpacing: 16,
+            children: List<Widget>.generate(9, (int i) {
+              return Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: i == 0 ? 0.18 : 0.08),
+                  border: i == 0 ? Border.all(color: c.accent, width: 2) : null,
+                ),
+                child: Center(
+                  child: i == 0
+                      ? Text(
+                          (user?.name ?? 'H')[0].toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.person_rounded,
+                          color: Colors.white30,
+                          size: 28,
+                        ),
+                ),
+              );
+            }),
+          ),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: <Widget>[
+              _studioToolIcon(Icons.settings_outlined, 'Settings', () {}),
+              _studioToolIcon(Icons.favorite_border_rounded, 'Fan Club', () {}),
+              _studioToolIcon(Icons.poll_outlined, 'Poll', () {}),
+              _studioToolIcon(Icons.share_outlined, 'Share', () {}),
+              _studioToolIcon(
+                Icons.local_fire_department_outlined,
+                'Promote',
+                () {},
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildTitleAndGoLiveCard(mode: 'voice', buttonLabel: 'Go LIVE'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCameraLivePreview(CalyxColors c) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Column(
+        children: <Widget>[
+          const Spacer(),
+          Icon(Icons.videocam_rounded, color: c.accent, size: 68),
+          const SizedBox(height: 8),
+          const Text(
+            'Device Camera Ready',
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: <Widget>[
+              _studioToolIcon(Icons.flip_camera_ios_outlined, 'Flip', () {}),
+              _studioToolIcon(Icons.face_retouching_natural, 'Beautify', () {}),
+              _studioToolIcon(Icons.auto_awesome_outlined, 'Effects', () {}),
+              _studioToolIcon(Icons.settings_outlined, 'Settings', () {}),
+              _studioToolIcon(Icons.share_outlined, 'Share', () {}),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildTitleAndGoLiveCard(mode: 'video', buttonLabel: 'Go LIVE'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGamingLivePreview(CalyxColors c) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Column(
+        children: <Widget>[
+          const Spacer(),
+          const Icon(
+            Icons.sports_esports_rounded,
+            color: Colors.pinkAccent,
+            size: 68,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Mobile Gaming Live',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: <Widget>[
+              _studioToolIcon(Icons.gamepad_outlined, 'Play Together', () {}),
+              _studioToolIcon(Icons.poll_outlined, 'Poll', () {}),
+              _studioToolIcon(
+                Icons.screen_rotation_rounded,
+                'Landscape',
+                () {},
+              ),
+              _studioToolIcon(Icons.camera_alt_outlined, 'Camera', () {}),
+              _studioToolIcon(Icons.settings_outlined, 'Settings', () {}),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildTitleAndGoLiveCard(mode: 'video', buttonLabel: 'Go LIVE'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveStudioPreview(CalyxColors c) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          const Text(
+            'Calyx LIVE Studio',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Text(
+              'Easily create content and stream from desktop OBS / Calyx LIVE Studio with your creator stream key.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 13),
+            ),
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => _goLive(mode: 'video'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.pinkAccent,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(26),
+                ),
+              ),
+              child: const Text(
+                'Get access & Go LIVE',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTitleAndGoLiveCard({
+    required String mode,
+    required String buttonLabel,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: <Widget>[
+          TextField(
+            controller: _liveTitleCtrl,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              hintText: 'Add a title...',
+              hintStyle: TextStyle(color: Colors.white54),
+              border: InputBorder.none,
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _starting ? null : () => _goLive(mode: mode),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.pinkAccent,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+              child: Text(
+                _starting ? 'Starting...' : buttonLabel,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _studioToolIcon(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, color: Colors.white, size: 22),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
           ),
         ],
       ),
