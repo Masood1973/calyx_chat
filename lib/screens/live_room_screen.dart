@@ -1967,6 +1967,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   String? _pinnedLinkUrl;
   bool _replaySaved = false;
   final Set<String> _followedUserIds = <String>{};
+  final Map<int, String> _seatBoxImages = <int, String>{};
 
   static const List<String> _likeEmojis = <String>[
     '❤️',
@@ -5176,6 +5177,14 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 ),
                                 const SizedBox(width: 4),
                                 _CircleIconBtn(
+                                  icon: Icons.auto_fix_high_rounded,
+                                  noBox: true,
+                                  color: c.textPrimary,
+                                  tooltip: 'Enhance & Background',
+                                  onTap: _showEnhanceDesignSheet,
+                                ),
+                                const SizedBox(width: 4),
+                                _CircleIconBtn(
                                   icon: Icons.more_horiz_rounded,
                                   noBox: true,
                                   color: c.textPrimary,
@@ -5374,29 +5383,17 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       bytes: data,
                       mimeType: 'image/jpeg',
                     );
-                    final UserAccount? u = widget.store.currentUser;
-                    if (url != null && u != null) {
-                      await widget.store.updateLiveProfile(
-                        name: u.liveDisplayName.isNotEmpty
-                            ? u.liveDisplayName
-                            : u.name,
-                        liveUsername: u.liveUsername.isNotEmpty
-                            ? u.liveUsername
-                            : u.handle,
-                        email: u.liveEmail.isNotEmpty ? u.liveEmail : u.email,
-                        phone: u.livePhone.isNotEmpty ? u.livePhone : u.phone,
-                        region: u.liveRegion,
-                        bio: u.liveBio,
-                        avatarUrl: url,
-                      );
-                      await widget.store.refreshLiveRooms();
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Video box picture updated!'),
+                    if (url != null && mounted) {
+                      setState(() {
+                        _seatBoxImages[mySeat.index] = url;
+                      });
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Video box picture updated (DP unchanged)!',
                           ),
-                        );
-                      }
+                        ),
+                      );
                     }
                   },
                 ),
@@ -5638,6 +5635,114 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showEnhanceDesignSheet() {
+    final CalyxColors c = context.calyx;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        Widget tile(IconData icon, String label, VoidCallback onTap) {
+          return Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+                decoration: BoxDecoration(
+                  color: c.canvas,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(icon, color: c.textPrimary, size: 19),
+                    const SizedBox(width: 8),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    tile(Icons.face_retouching_natural_rounded, 'Beautify', () {
+                      Navigator.of(ctx).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Beautify filter enabled!')),
+                      );
+                    }),
+                    const SizedBox(width: 10),
+                    tile(Icons.auto_awesome_rounded, 'Effects', () {
+                      Navigator.of(ctx).pop();
+                      _showSoundboardSheet();
+                    }),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Design',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    tile(Icons.wallpaper_rounded, 'Background', () {
+                      Navigator.of(ctx).pop();
+                      _showBackgroundPickerSheet();
+                    }),
+                    const SizedBox(width: 10),
+                    tile(Icons.push_pin_outlined, 'Note / Headline', () {
+                      Navigator.of(ctx).pop();
+                      _showPinnedLinkSheet();
+                    }),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    tile(Icons.emoji_emotions_outlined, 'Stickers', () {
+                      Navigator.of(ctx).pop();
+                      _showSoundboardSheet();
+                    }),
+                    const SizedBox(width: 10),
+                    tile(Icons.graphic_eq_rounded, 'Sound effects', () {
+                      Navigator.of(ctx).pop();
+                      _showSoundboardSheet();
+                    }),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -6106,6 +6211,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         edgeToEdge: edgeToEdge,
         bgImageUrl: s.user?.id == room.hostId ? _stageBgImageUrl : null,
         bgPreset: s.user?.id == room.hostId ? _stageBgPreset : null,
+        boxImageUrl: _seatBoxImages[s.index],
         isCircle: isVoiceMode,
         isHostSeat: s.user?.id == room.hostId,
         videoRenderer: s.user == null
@@ -7014,6 +7120,7 @@ class _SeatTile extends StatelessWidget {
     this.edgeToEdge = false,
     this.bgImageUrl,
     this.bgPreset,
+    this.boxImageUrl,
     this.isHostSeat = false,
     this.isCircle = false,
     this.videoRenderer,
@@ -7030,6 +7137,7 @@ class _SeatTile extends StatelessWidget {
   final bool edgeToEdge;
   final String? bgImageUrl;
   final String? bgPreset;
+  final String? boxImageUrl;
   final bool isHostSeat;
   final bool isCircle;
   final RTCVideoRenderer? videoRenderer;
@@ -7041,6 +7149,15 @@ class _SeatTile extends StatelessWidget {
     final UserAccount? user = seat.user;
     final bool hasLiveVideo =
         !isCircle && seat.videoOn && videoRenderer != null;
+    final String dpUrl = user == null
+        ? ''
+        : (user.liveAvatarUrl.isNotEmpty
+              ? user.liveAvatarUrl
+              : user.avatarUrl);
+    final String resolvedPic =
+        (boxImageUrl != null && boxImageUrl!.isNotEmpty) ? boxImageUrl! : dpUrl;
+    final bool hasFullCirclePic =
+        isCircle && !hasLiveVideo && user != null && resolvedPic.isNotEmpty;
     final Widget tileContent = InkWell(
       onTap: onTap,
       customBorder: isCircle ? const CircleBorder() : null,
@@ -7048,7 +7165,7 @@ class _SeatTile extends StatelessWidget {
       child: Container(
         width: isCircle ? null : double.infinity,
         height: isCircle ? null : double.infinity,
-        padding: hasLiveVideo || edgeToEdge
+        padding: hasLiveVideo || edgeToEdge || hasFullCirclePic
             ? EdgeInsets.zero
             : EdgeInsets.all(isCircle ? 4 : 6),
         decoration: BoxDecoration(
@@ -7125,10 +7242,12 @@ class _SeatTile extends StatelessWidget {
     UserAccount user,
     bool hasLiveVideo,
   ) {
-    final String picUrl = user.liveAvatarUrl.isNotEmpty
+    final String dpUrl = user.liveAvatarUrl.isNotEmpty
         ? user.liveAvatarUrl
         : user.avatarUrl;
-    final bool hasPhotoTile = !hasLiveVideo && !isCircle && picUrl.isNotEmpty;
+    final String picUrl =
+        (boxImageUrl != null && boxImageUrl!.isNotEmpty) ? boxImageUrl! : dpUrl;
+    final bool hasPhotoTile = !hasLiveVideo && picUrl.isNotEmpty;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -7233,7 +7352,24 @@ class _SeatTile extends StatelessWidget {
               ),
             ),
           ),
-        if ((hasLiveVideo || hasPhotoTile) && !edgeToEdge)
+        if (isCircle && hasPhotoTile)
+          Positioned(
+            right: 4,
+            bottom: 4,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: seat.muted ? c.danger : accent,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                seat.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                color: Colors.white,
+                size: 10,
+              ),
+            ),
+          )
+        else if ((hasLiveVideo || hasPhotoTile) && !edgeToEdge && !isCircle)
           Positioned(
             left: 4,
             right: 4,

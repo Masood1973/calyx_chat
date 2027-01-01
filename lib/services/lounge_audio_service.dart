@@ -184,8 +184,12 @@ class LoungeAudioService {
 
     final bool nextFront = !_isFrontCamera;
     final String targetFacing = nextFront ? 'user' : 'environment';
+    String? oldDeviceId;
+    try {
+      oldDeviceId = videoTracks.first.getSettings()['deviceId'] as String?;
+    } catch (_) {}
 
-    // Stop current camera track FIRST — Android/iOS browsers lock hardware to 1 active camera
+    // Stop and dispose current camera track FIRST — Android/iOS browsers lock hardware to 1 active camera
     for (final MediaStreamTrack old in List<MediaStreamTrack>.from(videoTracks)) {
       try {
         await old.stop();
@@ -193,6 +197,11 @@ class LoungeAudioService {
       } catch (_) {}
     }
     _localVideoRenderer.srcObject = null;
+    try {
+      await _localVideoStream?.dispose();
+    } catch (_) {}
+    _localVideoStream = null;
+    await Future<void>.delayed(const Duration(milliseconds: 120));
 
     MediaStream? newStream;
     try {
@@ -212,6 +221,7 @@ class LoungeAudioService {
         MediaDeviceInfo? picked;
         if (cams.length > 1) {
           for (final MediaDeviceInfo cam in cams) {
+            if (oldDeviceId != null && cam.deviceId == oldDeviceId) continue;
             final String lbl = cam.label.toLowerCase();
             if (!nextFront &&
                 (lbl.contains('back') ||
@@ -226,7 +236,10 @@ class LoungeAudioService {
               break;
             }
           }
-          picked ??= nextFront ? cams.first : cams.last;
+          picked ??= cams.firstWhere(
+            (MediaDeviceInfo c) => c.deviceId != oldDeviceId,
+            orElse: () => nextFront ? cams.first : cams.last,
+          );
         }
         newStream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
           'audio': false,
