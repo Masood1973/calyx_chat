@@ -2359,6 +2359,18 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  Future<bool> resetMyLevelToZero() async {
+    final String? token = _authToken;
+    if (token == null) return false;
+    try {
+      _currentUser = await _chatService.resetLevel(token);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> activateVerifiedBadge(String tier) async {
     final String? token = _authToken;
     if (token == null) return false;

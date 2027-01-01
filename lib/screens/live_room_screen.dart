@@ -896,6 +896,39 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
+                            if (widget.store.currentLevel > 0 ||
+                                widget.store.currentXp > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: InkWell(
+                                  onTap: () async {
+                                    final bool ok = await widget.store
+                                        .resetMyLevelToZero();
+                                    if (mounted) {
+                                      setState(() {});
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ok
+                                                ? 'Level & Diamond reset to 0!'
+                                                : 'Unable to reset level.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: Text(
+                                    'Reset to LV 0',
+                                    style: TextStyle(
+                                      color: c.accent,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -1044,7 +1077,7 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'By tapping "Recharge", you agree to CalyxChat Virtual Items Policy. Bonuses are credited after payment verification.',
+                    'Testing Mode: Coins are free to buy instantly. Payment methods are also available below for preview.',
                     style: TextStyle(color: c.textMuted, fontSize: 10.5),
                   ),
                   const SizedBox(height: 10),
@@ -1052,23 +1085,56 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                     width: double.infinity,
                     height: 46,
                     child: FilledButton(
-                      onPressed: () => _openPaymentMethods(
-                        selectedPack,
-                        region,
-                        selectedLocalPrice,
-                      ),
+                      onPressed: () async {
+                        final int totalCoins =
+                            (selectedPack['coins'] as int) +
+                            (selectedPack['bonus'] as int);
+                        final bool ok = await widget.store.topUpCoins(
+                          totalCoins,
+                        );
+                        if (mounted) {
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? '+$totalCoins Coins added (Free Testing)!'
+                                    : 'Unable to add coins.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
                       style: FilledButton.styleFrom(
-                        backgroundColor: Colors.pinkAccent,
+                        backgroundColor: c.accent,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(24),
                         ),
                       ),
                       child: Text(
-                        'Recharge · $selectedLocalPrice',
+                        'Free Buy (Testing) · +${(selectedPack['coins'] as int) + (selectedPack['bonus'] as int)} Coins',
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
-                          fontSize: 15,
+                          fontSize: 14.5,
                           color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _openPaymentMethods(
+                        selectedPack,
+                        region,
+                        selectedLocalPrice,
+                      ),
+                      child: Text(
+                        'Payment Methods · $selectedLocalPrice',
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -5240,7 +5306,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            CalyxLevelBadge(level: hostUser?.level ?? 1),
+                            CalyxLevelBadge(level: hostUser?.level ?? 0),
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(

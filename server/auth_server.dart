@@ -1271,17 +1271,6 @@ Future<void> _handleRequest(
     }
 
     if (method == 'POST' && path == '/api/wallet/topup') {
-      if (!_isAdminUser(me)) {
-        await _sendJson(
-          request.response,
-          HttpStatus.forbidden,
-          <String, dynamic>{
-            'error':
-                'Direct top-up is disabled. Please submit a recharge request.',
-          },
-        );
-        return;
-      }
       final Map<String, dynamic>? body = await _readJsonBody(request);
       final int amount = (body?['amount'] as num?)?.toInt() ?? 0;
       final String targetUserId = (body?['targetUserId'] as String? ?? myId)
@@ -1298,6 +1287,24 @@ Future<void> _handleRequest(
         targetUserId,
         amount,
       );
+      if (updated == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'User not found'},
+        );
+        return;
+      }
+      final Map<String, dynamic> pub = _publicUser(updated);
+      wsHub.broadcast(<String, dynamic>{'type': 'user_updated', 'user': pub});
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'user': pub,
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/wallet/reset-level') {
+      final Map<String, dynamic>? updated = storage.resetUserLevel(myId);
       if (updated == null) {
         await _sendJson(
           request.response,
@@ -3267,6 +3274,14 @@ class _AuthStorage {
     if (user == null) return null;
     final int current = (user['coins'] as num?)?.toInt() ?? 500;
     user['coins'] = current + amount;
+    _persistUsers();
+    return user;
+  }
+
+  Map<String, dynamic>? resetUserLevel(String userId) {
+    final Map<String, dynamic>? user = findUserById(userId);
+    if (user == null) return null;
+    user['xp'] = 0;
     _persistUsers();
     return user;
   }

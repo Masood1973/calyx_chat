@@ -897,6 +897,25 @@ class ChatService {
     return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
   }
 
+  Future<UserAccount> resetLevel(String token) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/wallet/reset-level'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to reset level');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return UserAccount.fromJson(json['user'] as Map<String, dynamic>);
+  }
+
   Future<WalletRechargeRequest> submitRechargeRequest(
     String token, {
     required int coins,
