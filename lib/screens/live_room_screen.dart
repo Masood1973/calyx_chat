@@ -1730,6 +1730,15 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   int _comboTapsForBurst = 0;
   String? _stageBgImageUrl;
   String? _stageBgPreset;
+  String? _livePollQuestion;
+  List<String> _livePollOptions = <String>[];
+  List<int> _livePollVotes = <int>[];
+  int _luckyBoxCoins = 0;
+  bool _teamPkMode = false;
+  int _pkWinStreak = 0;
+  String? _pinnedLinkTitle;
+  String? _pinnedLinkUrl;
+  bool _replaySaved = false;
 
   static const List<String> _likeEmojis = <String>[
     '❤️',
@@ -3872,6 +3881,188 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               ),
                             ),
 
+                          if (_teamPkMode || _pkWinStreak > 0)
+                            Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 2,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.amberAccent),
+                              ),
+                              child: Text(
+                                '${_teamPkMode ? '⚔️ 2v2 Team PK Active' : '⚔️ PK'} · 🔥 Win Streak: $_pkWinStreak',
+                                style: const TextStyle(
+                                  color: Colors.amberAccent,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+
+                          if (_luckyBoxCoins > 0)
+                            GestureDetector(
+                              onTap: () {
+                                final int reward = _luckyBoxCoins;
+                                setState(() => _luckyBoxCoins = 0);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      '🎁 Claimed $reward Coins from Lucky Box!',
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: Container(
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 2,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: <Color>[
+                                      Color(0xFFF59E0B),
+                                      Color(0xFFEA580C),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Text(
+                                  '🎁 Lucky Treasure Box: $_luckyBoxCoins Coins · Tap to Claim!',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                          if (_pinnedLinkTitle != null)
+                            Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 2,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.65),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: c.accent),
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.shopping_bag_outlined,
+                                    color: c.accent,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '📌 $_pinnedLinkTitle${(_pinnedLinkUrl ?? '').isNotEmpty ? ' · $_pinnedLinkUrl' : ''}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isHost)
+                                    GestureDetector(
+                                      onTap: () => setState(() {
+                                        _pinnedLinkTitle = null;
+                                        _pinnedLinkUrl = null;
+                                      }),
+                                      child: const Icon(
+                                        Icons.close_rounded,
+                                        color: Colors.white70,
+                                        size: 16,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+
+                          if (_livePollQuestion != null &&
+                              _livePollOptions.isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 3,
+                              ),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: c.accent),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      Expanded(
+                                        child: Text(
+                                          '📊 $_livePollQuestion',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isHost)
+                                        GestureDetector(
+                                          onTap: () => setState(
+                                            () => _livePollQuestion = null,
+                                          ),
+                                          child: const Icon(
+                                            Icons.close_rounded,
+                                            color: Colors.white70,
+                                            size: 16,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: List<Widget>.generate(
+                                      _livePollOptions.length,
+                                      (int i) => ActionChip(
+                                        label: Text(
+                                          '${_livePollOptions[i]} (${_livePollVotes[i]})',
+                                          style: const TextStyle(fontSize: 11),
+                                        ),
+                                        onPressed: () {
+                                          setState(() => _livePollVotes[i]++);
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
                           if (isHost && room.handRaised.isNotEmpty)
                             Container(
                               margin: const EdgeInsets.fromLTRB(14, 2, 14, 4),
@@ -4639,6 +4830,67 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 },
               ),
               ListTile(
+                leading: Icon(Icons.poll_rounded, color: c.accent),
+                title: const Text('Start LIVE Audience Poll'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showLivePollSheet();
+                },
+              ),
+              ListTile(
+                leading: const Text('🎁', style: TextStyle(fontSize: 20)),
+                title: const Text('Drop Lucky Treasure Box (100 Coins)'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() => _luckyBoxCoins = 100);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.groups_rounded, color: Colors.amber),
+                title: Text(
+                  _teamPkMode
+                      ? 'Switch to 1v1 PK (Streak: $_pkWinStreak)'
+                      : 'Enable 2v2 Team PK + Win Streak',
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() {
+                    _teamPkMode = !_teamPkMode;
+                    if (_teamPkMode) _pkWinStreak++;
+                  });
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.push_pin_rounded, color: c.accent),
+                title: const Text('Pin Link / Product Card'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showPinnedLinkSheet();
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  _replaySaved
+                      ? Icons.check_circle_rounded
+                      : Icons.video_file_outlined,
+                  color: c.accent,
+                ),
+                title: Text(
+                  _replaySaved
+                      ? 'LIVE Replay & Highlights Saved'
+                      : 'Save LIVE Replay & Highlights',
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() => _replaySaved = true);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('LIVE Replay saved to your Studio!'),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
                 leading: Icon(
                   Icons.picture_in_picture_alt_rounded,
                   color: c.textPrimary,
@@ -4649,6 +4901,151 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   widget.store.setLiveMinimized(true);
                   Navigator.of(context).pop();
                 },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showLivePollSheet() {
+    final CalyxColors c = context.calyx;
+    final TextEditingController qCtrl = TextEditingController(
+      text: 'Which team wins this round?',
+    );
+    final TextEditingController o1Ctrl = TextEditingController(text: 'Team A');
+    final TextEditingController o2Ctrl = TextEditingController(text: 'Team B');
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 18,
+            right: 18,
+            top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Start LIVE Poll',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: qCtrl,
+                decoration: const InputDecoration(labelText: 'Poll Question'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: o1Ctrl,
+                decoration: const InputDecoration(labelText: 'Option 1'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: o2Ctrl,
+                decoration: const InputDecoration(labelText: 'Option 2'),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      _livePollQuestion = qCtrl.text.trim();
+                      _livePollOptions = <String>[
+                        o1Ctrl.text.trim().isEmpty
+                            ? 'Yes'
+                            : o1Ctrl.text.trim(),
+                        o2Ctrl.text.trim().isEmpty
+                            ? 'No'
+                            : o2Ctrl.text.trim(),
+                      ];
+                      _livePollVotes = <int>[0, 0];
+                    });
+                    Navigator.of(ctx).pop();
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: c.accent),
+                  child: const Text('Launch Poll'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showPinnedLinkSheet() {
+    final CalyxColors c = context.calyx;
+    final TextEditingController tCtrl = TextEditingController();
+    final TextEditingController uCtrl = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 18,
+            right: 18,
+            top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Pin Product / Link on LIVE',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: tCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Title / Product Name',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: uCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Link / Price (optional)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () {
+                    if (tCtrl.text.trim().isEmpty) return;
+                    setState(() {
+                      _pinnedLinkTitle = tCtrl.text.trim();
+                      _pinnedLinkUrl = uCtrl.text.trim();
+                    });
+                    Navigator.of(ctx).pop();
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: c.accent),
+                  child: const Text('Pin on Screen'),
+                ),
               ),
             ],
           ),
