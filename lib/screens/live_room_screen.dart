@@ -2388,11 +2388,27 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   void _showLiveSettingsSheet(LiveRoom room) {
     final CalyxColors c = context.calyx;
-    const List<Map<String, String>> layoutOptions = <Map<String, String>>[
+    final bool isVoiceRoom = room.mode == 'voice';
+    const List<Map<String, String>> voiceLayoutOptions = <Map<String, String>>[
       <String, String>{'id': 'nine_seat', 'label': 'Fixed Grid'},
       <String, String>{'id': 'side_by_side', 'label': 'Side by Side'},
       <String, String>{'id': 'spotlight', 'label': 'Spot Grid'},
     ];
+    const List<Map<String, String>> videoLayoutOptions = <Map<String, String>>[
+      <String, String>{'id': 'stage', 'label': 'Full Screen'},
+      <String, String>{'id': 'fluid_panel', 'label': 'Fluid Panel'},
+      <String, String>{'id': 'fluid_grid', 'label': 'Fluid Grid'},
+      <String, String>{'id': 'nine_seat', 'label': 'Fixed Grid'},
+      <String, String>{'id': 'big_screen', 'label': 'Fixed Panel'},
+      <String, String>{'id': 'side_by_side', 'label': 'Side by Side'},
+      <String, String>{'id': 'spotlight', 'label': 'Spotlight'},
+      <String, String>{'id': 'roundtable_1', 'label': 'Roundtable I'},
+      <String, String>{'id': 'roundtable_2', 'label': 'Roundtable II'},
+      <String, String>{'id': 'pk', 'label': 'PK Match'},
+    ];
+    final List<Map<String, String>> layoutOptions = isVoiceRoom
+        ? voiceLayoutOptions
+        : videoLayoutOptions;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
@@ -2429,11 +2445,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: isVoiceRoom ? 3 : 4,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 10,
-                    childAspectRatio: 0.78,
+                    childAspectRatio: isVoiceRoom ? 0.78 : 0.66,
                   ),
                   itemCount: layoutOptions.length,
                   itemBuilder: (BuildContext _, int i) {
