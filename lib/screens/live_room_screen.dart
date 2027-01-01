@@ -5117,6 +5117,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         isBigScreen: isBig,
         transparent: transparent,
         edgeToEdge: edgeToEdge,
+        bgImageUrl: s.user?.id == room.hostId ? _stageBgImageUrl : null,
+        bgPreset: s.user?.id == room.hostId ? _stageBgPreset : null,
         isCircle: isVoiceMode,
         isHostSeat: s.user?.id == room.hostId,
         videoRenderer: s.user == null
@@ -5598,11 +5600,46 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 if (room.mode == 'video' &&
                     soloSeat.videoOn &&
                     soloRenderer != null)
-                  RTCVideoView(
-                    soloRenderer,
-                    mirror: hostUser?.id == myId,
-                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                  )
+                  (_stageBgImageUrl != null || _stageBgPreset != null)
+                      ? Center(
+                          child: FractionallySizedBox(
+                            widthFactor: 0.76,
+                            heightFactor: 0.64,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: const Color(0xFFFFD54F),
+                                  width: 2.5,
+                                ),
+                                boxShadow: <BoxShadow>[
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.45),
+                                    blurRadius: 16,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: RTCVideoView(
+                                  soloRenderer,
+                                  mirror: hostUser?.id == myId &&
+                                      widget.store.isLiveFrontCamera,
+                                  objectFit: RTCVideoViewObjectFit
+                                      .RTCVideoViewObjectFitCover,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : RTCVideoView(
+                          soloRenderer,
+                          mirror: hostUser?.id == myId &&
+                              widget.store.isLiveFrontCamera,
+                          objectFit:
+                              RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                        )
                 else
                   Container(
                     padding: const EdgeInsets.all(20),
@@ -5946,6 +5983,8 @@ class _SeatTile extends StatelessWidget {
     this.compact = false,
     this.transparent = false,
     this.edgeToEdge = false,
+    this.bgImageUrl,
+    this.bgPreset,
     this.isHostSeat = false,
     this.isCircle = false,
     this.videoRenderer,
@@ -5960,6 +5999,8 @@ class _SeatTile extends StatelessWidget {
   final bool compact;
   final bool transparent;
   final bool edgeToEdge;
+  final String? bgImageUrl;
+  final String? bgPreset;
   final bool isHostSeat;
   final bool isCircle;
   final RTCVideoRenderer? videoRenderer;
@@ -6062,7 +6103,74 @@ class _SeatTile extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        if (hasLiveVideo)
+        if (hasLiveVideo && (bgImageUrl != null || bgPreset != null)) ...<Widget>[
+          if (bgImageUrl != null)
+            Positioned.fill(
+              child: Image.network(
+                bgImageUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            )
+          else
+            Positioned.fill(
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: bgPreset == 'sunset'
+                        ? const <Color>[
+                            Color(0xFF4C1D95),
+                            Color(0xFF9D174D),
+                            Color(0xFFEA580C),
+                          ]
+                        : (bgPreset == 'neon'
+                              ? const <Color>[
+                                  Color(0xFF0F172A),
+                                  Color(0xFF312E81),
+                                  Color(0xFF065F46),
+                                ]
+                              : const <Color>[
+                                  Color(0xFF020617),
+                                  Color(0xFF1E1B4B),
+                                  Color(0xFF0F172A),
+                                ]),
+                  ),
+                ),
+              ),
+            ),
+          Center(
+            child: FractionallySizedBox(
+              widthFactor: edgeToEdge ? 0.76 : 0.80,
+              heightFactor: edgeToEdge ? 0.64 : 0.80,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: const Color(0xFFFFD54F),
+                    width: 2,
+                  ),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 14,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: RTCVideoView(
+                    videoRenderer!,
+                    mirror: mirrorVideo,
+                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ] else if (hasLiveVideo)
           RTCVideoView(
             videoRenderer!,
             mirror: mirrorVideo,
