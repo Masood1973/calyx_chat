@@ -27,14 +27,16 @@ class _CalyxChatAppState extends State<CalyxChatApp>
   late final CalyxStore _store;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
+  static bool _isLiveRoute() {
+    final String p = Uri.base.path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
+    return Uri.base.queryParameters['app'] == 'live' || p == '/live';
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final bool isLiveStandalone =
-        Uri.base.queryParameters['app'] == 'live' ||
-        Uri.base.path.toLowerCase().endsWith('/live');
-    _store = CalyxStore(isLiveStandalone: isLiveStandalone);
+    _store = CalyxStore(isLiveStandalone: _isLiveRoute());
     if (widget.initialSkipOnboarding) {
       _store.completeOnboarding();
     } else {
@@ -56,9 +58,7 @@ class _CalyxChatAppState extends State<CalyxChatApp>
 
   @override
   Widget build(BuildContext context) {
-    final bool isLiveStandalone =
-        Uri.base.queryParameters['app'] == 'live' ||
-        Uri.base.path.toLowerCase().endsWith('/live');
+    final bool isLiveStandalone = _isLiveRoute();
     return AnimatedBuilder(
       animation: _store,
       builder: (BuildContext context, _) {
