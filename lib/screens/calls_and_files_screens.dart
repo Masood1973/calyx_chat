@@ -79,31 +79,6 @@ class _CallsScreenState extends State<CallsScreen> {
                     ),
                   ),
                   const Spacer(),
-                  ElevatedButton.icon(
-                    onPressed: () => _showNewCallPicker(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: c.accent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                    icon: const Icon(Icons.call_outlined, size: 15),
-                    label: const Text(
-                      'New',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
                   IconButton(
                     onPressed: () {
                       setState(() {
@@ -224,74 +199,38 @@ class _CallsScreenState extends State<CallsScreen> {
                 ),
               ],
               const SizedBox(height: 14),
-              // 3 Quick Launch Cards: HD Voice, Video Call, Audio Room
+              // 3 Quick Launch Cards: HD Voice, HD Video, Live Voice Room
               Row(
                 children: <Widget>[
                   Expanded(
                     child: _CallQuickCard(
                       icon: Icons.call_outlined,
                       title: 'HD Voice',
-                      subtitle: primary?.name ?? 'Start call',
-                      onTap: primary == null
-                          ? () => _showNewCallPicker(context)
-                          : () {
-                              store.logCall(primary, isVideo: false);
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => CallScreen(
-                                    contact: primary,
-                                    store: store,
-                                    initialMode: CallMode.voice,
-                                  ),
-                                ),
-                              );
-                            },
+                      subtitle: 'Select contact',
+                      onTap: () =>
+                          _showNewCallPicker(context, modeFilter: 'voice'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: _CallQuickCard(
                       icon: Icons.videocam_outlined,
-                      title: 'Video Call',
-                      subtitle: group?.name ?? 'Start video',
-                      onTap: group == null
-                          ? () => _showNewCallPicker(context)
-                          : () {
-                              store.logCall(
-                                group,
-                                isVideo: true,
-                                isGroup: group.isGroup,
-                              );
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => CallScreen(
-                                    contact: group,
-                                    store: store,
-                                    initialMode: group.isGroup
-                                        ? CallMode.groupVideo
-                                        : CallMode.video,
-                                  ),
-                                ),
-                              );
-                            },
+                      title: 'HD Video',
+                      subtitle: 'Select contact',
+                      onTap: () =>
+                          _showNewCallPicker(context, modeFilter: 'video'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: _CallQuickCard(
                       icon: Icons.podcasts_rounded,
-                      title: 'Calyx Live',
+                      title: 'Live Voice',
                       subtitle: store.activeLiveRoom != null
                           ? 'In Live Room'
-                          : '${store.liveRooms.length} Live Rooms',
+                          : '${store.liveRooms.length} Rooms',
                       highlighted: store.activeLiveRoom != null,
-                      onTap: () {
-                        if (store.activeLiveRoom != null) {
-                          openActiveLiveRoom(context, store);
-                        } else {
-                          showLiveLobbySheet(context, store);
-                        }
-                      },
+                      onTap: () => _showLiveRoomPicker(context),
                     ),
                   ),
                 ],
@@ -634,76 +573,304 @@ class _CallsScreenState extends State<CallsScreen> {
     );
   }
 
-  Future<void> _showNewCallPicker(BuildContext context) async {
+  Future<void> _showNewCallPicker(
+    BuildContext context, {
+    String? modeFilter,
+  }) async {
     final CalyxColors c = context.calyx;
     final List<Contact> contacts = widget.store.contacts;
+    final TextEditingController queryCtrl = TextEditingController();
+    final String title = switch (modeFilter) {
+      'voice' => 'HD Voice — Select Contact',
+      'video' => 'HD Video — Select Contact',
+      _ => 'Select Contact to Call',
+    };
     await showDialog<void>(
       context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        backgroundColor: c.surface,
-        title: Text('New Call', style: TextStyle(color: c.textPrimary)),
-        content: SizedBox(
-          width: 340,
-          height: 280,
-          child: contacts.isEmpty
-              ? Center(
-                  child: Text(
-                    'No contacts available.',
-                    style: TextStyle(color: c.textSecondary),
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: contacts.length,
-                  itemBuilder: (BuildContext _, int i) {
-                    final Contact ct = contacts[i];
-                    return ListTile(
-                      leading: CalyxAvatar(contact: ct, radius: 18),
-                      title: Text(
-                        ct.name,
-                        style: TextStyle(color: c.textPrimary),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext _, void Function(void Function()) setLocal) {
+            final String q = queryCtrl.text.trim().toLowerCase();
+            final List<Contact> filtered = contacts.where((Contact ct) {
+              if (q.isEmpty) return true;
+              return ct.name.toLowerCase().contains(q) ||
+                  ct.handle.toLowerCase().contains(q);
+            }).toList();
+            return AlertDialog(
+              backgroundColor: c.surface,
+              title: Text(title, style: TextStyle(color: c.textPrimary)),
+              content: SizedBox(
+                width: 340,
+                height: 330,
+                child: Column(
+                  children: <Widget>[
+                    TextField(
+                      controller: queryCtrl,
+                      onChanged: (_) => setLocal(() {}),
+                      style: TextStyle(color: c.textPrimary, fontSize: 13.5),
+                      decoration: InputDecoration(
+                        hintText: 'Search name or @handle...',
+                        hintStyle: TextStyle(color: c.textSecondary),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: c.textSecondary,
+                          size: 18,
+                        ),
+                        isDense: true,
+                        filled: true,
+                        fillColor: c.canvas,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          IconButton(
-                            icon: Icon(Icons.call_rounded, color: c.accent),
-                            onPressed: () {
-                              Navigator.of(ctx).pop();
-                              widget.store.logCall(ct, isVideo: false);
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => CallScreen(
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No contacts found.',
+                                style: TextStyle(color: c.textSecondary),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: filtered.length,
+                              itemBuilder: (BuildContext _, int i) {
+                                final Contact ct = filtered[i];
+                                void startVoice() {
+                                  Navigator.of(ctx).pop();
+                                  widget.store.logCall(ct, isVideo: false);
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => CallScreen(
+                                        contact: ct,
+                                        store: widget.store,
+                                        initialMode: CallMode.voice,
+                                      ),
+                                    ),
+                                  );
+                                }
+
+                                void startVideo() {
+                                  Navigator.of(ctx).pop();
+                                  widget.store.logCall(
+                                    ct,
+                                    isVideo: true,
+                                    isGroup: ct.isGroup,
+                                  );
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => CallScreen(
+                                        contact: ct,
+                                        store: widget.store,
+                                        initialMode: ct.isGroup
+                                            ? CallMode.groupVideo
+                                            : CallMode.video,
+                                      ),
+                                    ),
+                                  );
+                                }
+
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: CalyxAvatar(
                                     contact: ct,
-                                    store: widget.store,
-                                    initialMode: CallMode.voice,
+                                    radius: 18,
+                                    showOnlineDot: true,
                                   ),
-                                ),
-                              );
-                            },
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.videocam_rounded, color: c.accent),
-                            onPressed: () {
-                              Navigator.of(ctx).pop();
-                              widget.store.logCall(ct, isVideo: true);
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => CallScreen(
-                                    contact: ct,
-                                    store: widget.store,
-                                    initialMode: CallMode.video,
+                                  title: Text(
+                                    ct.name,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                                  subtitle: Text(
+                                    ct.handle,
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                  onTap: modeFilter == 'voice'
+                                      ? startVoice
+                                      : (modeFilter == 'video'
+                                            ? startVideo
+                                            : null),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      if (modeFilter == null ||
+                                          modeFilter == 'voice')
+                                        IconButton(
+                                          icon: Icon(
+                                            Icons.call_rounded,
+                                            color: c.accent,
+                                          ),
+                                          onPressed: startVoice,
+                                        ),
+                                      if (modeFilter == null ||
+                                          modeFilter == 'video')
+                                        IconButton(
+                                          icon: Icon(
+                                            Icons.videocam_rounded,
+                                            color: c.accent,
+                                          ),
+                                          onPressed: startVideo,
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
                 ),
-        ),
-      ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showLiveRoomPicker(BuildContext context) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController queryCtrl = TextEditingController();
+    await widget.store.refreshLiveRooms();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext _, void Function(void Function()) setLocal) {
+            final String q = queryCtrl.text.trim().toLowerCase();
+            final List<LiveRoom> rooms = widget.store.liveRooms.where((
+              LiveRoom r,
+            ) {
+              if (q.isEmpty) return true;
+              return r.title.toLowerCase().contains(q) ||
+                  r.hostName.toLowerCase().contains(q);
+            }).toList();
+            return AlertDialog(
+              backgroundColor: c.surface,
+              title: Text(
+                'Live Voice Rooms',
+                style: TextStyle(color: c.textPrimary),
+              ),
+              content: SizedBox(
+                width: 340,
+                height: 310,
+                child: Column(
+                  children: <Widget>[
+                    TextField(
+                      controller: queryCtrl,
+                      onChanged: (_) => setLocal(() {}),
+                      style: TextStyle(color: c.textPrimary, fontSize: 13.5),
+                      decoration: InputDecoration(
+                        hintText: 'Search live voice rooms...',
+                        hintStyle: TextStyle(color: c.textSecondary),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: c.textSecondary,
+                          size: 18,
+                        ),
+                        isDense: true,
+                        filled: true,
+                        fillColor: c.canvas,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: rooms.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No active live rooms found.',
+                                style: TextStyle(color: c.textSecondary),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: rooms.length,
+                              itemBuilder: (BuildContext _, int i) {
+                                final LiveRoom r = rooms[i];
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: CircleAvatar(
+                                    backgroundColor: c.accentSoft,
+                                    child: Icon(
+                                      r.mode == 'voice'
+                                          ? Icons.mic_rounded
+                                          : Icons.podcasts_rounded,
+                                      color: c.accent,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    r.title,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${r.hostName} · ${r.participantCount} in room',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                  trailing: FilledButton(
+                                    onPressed: () async {
+                                      Navigator.of(ctx).pop();
+                                      await widget.store.joinLiveRoomById(r.id);
+                                      if (context.mounted) {
+                                        openActiveLiveRoom(
+                                          context,
+                                          widget.store,
+                                        );
+                                      }
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: c.accent,
+                                    ),
+                                    child: const Text('Join'),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    showLiveLobbySheet(context, widget.store);
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: c.accent),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Start Live Room'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
