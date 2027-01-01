@@ -1467,7 +1467,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                             ),
                             trailing: FilledButton(
                               onPressed: () async {
-                                await widget.store.joinLiveRoom(r.id);
+                                await widget.store.joinLiveRoomById(r.id);
                                 if (context.mounted) {
                                   openActiveLiveRoom(context, widget.store);
                                 }
