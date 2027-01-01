@@ -2997,14 +2997,14 @@ class _HomeTabView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          // 4 Quick Action Buttons Row: New Chat, Voice Call, Video Call, New Room
+          // 4 Quick Action Buttons Row: New Chat, Voice Call, Video Call, Rooms
           Row(
             children: <Widget>[
               Expanded(
                 child: _HomeQuickTile(
                   icon: Icons.chat_bubble_outline_rounded,
                   label: 'New Chat',
-                  onTap: () => _showNewContactDialog(context, store),
+                  onTap: () => store.setSection(AppSection.chats),
                 ),
               ),
               const SizedBox(width: 8),
@@ -3012,22 +3012,7 @@ class _HomeTabView extends StatelessWidget {
                 child: _HomeQuickTile(
                   icon: Icons.call_outlined,
                   label: 'Voice Call',
-                  onTap: () {
-                    if (primaryContact == null) {
-                      store.setSection(AppSection.calls);
-                      return;
-                    }
-                    store.logCall(primaryContact, isVideo: false);
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CallScreen(
-                          contact: primaryContact,
-                          store: store,
-                          initialMode: CallMode.voice,
-                        ),
-                      ),
-                    );
-                  },
+                  onTap: () => store.setSection(AppSection.calls),
                 ),
               ),
               const SizedBox(width: 8),
@@ -3035,30 +3020,15 @@ class _HomeTabView extends StatelessWidget {
                 child: _HomeQuickTile(
                   icon: Icons.videocam_outlined,
                   label: 'Video Call',
-                  onTap: () {
-                    if (primaryContact == null) {
-                      store.setSection(AppSection.calls);
-                      return;
-                    }
-                    store.logCall(primaryContact, isVideo: true);
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CallScreen(
-                          contact: primaryContact,
-                          store: store,
-                          initialMode: CallMode.video,
-                        ),
-                      ),
-                    );
-                  },
+                  onTap: () => store.setSection(AppSection.calls),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _HomeQuickTile(
                   icon: Icons.podcasts_rounded,
-                  label: 'New Room',
-                  onTap: () => _showNewRoomDialog(context, store),
+                  label: 'Rooms',
+                  onTap: () => store.setSection(AppSection.channels),
                 ),
               ),
             ],
@@ -3610,28 +3580,28 @@ class _HomeQuickTile extends StatelessWidget {
     final CalyxColors c = context.calyx;
     return Material(
       color: c.surface,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: c.cardBorder),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(icon, color: c.textPrimary, size: 21),
-              const SizedBox(height: 6),
+              Icon(icon, color: c.accent, size: 18),
+              const SizedBox(height: 4),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: c.textPrimary,
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
