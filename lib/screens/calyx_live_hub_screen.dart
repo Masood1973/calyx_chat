@@ -1898,6 +1898,11 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                               liveUsername: user.liveUsername.isNotEmpty
                                   ? user.liveUsername
                                   : user.handle,
+                              email: user.email,
+                              phone: user.phone,
+                              region: user.region.isNotEmpty
+                                  ? user.region
+                                  : _selectedRegion,
                               bio: user.liveBio.isNotEmpty
                                   ? user.liveBio
                                   : user.bio,
