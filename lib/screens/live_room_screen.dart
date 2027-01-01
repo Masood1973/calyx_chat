@@ -3410,8 +3410,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     room.layout == 'big_screen' ||
                     room.layout == 'fluid_panel' ||
                     room.layout == 'fluid_grid' ||
-                    room.layout == 'roundtable_1' ||
-                    room.layout == 'roundtable_2';
+                    room.layout == 'roundtable_1';
                 return Stack(
                   children: <Widget>[
                     if (isFullScreenImmersive && isEdgeToEdgeStage)
@@ -4798,6 +4797,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       LiveSeat s, {
       bool compact = true,
       bool isBig = false,
+      bool transparent = false,
       String? labelOverride,
       Color? accentColor,
     }) {
@@ -4807,6 +4807,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         accent: accentColor ?? c.accent,
         compact: compact,
         isBigScreen: isBig,
+        transparent: transparent,
         isCircle: isVoiceMode,
         isHostSeat: s.user?.id == room.hostId,
         videoRenderer: s.user == null
@@ -4862,6 +4863,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           ? otherSeats[1]
           : const LiveSeat(index: 2);
       return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Expanded(
             child: tileFor(mainHostSeat, compact: false, isBig: true),
@@ -4869,6 +4871,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           const SizedBox(width: 4),
           Expanded(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Expanded(child: tileFor(rightTop, compact: true)),
                 const SizedBox(height: 4),
@@ -4947,7 +4950,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       );
     }
 
-    if (room.layout == 'roundtable_1' || room.layout == 'roundtable_2') {
+    if (room.layout == 'roundtable_1') {
       final List<LiveSeat> leftCol = otherSeats.take(4).toList();
       final List<LiveSeat> rightCol = otherSeats.skip(4).take(4).toList();
       return Stack(
@@ -4969,7 +4972,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         child: Center(
                           child: AspectRatio(
                             aspectRatio: 1.0,
-                            child: tileFor(s),
+                            child: tileFor(s, transparent: true),
                           ),
                         ),
                       ),
@@ -4992,9 +4995,52 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         child: Center(
                           child: AspectRatio(
                             aspectRatio: 1.0,
-                            child: tileFor(s),
+                            child: tileFor(s, transparent: true),
                           ),
                         ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (room.layout == 'roundtable_2') {
+      final List<LiveSeat> leftCol = otherSeats.take(4).toList();
+      final List<LiveSeat> rightCol = otherSeats.skip(4).take(4).toList();
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SizedBox(
+            width: 74,
+            child: Column(
+              children: leftCol
+                  .map(
+                    (LiveSeat s) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: tileFor(s),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(child: tileFor(mainHostSeat, compact: false, isBig: true)),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 74,
+            child: Column(
+              children: rightCol
+                  .map(
+                    (LiveSeat s) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: tileFor(s),
                       ),
                     ),
                   )
@@ -5488,6 +5534,7 @@ class _SeatTile extends StatelessWidget {
     this.labelOverride,
     this.isBigScreen = false,
     this.compact = false,
+    this.transparent = false,
     this.isHostSeat = false,
     this.isCircle = false,
     this.videoRenderer,
@@ -5500,6 +5547,7 @@ class _SeatTile extends StatelessWidget {
   final String? labelOverride;
   final bool isBigScreen;
   final bool compact;
+  final bool transparent;
   final bool isHostSeat;
   final bool isCircle;
   final RTCVideoRenderer? videoRenderer;
@@ -5516,21 +5564,27 @@ class _SeatTile extends StatelessWidget {
       customBorder: isCircle ? const CircleBorder() : null,
       borderRadius: isCircle ? null : BorderRadius.circular(12),
       child: Container(
+        width: isCircle ? null : double.infinity,
+        height: isCircle ? null : double.infinity,
         padding: hasLiveVideo
             ? EdgeInsets.zero
             : EdgeInsets.all(isCircle ? 4 : 6),
         decoration: BoxDecoration(
-          color: isHostSeat
-              ? const Color(0xFFFFD54F).withValues(alpha: 0.14)
-              : (user != null
-                    ? accent.withValues(alpha: 0.16)
-                    : c.surface.withValues(alpha: 0.72)),
+          color: transparent
+              ? Colors.black.withValues(alpha: 0.10)
+              : (isHostSeat
+                    ? const Color(0xFFFFD54F).withValues(alpha: 0.14)
+                    : (user != null
+                          ? accent.withValues(alpha: 0.16)
+                          : c.surface.withValues(alpha: 0.85))),
           shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
           borderRadius: isCircle ? null : BorderRadius.circular(12),
           border: Border.all(
             color: isHostSeat
                 ? const Color(0xFFFFD54F)
-                : (user != null ? accent : c.cardBorder),
+                : (transparent
+                      ? Colors.white.withValues(alpha: 0.35)
+                      : (user != null ? accent : c.cardBorder)),
             width: isHostSeat ? 2.5 : (isBigScreen ? 2 : 1),
           ),
           boxShadow: isHostSeat
