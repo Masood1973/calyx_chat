@@ -5336,19 +5336,19 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       );
     }
 
-    // Video Mode Fixed Grid: 3x3 equal square boxes (Host + 8 Guests, exact same size)
+    // Video Mode Fixed Grid: 3x3 equal rectangular boxes (Host + 8 Guests)
     if (!isVoiceMode) {
       final List<LiveSeat> fixedNine = room.seats.take(9).toList();
       return Center(
         child: AspectRatio(
-          aspectRatio: 1.0,
+          aspectRatio: 0.82,
           child: GridView.builder(
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
               mainAxisSpacing: 6,
               crossAxisSpacing: 6,
-              childAspectRatio: 1.0,
+              childAspectRatio: 0.78,
             ),
             itemCount: fixedNine.length,
             itemBuilder: (BuildContext _, int idx) {
@@ -5598,6 +5598,26 @@ class _SeatTile extends StatelessWidget {
                     fontSize: 9,
                     fontWeight: FontWeight.w800,
                   ),
+                ),
+              ),
+            ),
+          )
+        else if (!isCircle)
+          Positioned(
+            left: 6,
+            top: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                'LV ${user.level}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
