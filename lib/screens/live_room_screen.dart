@@ -3078,7 +3078,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         return;
       }
       if (isHost) {
-        widget.store.updateLiveSeat(seatIndex: seat.index, action: 'take');
+        _showHandQueueSheet(room);
       } else {
         final bool alreadyRequested = room.handRaised.any(
           (UserAccount u) => u.id == myId,
@@ -3807,6 +3807,85 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,
                                 ),
+                              ),
+                            ),
+
+                          if (isHost && room.handRaised.isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.fromLTRB(14, 2, 14, 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.surfaceElevated.withValues(alpha: 0.92),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: c.accent.withValues(alpha: 0.7),
+                                ),
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.pan_tool_rounded,
+                                    color: c.accent,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      room.handRaised.length == 1
+                                          ? '${room.handRaised.first.name} wants to join'
+                                          : '${room.handRaised.first.name} +${room.handRaised.length - 1} want to join',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        _showHandQueueSheet(room),
+                                    style: TextButton.styleFrom(
+                                      minimumSize: Size.zero,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'View',
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        widget.store.updateLiveHand(
+                                          action: 'approve',
+                                          targetUserId:
+                                              room.handRaised.first.id,
+                                        ),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: c.accent,
+                                      minimumSize: Size.zero,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Accept',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
 
