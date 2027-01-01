@@ -434,11 +434,42 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, String>?> requestLiveSignupOtp({
+    required String phone,
+    required String email,
+    String? cnic,
+  }) async {
+    _authError = null;
+    notifyListeners();
+    try {
+      return await _authService.requestLiveSignupOtp(
+        phone: phone,
+        email: email,
+        cnic: cnic,
+      );
+    } on AuthException catch (e) {
+      _authError = e.message;
+      notifyListeners();
+      return null;
+    } catch (e) {
+      _authError = 'Failed to generate OTP: $e';
+      notifyListeners();
+      return null;
+    }
+  }
+
   Future<bool> signUp({
     required String name,
     required String phone,
     required String email,
     required String password,
+    bool isLiveSignup = false,
+    String? dob,
+    String? region,
+    String? cnic,
+    String? mobileOtp,
+    String? emailOtp,
+    String? liveUsername,
   }) async {
     _isAuthLoading = true;
     _authError = null;
@@ -450,6 +481,13 @@ class CalyxStore extends ChangeNotifier {
         phone: phone,
         email: email,
         password: password,
+        isLiveSignup: isLiveSignup,
+        dob: dob,
+        region: region,
+        cnic: cnic,
+        mobileOtp: mobileOtp,
+        emailOtp: emailOtp,
+        liveUsername: liveUsername,
       );
       _authToken = result.token;
       _currentUser = result.user;

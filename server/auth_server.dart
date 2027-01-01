@@ -256,6 +256,13 @@ Future<void> _handleRequest(
     final String phone = _normalizePhone(body['phone'] as String? ?? '');
     final String email = (body['email'] as String? ?? '').trim().toLowerCase();
     final String password = body['password'] as String? ?? '';
+    final bool isLiveSignup = body['isLiveSignup'] == true;
+    final String dob = (body['dob'] as String? ?? '').trim();
+    final String region = (body['region'] as String? ?? '').trim();
+    final String cnic = _normalizeCnic(body['cnic'] as String? ?? '');
+    final String mobileOtp = (body['mobileOtp'] as String? ?? '').trim();
+    final String emailOtp = (body['emailOtp'] as String? ?? '').trim();
+    final String liveUsername = (body['liveUsername'] as String? ?? '').trim();
 
     if (name.length < 2) {
       await _sendJson(
@@ -290,6 +297,57 @@ Future<void> _handleRequest(
       return;
     }
 
+    if (isLiveSignup) {
+      if (dob.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Date of birth is required'},
+        );
+        return;
+      }
+      if (region.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Region is required'},
+        );
+        return;
+      }
+      if (cnic.length < 13) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Please enter a valid CNIC (at least 13 digits)'},
+        );
+        return;
+      }
+      if (mobileOtp.length < 4 || emailOtp.length < 4) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Both Mobile OTP and Email OTP are required'},
+        );
+        return;
+      }
+      if (!storage.verifyOtp('live_signup_phone:$phone', mobileOtp)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.unauthorized,
+          <String, dynamic>{'error': 'Invalid or expired Mobile OTP'},
+        );
+        return;
+      }
+      if (!storage.verifyOtp('live_signup_email:$email', emailOtp)) {
+        await _sendJson(
+          request.response,
+          HttpStatus.unauthorized,
+          <String, dynamic>{'error': 'Invalid or expired Email OTP'},
+        );
+        return;
+      }
+    }
+
     if (storage.findUserByPhone(phone) != null) {
       await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
         'error': 'An account with this mobile number already exists',
@@ -299,6 +357,12 @@ Future<void> _handleRequest(
     if (storage.findUserByEmail(email) != null) {
       await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
         'error': 'An account with this email already exists',
+      });
+      return;
+    }
+    if (cnic.isNotEmpty && storage.findUserByCnic(cnic) != null) {
+      await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
+        'error': 'An account with this CNIC already exists',
       });
       return;
     }
@@ -317,6 +381,17 @@ Future<void> _handleRequest(
       'name': name,
       'phone': phone,
       'email': email,
+      if (dob.isNotEmpty) 'dob': dob,
+      if (region.isNotEmpty) 'region': region,
+      if (cnic.isNotEmpty) 'cnic': cnic,
+      if (isLiveSignup) 'liveDisplayName': name,
+      if (isLiveSignup && liveUsername.isNotEmpty) 'liveUsername': liveUsername,
+      if (isLiveSignup) 'livePhone': phone,
+      if (isLiveSignup) 'liveEmail': email,
+      if (isLiveSignup && region.isNotEmpty) 'liveRegion': region,
+      if (isLiveSignup) 'liveIdVerified': true,
+      if (isLiveSignup) 'liveProfileReady': true,
+      if (isLiveSignup) 'isVerified': true,
       'handle': handle,
       'salt': salt,
       'passwordHash': passwordHash,
@@ -329,6 +404,60 @@ Future<void> _handleRequest(
     await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
       'token': token,
       'user': _publicUser(user),
+    });
+    return;
+  }
+
+  if (method == 'POST' && path == '/api/auth/request-live-otp') {
+    final Map<String, dynamic>? body = await _readJsonBody(request);
+    final String phone = _normalizePhone(body?['phone'] as String? ?? '');
+    final String email = (body?['email'] as String? ?? '').trim().toLowerCase();
+    final String cnic = _normalizeCnic(body?['cnic'] as String? ?? '');
+    if (phone.length < 7) {
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Please enter a valid mobile number'},
+      );
+      return;
+    }
+    if (!_isValidEmail(email)) {
+      await _sendJson(
+        request.response,
+        HttpStatus.badRequest,
+        <String, dynamic>{'error': 'Please enter a valid email address'},
+      );
+      return;
+    }
+    if (storage.findUserByPhone(phone) != null) {
+      await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
+        'error': 'An account with this mobile number already exists',
+      });
+      return;
+    }
+    if (storage.findUserByEmail(email) != null) {
+      await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
+        'error': 'An account with this email already exists',
+      });
+      return;
+    }
+    if (cnic.isNotEmpty && storage.findUserByCnic(cnic) != null) {
+      await _sendJson(request.response, HttpStatus.conflict, <String, dynamic>{
+        'error': 'An account with this CNIC already exists',
+      });
+      return;
+    }
+
+    final String mobileCode = storage.generateOtp('live_signup_phone:$phone');
+    final String emailCode = storage.generateOtp('live_signup_email:$email');
+    stdout.writeln('[LIVE OTP] phone=$phone -> $mobileCode | email=$email -> $emailCode');
+    await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+      'ok': true,
+      'phone': phone,
+      'email': email,
+      'expiresInSeconds': 300,
+      'demoMobileOtp': mobileCode,
+      'demoEmailOtp': emailCode,
     });
     return;
   }
@@ -349,7 +478,9 @@ Future<void> _handleRequest(
     final String password = body['password'] as String? ?? '';
 
     final Map<String, dynamic>? user = rawPhone.isNotEmpty
-        ? storage.findUserByPhone(_normalizePhone(rawPhone))
+        ? (rawPhone.contains('@')
+            ? storage.findUserByEmail(rawPhone.toLowerCase())
+            : storage.findUserByPhone(_normalizePhone(rawPhone)))
         : storage.findUserByEmail(email);
     if (user == null) {
       await _sendJson(
@@ -2150,6 +2281,9 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
     'livePhone': user['livePhone'] ?? '',
     'liveRegion': user['liveRegion'] ?? 'Qatar',
     'liveBio': user['liveBio'] ?? '',
+    'dob': user['dob'] ?? '',
+    'region': user['region'] ?? '',
+    'cnic': user['cnic'] ?? '',
     'friendsCount': (user['friendsCount'] as num?)?.toInt() ?? 0,
     'followersCount': (user['followersCount'] as num?)?.toInt() ?? 0,
   };
@@ -2157,6 +2291,10 @@ Map<String, dynamic> _publicUser(Map<String, dynamic> user) {
 
 String _normalizePhone(String raw) {
   return raw.trim().replaceAll(RegExp(r'[\s\-\(\)]'), '');
+}
+
+String _normalizeCnic(String raw) {
+  return raw.trim().replaceAll(RegExp(r'[^0-9A-Za-z]'), '').toUpperCase();
 }
 
 String? _extractBearerToken(HttpRequest request) {
@@ -3640,6 +3778,16 @@ class _AuthStorage {
     if (target.isEmpty) return null;
     for (final Map<String, dynamic> u in _users) {
       final String existing = _normalizePhone(u['phone'] as String? ?? '');
+      if (existing.isNotEmpty && existing == target) return u;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? findUserByCnic(String cnic) {
+    final String target = _normalizeCnic(cnic);
+    if (target.isEmpty) return null;
+    for (final Map<String, dynamic> u in _users) {
+      final String existing = _normalizeCnic(u['cnic'] as String? ?? '');
       if (existing.isNotEmpty && existing == target) return u;
     }
     return null;

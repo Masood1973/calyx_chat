@@ -4593,62 +4593,167 @@ class _CalyxLiveAuthGate extends StatefulWidget {
 class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
   bool _isSignUp = false;
   bool _busy = false;
+  bool _otpSending = false;
+  bool _otpSent = false;
   String? _error;
+  String? _otpNotice;
+  String _selectedRegion = 'Pakistan';
+
+  static const List<String> _regions = <String>[
+    'Pakistan',
+    'Qatar',
+    'UAE',
+    'Saudi Arabia',
+    'United Kingdom',
+    'United States',
+    'India',
+    'Canada',
+    'Other',
+  ];
 
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _usernameCtrl = TextEditingController();
+  final TextEditingController _dobCtrl = TextEditingController();
+  final TextEditingController _cnicCtrl = TextEditingController();
   final TextEditingController _phoneCtrl = TextEditingController();
   final TextEditingController _emailCtrl = TextEditingController();
+  final TextEditingController _mobileOtpCtrl = TextEditingController();
+  final TextEditingController _emailOtpCtrl = TextEditingController();
   final TextEditingController _passwordCtrl = TextEditingController();
 
   @override
   void dispose() {
     _nameCtrl.dispose();
     _usernameCtrl.dispose();
+    _dobCtrl.dispose();
+    _cnicCtrl.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
+    _mobileOtpCtrl.dispose();
+    _emailOtpCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDob() async {
+    final DateTime now = DateTime.now();
+    final DateTime initial = DateTime(now.year - 20, now.month, now.day);
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1940, 1, 1),
+      lastDate: DateTime(now.year - 13, now.month, now.day),
+    );
+    if (picked == null) return;
+    final String y = picked.year.toString().padLeft(4, '0');
+    final String m = picked.month.toString().padLeft(2, '0');
+    final String d = picked.day.toString().padLeft(2, '0');
+    setState(() {
+      _dobCtrl.text = '$y-$m-$d';
+    });
+  }
+
+  Future<void> _sendLiveOtp() async {
+    final String phone = _phoneCtrl.text.trim();
+    final String email = _emailCtrl.text.trim();
+    final String cnic = _cnicCtrl.text.trim();
+    if (phone.length < 7) {
+      setState(() => _error = 'Please enter a valid mobile number first.');
+      return;
+    }
+    if (!email.contains('@') || !email.contains('.')) {
+      setState(() => _error = 'Please enter a valid email address first.');
+      return;
+    }
+    setState(() {
+      _otpSending = true;
+      _error = null;
+      _otpNotice = null;
+    });
+    final Map<String, String>? res = await widget.store.requestLiveSignupOtp(
+      phone: phone,
+      email: email,
+      cnic: cnic.isEmpty ? null : cnic,
+    );
+    if (!mounted) return;
+    if (res == null) {
+      setState(() {
+        _otpSending = false;
+        _error = widget.store.authError ?? 'Failed to send OTP.';
+      });
+      return;
+    }
+    final String mOtp = res['mobileOtp'] ?? '';
+    final String eOtp = res['emailOtp'] ?? '';
+    setState(() {
+      _otpSending = false;
+      _otpSent = true;
+      _otpNotice = mOtp.isNotEmpty || eOtp.isNotEmpty
+          ? 'OTP sent! Mobile OTP: $mOtp  |  Email OTP: $eOtp'
+          : 'OTP sent to your mobile number and email address.';
+    });
   }
 
   Future<void> _submit() async {
     final String phone = _phoneCtrl.text.trim();
     final String password = _passwordCtrl.text.trim();
     if (phone.isEmpty || password.isEmpty) {
-      setState(() => _error = 'Please enter your phone/email and password.');
+      setState(() => _error = 'Please enter your mobile/email and password.');
       return;
     }
+    if (_isSignUp) {
+      final String name = _nameCtrl.text.trim();
+      final String dob = _dobCtrl.text.trim();
+      final String cnic = _cnicCtrl.text.trim();
+      final String email = _emailCtrl.text.trim();
+      final String mobileOtp = _mobileOtpCtrl.text.trim();
+      final String emailOtp = _emailOtpCtrl.text.trim();
+      if (name.length < 2) {
+        setState(() => _error = 'Please enter your full name.');
+        return;
+      }
+      if (dob.isEmpty) {
+        setState(() => _error = 'Please select your Date of Birth.');
+        return;
+      }
+      if (cnic.replaceAll(RegExp(r'[^0-9A-Za-z]'), '').length < 13) {
+        setState(
+          () => _error = 'Please enter a valid CNIC (at least 13 digits).',
+        );
+        return;
+      }
+      if (email.isEmpty || !email.contains('@')) {
+        setState(() => _error = 'Please enter a valid email address.');
+        return;
+      }
+      if (!_otpSent || mobileOtp.length < 4 || emailOtp.length < 4) {
+        setState(
+          () => _error =
+              'Please send and enter both Mobile OTP and Email OTP to verify.',
+        );
+        return;
+      }
+    }
+
     setState(() {
       _busy = true;
       _error = null;
     });
     bool ok = false;
     if (_isSignUp) {
-      final String name = _nameCtrl.text.trim();
-      final String email = _emailCtrl.text.trim();
-      if (name.isEmpty || email.isEmpty) {
-        setState(() {
-          _busy = false;
-          _error = 'Please enter your display name and email.';
-        });
-        return;
-      }
       ok = await widget.store.signUp(
-        name: name,
+        name: _nameCtrl.text.trim(),
         phone: phone,
-        email: email,
+        email: _emailCtrl.text.trim(),
         password: password,
+        isLiveSignup: true,
+        dob: _dobCtrl.text.trim(),
+        region: _selectedRegion,
+        cnic: _cnicCtrl.text.trim(),
+        mobileOtp: _mobileOtpCtrl.text.trim(),
+        emailOtp: _emailOtpCtrl.text.trim(),
+        liveUsername: _usernameCtrl.text.trim(),
       );
-      if (ok && _usernameCtrl.text.trim().isNotEmpty) {
-        await widget.store.updateLiveProfile(
-          name: name,
-          liveUsername: _usernameCtrl.text.trim(),
-          email: email,
-          phone: phone,
-          region: 'Qatar',
-          bio: '',
-        );
-      }
     } else {
       ok = await widget.store.login(phone: phone, password: password);
     }
@@ -4672,7 +4777,7 @@ class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -4691,7 +4796,7 @@ class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
                   const SizedBox(height: 6),
                   Text(
                     _isSignUp
-                        ? 'Create your separate Calyx Live ID'
+                        ? 'Create your verified Calyx Live ID'
                         : 'Sign in to your Calyx Live account',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: c.textSecondary, fontSize: 12.5),
@@ -4723,7 +4828,7 @@ class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
                     TextField(
                       controller: _nameCtrl,
                       decoration: const InputDecoration(
-                        labelText: 'Display Name',
+                        labelText: 'Full Name',
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                     ),
@@ -4736,6 +4841,72 @@ class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextField(
+                            controller: _dobCtrl,
+                            readOnly: true,
+                            onTap: _pickDob,
+                            decoration: const InputDecoration(
+                              labelText: 'Date of Birth',
+                              hintText: 'YYYY-MM-DD',
+                              prefixIcon: Icon(Icons.cake_outlined),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _selectedRegion,
+                            decoration: const InputDecoration(
+                              labelText: 'Region',
+                              prefixIcon: Icon(Icons.public_rounded),
+                            ),
+                            items: _regions
+                                .map(
+                                  (String r) => DropdownMenuItem<String>(
+                                    value: r,
+                                    child: Text(
+                                      r,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (String? v) {
+                              if (v != null) {
+                                setState(() => _selectedRegion = v);
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _cnicCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'CNIC Number (Unique)',
+                        hintText: '35202-1234567-1',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(
+                    controller: _phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: _isSignUp
+                          ? 'Mobile Number (Unique)'
+                          : 'Mobile Number or Email',
+                      prefixIcon: const Icon(Icons.phone_outlined),
+                    ),
+                  ),
+                  if (_isSignUp) ...<Widget>[
+                    const SizedBox(height: 10),
                     TextField(
                       controller: _emailCtrl,
                       keyboardType: TextInputType.emailAddress,
@@ -4745,16 +4916,65 @@ class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                  ],
-                  TextField(
-                    controller: _phoneCtrl,
-                    decoration: InputDecoration(
-                      labelText: _isSignUp
-                          ? 'Phone Number'
-                          : 'Phone Number or Email',
-                      prefixIcon: const Icon(Icons.phone_outlined),
+                    OutlinedButton.icon(
+                      onPressed: _otpSending ? null : _sendLiveOtp,
+                      icon: const Icon(Icons.verified_user_outlined, size: 18),
+                      label: Text(
+                        _otpSending
+                            ? 'Sending OTPs...'
+                            : (_otpSent
+                                  ? 'Resend Mobile & Email OTP'
+                                  : 'Send Mobile & Email OTP'),
+                      ),
                     ),
-                  ),
+                    if (_otpNotice != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: c.accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: c.accent.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          _otpNotice!,
+                          style: TextStyle(
+                            color: c.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextField(
+                            controller: _mobileOtpCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Mobile OTP',
+                              prefixIcon: Icon(Icons.sms_outlined),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _emailOtpCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Email OTP',
+                              prefixIcon: Icon(Icons.mark_email_read_outlined),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   TextField(
                     controller: _passwordCtrl,
@@ -4785,7 +5005,7 @@ class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
                       _busy
                           ? 'Please wait...'
                           : (_isSignUp
-                                ? 'Create Calyx Live ID'
+                                ? 'Verify OTP & Create Live ID'
                                 : 'Enter Calyx Live'),
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,

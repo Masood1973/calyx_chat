@@ -37,6 +37,13 @@ class AuthService {
     required String phone,
     required String email,
     required String password,
+    bool isLiveSignup = false,
+    String? dob,
+    String? region,
+    String? cnic,
+    String? mobileOtp,
+    String? emailOtp,
+    String? liveUsername,
   }) async {
     final Map<String, dynamic> json = await _post(
       '/api/auth/signup',
@@ -45,12 +52,41 @@ class AuthService {
         'phone': phone.trim(),
         'email': email.trim(),
         'password': password,
+        if (isLiveSignup) 'isLiveSignup': true,
+        if (dob != null && dob.trim().isNotEmpty) 'dob': dob.trim(),
+        if (region != null && region.trim().isNotEmpty) 'region': region.trim(),
+        if (cnic != null && cnic.trim().isNotEmpty) 'cnic': cnic.trim(),
+        if (mobileOtp != null && mobileOtp.trim().isNotEmpty)
+          'mobileOtp': mobileOtp.trim(),
+        if (emailOtp != null && emailOtp.trim().isNotEmpty)
+          'emailOtp': emailOtp.trim(),
+        if (liveUsername != null && liveUsername.trim().isNotEmpty)
+          'liveUsername': liveUsername.trim(),
       },
     );
     return AuthResult(
       token: json['token'] as String,
       user: UserAccount.fromJson(json['user'] as Map<String, dynamic>),
     );
+  }
+
+  Future<Map<String, String>> requestLiveSignupOtp({
+    required String phone,
+    required String email,
+    String? cnic,
+  }) async {
+    final Map<String, dynamic> json = await _post(
+      '/api/auth/request-live-otp',
+      body: <String, dynamic>{
+        'phone': phone.trim(),
+        'email': email.trim(),
+        if (cnic != null && cnic.trim().isNotEmpty) 'cnic': cnic.trim(),
+      },
+    );
+    return <String, String>{
+      'mobileOtp': json['demoMobileOtp'] as String? ?? '',
+      'emailOtp': json['demoEmailOtp'] as String? ?? '',
+    };
   }
 
   Future<AuthResult> login({
