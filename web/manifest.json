@@ -1,7 +1,9 @@
 {
+    "id": "/",
     "name": "CalyxChat",
     "short_name": "CalyxChat",
-    "start_url": ".",
+    "start_url": "/",
+    "scope": "/",
     "display": "standalone",
     "background_color": "#08241E",
     "theme_color": "#0A382E",

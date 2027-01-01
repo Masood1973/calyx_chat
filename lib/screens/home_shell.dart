@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
 import '../theme/calyx_theme.dart';
+import '../utils/media_actions.dart';
 import '../widgets/calyx_widgets.dart';
 import 'call_screen.dart';
 import 'calls_and_files_screens.dart';
@@ -17,10 +18,213 @@ import 'contact_info_screen.dart';
 import 'live_room_screen.dart';
 import 'settings_screen.dart';
 
-class HomeShell extends StatelessWidget {
+void showInstallCalyxAppsSheet(BuildContext context) {
+  final CalyxColors c = context.calyx;
+  final bool onLiveRoute = kIsWeb && Uri.base.path.startsWith('/live');
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: c.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (BuildContext ctx) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Install 2 Calyx Apps',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Install CalyxChat aur Calyx Live dono alag-alag apps ki tarah apni home screen par add karein.',
+                style: TextStyle(color: c.textSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.canvas,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: c.accent.withValues(alpha: 0.18),
+                      child: Icon(Icons.chat_bubble_rounded, color: c.accent),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '1. CalyxChat',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            'Private Chats, Calls & Channels',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () async {
+                        if (onLiveRoute) {
+                          await openUrlInNewTab('https://calyxchat-app.cloud.run/');
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          return;
+                        }
+                        final bool triggered = await triggerPwaInstallPrompt();
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        if (!triggered && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Browser menu (⋮ / Share) se "Add to Home screen / Install app" select karein.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      style: FilledButton.styleFrom(backgroundColor: c.accent),
+                      child: const Text('Install'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.canvas,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFD4AF37).withValues(alpha: 0.65),
+                  ),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: const Color(0xFF0A2E24),
+                      child: const Icon(
+                        Icons.podcasts_rounded,
+                        color: Color(0xFFD4AF37),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '2. Calyx Live',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            'Live Rooms, Short Videos, PK & Gifts',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () async {
+                        if (onLiveRoute) {
+                          final bool triggered = await triggerPwaInstallPrompt();
+                          if (!ctx.mounted) return;
+                          Navigator.of(ctx).pop();
+                          if (!triggered && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Browser menu (⋮ / Share) se "Add to Home screen / Install app" select karein.',
+                                ),
+                              ),
+                            );
+                          }
+                          return;
+                        }
+                        await openUrlInNewTab('https://calyxchat-app.cloud.run/live/');
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Calyx Live tab open ho gaya — browser menu se "Install Calyx Live" karein!',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFD4AF37),
+                        foregroundColor: Colors.black,
+                      ),
+                      child: const Text('Install'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.store});
 
   final CalyxStore store;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  bool _openedLiveRoute = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb && Uri.base.path.startsWith('/live') && !_openedLiveRoute) {
+      _openedLiveRoute = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          openCalyxLiveHub(context, widget.store);
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,12 +232,12 @@ class HomeShell extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         final double w = constraints.maxWidth;
         if (w >= 1120) {
-          return _DesktopThreePaneShell(store: store);
+          return _DesktopThreePaneShell(store: widget.store);
         }
         if (w >= 720) {
-          return _TabletTwoPaneShell(store: store);
+          return _TabletTwoPaneShell(store: widget.store);
         }
-        return _MobileShell(store: store);
+        return _MobileShell(store: widget.store);
       },
     );
   }
@@ -3034,6 +3238,18 @@ class _HomeTabView extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                           ],
+                          IconButton(
+                            tooltip: 'Install CalyxChat & Calyx Live',
+                            onPressed: () => showInstallCalyxAppsSheet(context),
+                            icon: Icon(
+                              Icons.install_mobile_rounded,
+                              size: 20,
+                              color: c.accent,
+                            ),
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(),
+                          ),
+                          const SizedBox(width: 4),
                           ElevatedButton.icon(
                             onPressed: () {
                               if (store.activeLiveRoom != null) {

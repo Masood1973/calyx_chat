@@ -54,6 +54,22 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    window._calyxDeferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window._calyxDeferredPrompt = e;
+    });
+    window._triggerCalyxInstall = async function () {
+      if (!window._calyxDeferredPrompt) return false;
+      window._calyxDeferredPrompt.prompt();
+      try {
+        await window._calyxDeferredPrompt.userChoice;
+      } catch (_) {}
+      window._calyxDeferredPrompt = null;
+      return true;
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

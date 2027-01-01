@@ -1005,6 +1005,37 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
             ),
             actions: <Widget>[
               IconButton(
+                tooltip: 'Install Calyx Live App',
+                icon: Icon(Icons.install_mobile_rounded, color: c.accent, size: 20),
+                onPressed: () async {
+                  final bool onLive =
+                      kIsWeb && Uri.base.path.startsWith('/live');
+                  if (!onLive) {
+                    await openUrlInNewTab('https://calyxchat-app.cloud.run/live/');
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Calyx Live open ho gaya — browser menu se "Install Calyx Live" karein!',
+                          ),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+                  final bool ok = await triggerPwaInstallPrompt();
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Browser menu (⋮ / Share) se "Add to Home screen / Install app" select karein.',
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+              IconButton(
                 tooltip: 'Upload Short Video',
                 icon: Icon(Icons.video_call_rounded, color: c.accent),
                 onPressed: _busy ? null : _uploadShortVideo,

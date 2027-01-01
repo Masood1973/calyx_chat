@@ -10,6 +10,10 @@ Future<({String name, Uint8List bytes})?> pickBrowserMediaFile({
   return null;
 }
 
+Future<bool> triggerPwaInstallPrompt() async {
+  return false;
+}
+
 Future<bool> downloadFileUrl(String url, {String? fileName}) async {
   return false;
 }

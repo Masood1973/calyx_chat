@@ -285,3 +285,17 @@ Widget buildWebVideoFilePickerButton({
     child: HtmlElementView(viewType: viewId),
   );
 }
+
+Future<bool> triggerPwaInstallPrompt() async {
+  try {
+    final JSPromise<JSBoolean>? promise =
+        globalContext.callMethod<JSPromise<JSBoolean>?>(
+          '_triggerCalyxInstall'.toJS,
+        );
+    if (promise == null) return false;
+    final JSBoolean res = await promise.toDart;
+    return res.toDart;
+  } catch (_) {
+    return false;
+  }
+}

@@ -1885,13 +1885,14 @@ Future<bool> _tryServeStaticWeb(HttpResponse response, String reqPath) async {
   final Directory webDir = Directory('build/web');
   if (!webDir.existsSync()) return false;
 
+  final bool isLiveRoute = reqPath == '/live' || reqPath.startsWith('/live/');
   String rel = reqPath == '/'
       ? 'index.html'
       : reqPath.replaceFirst(RegExp(r'^/+'), '');
   if (rel.contains('..')) return false;
 
   File file = File('${webDir.path}/$rel');
-  if (!file.existsSync()) {
+  if (!file.existsSync() || FileSystemEntity.isDirectorySync(file.path)) {
     file = File('${webDir.path}/index.html');
     rel = 'index.html';
   }
@@ -1908,6 +1909,22 @@ Future<bool> _tryServeStaticWeb(HttpResponse response, String reqPath) async {
       HttpHeaders.cacheControlHeader,
       'no-cache, no-store, must-revalidate',
     );
+  }
+  if (isLiveRoute && rel == 'index.html') {
+    String html = file.readAsStringSync();
+    html = html
+        .replaceAll('href="manifest.json"', 'href="/live_manifest.json"')
+        .replaceAll('href="icons/Icon-192.png"', 'href="/icons/Live-192.png"')
+        .replaceAll('href="favicon.png"', 'href="/icons/Live-192.png"')
+        .replaceAll('content="CalyxChat"', 'content="Calyx Live"')
+        .replaceAll(
+          '<title>CalyxChat — Connect Naturally</title>',
+          '<title>Calyx Live</title>',
+        )
+        .replaceAll('<base href="./">', '<base href="/">');
+    response.write(html);
+    await response.close();
+    return true;
   }
   await response.addStream(file.openRead());
   await response.close();
