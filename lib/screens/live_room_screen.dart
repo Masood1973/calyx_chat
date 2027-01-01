@@ -4892,6 +4892,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       bool compact = true,
       bool isBig = false,
       bool transparent = false,
+      bool edgeToEdge = false,
       String? labelOverride,
       Color? accentColor,
     }) {
@@ -4902,6 +4903,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         compact: compact,
         isBigScreen: isBig,
         transparent: transparent,
+        edgeToEdge: edgeToEdge,
         isCircle: isVoiceMode,
         isHostSeat: s.user?.id == room.hostId,
         videoRenderer: s.user == null
@@ -4926,7 +4928,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       return Stack(
         children: <Widget>[
           Positioned.fill(
-            child: tileFor(mainHostSeat, compact: false, isBig: true),
+            child: tileFor(
+              mainHostSeat,
+              compact: false,
+              isBig: true,
+              edgeToEdge: true,
+            ),
           ),
           Positioned(
             right: 10,
@@ -5065,7 +5072,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       return Stack(
         children: <Widget>[
           Positioned.fill(
-            child: tileFor(mainHostSeat, compact: false, isBig: true),
+            child: tileFor(
+              mainHostSeat,
+              compact: false,
+              isBig: true,
+              edgeToEdge: true,
+            ),
           ),
           Positioned(
             left: 6,
@@ -5720,6 +5732,7 @@ class _SeatTile extends StatelessWidget {
     this.isBigScreen = false,
     this.compact = false,
     this.transparent = false,
+    this.edgeToEdge = false,
     this.isHostSeat = false,
     this.isCircle = false,
     this.videoRenderer,
@@ -5733,6 +5746,7 @@ class _SeatTile extends StatelessWidget {
   final bool isBigScreen;
   final bool compact;
   final bool transparent;
+  final bool edgeToEdge;
   final bool isHostSeat;
   final bool isCircle;
   final RTCVideoRenderer? videoRenderer;
@@ -5747,11 +5761,11 @@ class _SeatTile extends StatelessWidget {
     final Widget tileContent = InkWell(
       onTap: onTap,
       customBorder: isCircle ? const CircleBorder() : null,
-      borderRadius: isCircle ? null : BorderRadius.circular(12),
+      borderRadius: isCircle || edgeToEdge ? null : BorderRadius.circular(12),
       child: Container(
         width: isCircle ? null : double.infinity,
         height: isCircle ? null : double.infinity,
-        padding: hasLiveVideo
+        padding: hasLiveVideo || edgeToEdge
             ? EdgeInsets.zero
             : EdgeInsets.all(isCircle ? 4 : 6),
         decoration: BoxDecoration(
@@ -5763,16 +5777,19 @@ class _SeatTile extends StatelessWidget {
                           ? accent.withValues(alpha: 0.16)
                           : c.surface.withValues(alpha: 0.85))),
           shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: isCircle ? null : BorderRadius.circular(12),
-          border: Border.all(
-            color: isHostSeat
-                ? const Color(0xFFFFD54F)
-                : (transparent
-                      ? Colors.white.withValues(alpha: 0.35)
-                      : (user != null ? accent : c.cardBorder)),
-            width: isHostSeat ? 2.5 : (isBigScreen ? 2 : 1),
-          ),
-          boxShadow: isHostSeat
+          borderRadius:
+              isCircle || edgeToEdge ? null : BorderRadius.circular(12),
+          border: edgeToEdge
+              ? null
+              : Border.all(
+                  color: isHostSeat
+                      ? const Color(0xFFFFD54F)
+                      : (transparent
+                            ? Colors.white.withValues(alpha: 0.35)
+                            : (user != null ? accent : c.cardBorder)),
+                  width: isHostSeat ? 2.5 : (isBigScreen ? 2 : 1),
+                ),
+          boxShadow: isHostSeat && !edgeToEdge
               ? <BoxShadow>[
                   BoxShadow(
                     color: const Color(0xFFFFD54F).withValues(alpha: 0.35),
@@ -5807,7 +5824,9 @@ class _SeatTile extends StatelessWidget {
             : (isCircle
                   ? ClipOval(child: _buildOccupiedStack(c, user, hasLiveVideo))
                   : ClipRRect(
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: edgeToEdge
+                          ? BorderRadius.zero
+                          : BorderRadius.circular(11),
                       child: _buildOccupiedStack(c, user, hasLiveVideo),
                     )),
       ),
@@ -5832,7 +5851,7 @@ class _SeatTile extends StatelessWidget {
             mirror: mirrorVideo,
             objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
           ),
-        if (isHostSeat)
+        if (isHostSeat && !edgeToEdge)
           Positioned(
             left: isCircle ? 0 : 6,
             right: isCircle ? 0 : null,
@@ -5859,7 +5878,7 @@ class _SeatTile extends StatelessWidget {
               ),
             ),
           )
-        else if (!isCircle)
+        else if (!isCircle && !edgeToEdge)
           Positioned(
             left: 6,
             top: 6,
@@ -5879,7 +5898,7 @@ class _SeatTile extends StatelessWidget {
               ),
             ),
           ),
-        if (hasLiveVideo)
+        if (hasLiveVideo && !edgeToEdge)
           Positioned(
             left: 4,
             right: 4,
