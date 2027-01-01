@@ -55,6 +55,24 @@ class _ChatDetailViewState extends State<ChatDetailView> {
   String _searchQuery = '';
   bool _showEmojiBar = false;
   bool _viewOnceMode = false;
+  int _lastMessageCount = 0;
+  double _lastViewInsetBottom = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastMessageCount = widget.conversation.messages.length;
+    _scrollToBottom(jump: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversation.id != widget.conversation.id) {
+      _lastMessageCount = widget.conversation.messages.length;
+      _scrollToBottom(jump: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -983,15 +1001,30 @@ class _ChatDetailViewState extends State<ChatDetailView> {
     }
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool jump = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final double target = _scrollController.position.maxScrollExtent;
+      if (jump) {
+        _scrollController.jumpTo(target);
+      } else {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent + 120,
-          duration: const Duration(milliseconds: 240),
+          target,
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
       }
+      Future<void>.delayed(const Duration(milliseconds: 90), () {
+        if (!mounted || !_scrollController.hasClients) return;
+        final double updated = _scrollController.position.maxScrollExtent;
+        if (updated > _scrollController.offset + 2) {
+          _scrollController.animateTo(
+            updated,
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+          );
+        }
+      });
     });
   }
 
@@ -1032,6 +1065,18 @@ class _ChatDetailViewState extends State<ChatDetailView> {
         widget.conversation;
     final Contact contact = liveConv.contact;
     final List<ChatMessage> messages = liveConv.messages;
+    final double viewInsetBottom = MediaQuery.viewInsetsOf(context).bottom;
+    if (messages.length != _lastMessageCount) {
+      final int prevCount = _lastMessageCount;
+      _lastMessageCount = messages.length;
+      if (messages.length > prevCount) {
+        _scrollToBottom(jump: prevCount == 0);
+      }
+    }
+    if (viewInsetBottom > _lastViewInsetBottom + 20) {
+      _scrollToBottom();
+    }
+    _lastViewInsetBottom = viewInsetBottom;
 
     return Column(
       children: <Widget>[
@@ -1448,10 +1493,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                       : null,
                   child: ListView.builder(
                     controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
                     itemCount: visibleMessages.length + 1,
                     itemBuilder: (BuildContext context, int index) {
                       if (index == 0) {
