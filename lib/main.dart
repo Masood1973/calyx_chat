@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'data/calyx_store.dart';
 import 'screens/app_lock_screen.dart';
 import 'screens/call_screen.dart';
+import 'screens/calyx_live_hub_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'theme/calyx_theme.dart';
@@ -52,6 +53,9 @@ class _CalyxChatAppState extends State<CalyxChatApp>
 
   @override
   Widget build(BuildContext context) {
+    final bool isLiveStandalone =
+        Uri.base.queryParameters['app'] == 'live' ||
+        Uri.base.path.toLowerCase().endsWith('/live');
     return AnimatedBuilder(
       animation: _store,
       builder: (BuildContext context, _) {
@@ -60,6 +64,11 @@ class _CalyxChatAppState extends State<CalyxChatApp>
           home = const Scaffold(
             key: ValueKey<String>('restoring'),
             body: Center(child: CircularProgressIndicator()),
+          );
+        } else if (isLiveStandalone) {
+          home = CalyxLiveHubScreen(
+            key: const ValueKey<String>('calyx_live_standalone'),
+            store: _store,
           );
         } else if (_store.hasCompletedOnboarding) {
           home = HomeShell(key: const ValueKey<String>('home'), store: _store);

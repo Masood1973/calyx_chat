@@ -91,6 +91,10 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   void initState() {
     super.initState();
     _syncControllersFromUser();
+    final UserAccount? u = widget.store.currentUser;
+    if (u != null && u.liveIdVerified && u.liveProfileReady) {
+      _enteredHub = true;
+    }
     Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _showSplash = false);
     });
@@ -1378,10 +1382,15 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
         }
 
         if (user == null) {
-          return Scaffold(
-            backgroundColor: c.canvas,
-            appBar: AppBar(title: const Text('Calyx Live')),
-            body: const Center(child: Text('Please sign in first.')),
+          return _CalyxLiveAuthGate(
+            store: widget.store,
+            onAuthenticated: () {
+              _syncControllersFromUser();
+              final UserAccount? u = widget.store.currentUser;
+              setState(() {
+                _enteredHub = u != null && u.liveIdVerified && u.liveProfileReady;
+              });
+            },
           );
         }
 
@@ -3836,9 +3845,14 @@ class _CalyxCreateStudioPageState extends State<_CalyxCreateStudioPage> {
     if (_starting) return;
     setState(() => _starting = true);
     try {
+      final UserAccount? u = widget.store.currentUser;
+      final String liveName =
+          (u != null && u.liveDisplayName.isNotEmpty)
+              ? u.liveDisplayName
+              : (u?.name ?? 'Live');
       final String title = _liveTitleCtrl.text.trim().isNotEmpty
           ? _liveTitleCtrl.text.trim()
-          : (mode == 'voice' ? 'Voice Chat Live' : 'Calyx Live Stream');
+          : '$liveName Live Room';
       final LiveRoom? room = await widget.store.createAndEnterLiveRoom(
         title: title,
         mode: mode,
@@ -4534,6 +4548,232 @@ class _CalyxCreateStudioPageState extends State<_CalyxCreateStudioPage> {
             style: const TextStyle(color: Colors.white70, fontSize: 10.5),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CalyxLiveAuthGate extends StatefulWidget {
+  const _CalyxLiveAuthGate({
+    required this.store,
+    required this.onAuthenticated,
+  });
+
+  final CalyxStore store;
+  final VoidCallback onAuthenticated;
+
+  @override
+  State<_CalyxLiveAuthGate> createState() => _CalyxLiveAuthGateState();
+}
+
+class _CalyxLiveAuthGateState extends State<_CalyxLiveAuthGate> {
+  bool _isSignUp = false;
+  bool _busy = false;
+  String? _error;
+
+  final TextEditingController _nameCtrl = TextEditingController();
+  final TextEditingController _usernameCtrl = TextEditingController();
+  final TextEditingController _phoneCtrl = TextEditingController();
+  final TextEditingController _emailCtrl = TextEditingController();
+  final TextEditingController _passwordCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _usernameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final String phone = _phoneCtrl.text.trim();
+    final String password = _passwordCtrl.text.trim();
+    if (phone.isEmpty || password.isEmpty) {
+      setState(() => _error = 'Please enter your phone/email and password.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    bool ok = false;
+    if (_isSignUp) {
+      final String name = _nameCtrl.text.trim();
+      final String email = _emailCtrl.text.trim();
+      if (name.isEmpty || email.isEmpty) {
+        setState(() {
+          _busy = false;
+          _error = 'Please enter your display name and email.';
+        });
+        return;
+      }
+      ok = await widget.store.signUp(
+        name: name,
+        phone: phone,
+        email: email,
+        password: password,
+      );
+      if (ok && _usernameCtrl.text.trim().isNotEmpty) {
+        await widget.store.updateLiveProfile(
+          name: name,
+          liveUsername: _usernameCtrl.text.trim(),
+          email: email,
+          phone: phone,
+          region: 'Qatar',
+          bio: '',
+        );
+      }
+    } else {
+      ok = await widget.store.login(phone: phone, password: password);
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = ok ? null : (widget.store.authError ?? 'Authentication failed.');
+    });
+    if (ok) {
+      widget.onAuthenticated();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return Scaffold(
+      backgroundColor: c.canvas,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const Center(child: _CalyxLiveLogo(size: 72)),
+                  const SizedBox(height: 12),
+                  Text(
+                    'CALYX LIVE',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.6,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _isSignUp
+                        ? 'Create your Calyx Live ID (works even without CalyxChat)'
+                        : 'Sign in with your Calyx Live or CalyxChat ID',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 20),
+                  SegmentedButton<bool>(
+                    segments: const <ButtonSegment<bool>>[
+                      ButtonSegment<bool>(
+                        value: false,
+                        label: Text('Sign In'),
+                        icon: Icon(Icons.login_rounded, size: 17),
+                      ),
+                      ButtonSegment<bool>(
+                        value: true,
+                        label: Text('Create Live ID'),
+                        icon: Icon(Icons.person_add_alt_1_rounded, size: 17),
+                      ),
+                    ],
+                    selected: <bool>{_isSignUp},
+                    onSelectionChanged: (Set<bool> v) {
+                      setState(() {
+                        _isSignUp = v.first;
+                        _error = null;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  if (_isSignUp) ...<Widget>[
+                    TextField(
+                      controller: _nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Display Name',
+                        prefixIcon: Icon(Icons.person_outline_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _usernameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Calyx Live Username (@id)',
+                        prefixIcon: Icon(Icons.alternate_email_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email Address',
+                        prefixIcon: Icon(Icons.email_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(
+                    controller: _phoneCtrl,
+                    decoration: InputDecoration(
+                      labelText: _isSignUp
+                          ? 'Phone Number'
+                          : 'Phone Number or Email',
+                      prefixIcon: const Icon(Icons.phone_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _passwordCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Password',
+                      prefixIcon: Icon(Icons.lock_outline_rounded),
+                    ),
+                  ),
+                  if (_error != null) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Text(
+                      _error!,
+                      style: TextStyle(color: c.danger, fontSize: 12.5),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.accent,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(
+                      _busy
+                          ? 'Please wait...'
+                          : (_isSignUp
+                                ? 'Create Calyx Live ID'
+                                : 'Enter Calyx Live'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

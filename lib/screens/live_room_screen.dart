@@ -1354,7 +1354,10 @@ class _LiveLobbySheetState extends State<_LiveLobbySheet> {
   Future<void> _startNewRoom() async {
     if (_creating) return;
     setState(() => _creating = true);
-    final String myName = widget.store.currentUser?.name ?? 'Calyx';
+    final UserAccount? cu = widget.store.currentUser;
+    final String myName = (cu != null && cu.liveDisplayName.isNotEmpty)
+        ? cu.liveDisplayName
+        : (cu?.name ?? 'Calyx');
     final String title = _titleCtrl.text.trim().isEmpty
         ? '$myName Live Room'
         : _titleCtrl.text.trim();
@@ -4287,9 +4290,28 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                     top: pos.dy - p.size * 0.5,
                                     child: Opacity(
                                       opacity: opacity,
-                                      child: Text(
-                                        p.emoji,
-                                        style: TextStyle(fontSize: p.size),
+                                      child: Icon(
+                                        p.emoji == '🌸' ||
+                                                p.emoji == '🌺' ||
+                                                p.emoji == '🌷' ||
+                                                p.emoji == '💐'
+                                            ? Icons.local_florist_rounded
+                                            : (p.emoji == '✨'
+                                                  ? Icons.auto_awesome_rounded
+                                                  : Icons.favorite_rounded),
+                                        size: p.size,
+                                        color: p.emoji == '💚'
+                                            ? const Color(0xFF22C55E)
+                                            : (p.emoji == '✨'
+                                                  ? const Color(0xFFFBBF24)
+                                                  : (p.emoji == '🌸' ||
+                                                            p.emoji == '🌷'
+                                                        ? const Color(
+                                                            0xFFF472B6,
+                                                          )
+                                                        : const Color(
+                                                            0xFFEF4444,
+                                                          ))),
                                       ),
                                     ),
                                   );
@@ -5714,20 +5736,28 @@ class _SeatTile extends StatelessWidget {
           )
         else
           Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Stack(
-                  children: <Widget>[
-                    CircleAvatar(
-                      radius: isBigScreen ? 36 : (compact ? 20 : 28),
-                      backgroundColor: accent.withValues(alpha: 0.25),
-                      child: Text(
-                        user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontWeight: FontWeight.w800,
-                          fontSize: isBigScreen ? 24 : (compact ? 14 : 18),
+            child: Padding(
+              padding: EdgeInsets.only(top: (isCircle && isHostSeat) ? 12 : 0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Stack(
+                    children: <Widget>[
+                      CircleAvatar(
+                        radius: isBigScreen
+                            ? 36
+                            : (compact
+                                  ? (isCircle && isHostSeat ? 15 : 20)
+                                  : 28),
+                        backgroundColor: accent.withValues(alpha: 0.25),
+                        child: Text(
+                          user.name.isNotEmpty
+                              ? user.name[0].toUpperCase()
+                              : '?',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: isBigScreen ? 24 : (compact ? 14 : 18),
                         ),
                       ),
                     ),
@@ -5786,6 +5816,7 @@ class _SeatTile extends StatelessWidget {
                   ),
               ],
             ),
+          ),
           ),
       ],
     );
