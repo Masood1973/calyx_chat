@@ -363,7 +363,23 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
   ];
 
   int _selectedIdx = 0;
+  int _walletTab = 0; // 0: Coins, 1: Diamonds & Payouts, 2: Income+
+  int _diamonds = 2500;
+  String _withdrawMethod = 'PayPal';
+  final TextEditingController _customCoinsCtrl = TextEditingController();
+  final TextEditingController _withdrawDestCtrl = TextEditingController();
+  final List<String> _txHistory = <String>[
+    '💎 +2,500 Diamonds from LIVE Gifts',
+    '🪙 +500 Welcome Coins',
+  ];
   _RegionCurrency? _region;
+
+  @override
+  void dispose() {
+    _customCoinsCtrl.dispose();
+    _withdrawDestCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -840,6 +856,216 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  SegmentedButton<int>(
+                    segments: const <ButtonSegment<int>>[
+                      ButtonSegment<int>(
+                        value: 0,
+                        label: Text('Coins', style: TextStyle(fontSize: 11.5)),
+                      ),
+                      ButtonSegment<int>(
+                        value: 1,
+                        label: Text('Diamonds', style: TextStyle(fontSize: 11.5)),
+                      ),
+                      ButtonSegment<int>(
+                        value: 2,
+                        label: Text('Income+', style: TextStyle(fontSize: 11.5)),
+                      ),
+                    ],
+                    selected: <int>{_walletTab},
+                    onSelectionChanged: (Set<int> v) =>
+                        setState(() => _walletTab = v.first),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_walletTab == 1) ...<Widget>[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.canvas,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'LIVE Diamonds Balance',
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '💎 $_diamonds  (≈ \$${(_diamonds * 0.005).toStringAsFixed(2)})',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _diamonds < 100
+                            ? null
+                            : () async {
+                                final bool ok = await widget.store.topUpCoins(
+                                  100,
+                                );
+                                if (ok && mounted) {
+                                  setState(() {
+                                    _diamonds -= 100;
+                                    _txHistory.insert(
+                                      0,
+                                      '🔄 Exchanged 100 Diamonds → 100 Coins',
+                                    );
+                                  });
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        '100 Diamonds converted to 100 Coins!',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: const Text('Exchange 100 Diamonds → 100 Coins'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: _withdrawMethod,
+                      decoration: const InputDecoration(
+                        labelText: 'Payout Method (Min \$10 · KYC 18+)',
+                        isDense: true,
+                      ),
+                      items: const <String>[
+                        'PayPal',
+                        'Bank Wire Transfer',
+                        'Payoneer',
+                      ]
+                          .map(
+                            (String m) => DropdownMenuItem<String>(
+                              value: m,
+                              child: Text(m),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (String? v) {
+                        if (v != null) setState(() => _withdrawMethod = v);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _withdrawDestCtrl,
+                      decoration: InputDecoration(
+                        labelText: '$_withdrawMethod Account / Email / IBAN',
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _diamonds < 2000
+                            ? null
+                            : () {
+                                final String dest = _withdrawDestCtrl.text
+                                    .trim();
+                                if (dest.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Enter payout account details first.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setState(() {
+                                  _diamonds -= 2000;
+                                  _txHistory.insert(
+                                    0,
+                                    '💸 Withdraw \$10.00 via $_withdrawMethod ($dest)',
+                                  );
+                                });
+                                _withdrawDestCtrl.clear();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Withdrawal of \$10.00 submitted to $_withdrawMethod!',
+                                    ),
+                                  ),
+                                );
+                              },
+                        style: FilledButton.styleFrom(backgroundColor: c.accent),
+                        child: const Text('Withdraw \$10.00 (2,000 Diamonds)'),
+                      ),
+                    ),
+                  ] else if (_walletTab == 2) ...<Widget>[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.canvas,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Income+ Summary',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '• Creator Rewards (RPM \$0.85)\n• LIVE Subscriptions & Super Fans\n• Paid Video Series & Affiliate',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Transaction & Payout History',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ..._txHistory.map((String tx) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          tx,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      );
+                    }),
+                  ] else ...<Widget>[
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -1210,6 +1436,7 @@ class _GetCoinsSheetState extends State<_GetCoinsSheet> {
                       ),
                     );
                   }),
+                  ],
                 ],
               ),
             ),
