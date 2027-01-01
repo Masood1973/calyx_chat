@@ -3408,7 +3408,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 final bool isEdgeToEdgeStage =
                     room.layout == 'stage' ||
                     room.layout == 'big_screen' ||
-                    room.layout == 'roundtable_1';
+                    room.layout == 'fluid_panel' ||
+                    room.layout == 'fluid_grid' ||
+                    room.layout == 'roundtable_1' ||
+                    room.layout == 'roundtable_2';
                 return Stack(
                   children: <Widget>[
                     if (isFullScreenImmersive && isEdgeToEdgeStage)
@@ -4832,12 +4835,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           ),
           Positioned(
             right: 10,
-            bottom: isVoiceMode ? 8 : 70,
+            top: isVoiceMode ? 8 : 112,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: pipSeats.map((LiveSeat s) {
                 return Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: SizedBox(
                     width: 92,
                     height: 92,
@@ -4852,41 +4855,64 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
 
     if (room.layout == 'fluid_grid') {
-      final LiveSeat? rightTop = otherSeats.isNotEmpty ? otherSeats[0] : null;
-      final LiveSeat? rightBottom = otherSeats.length > 1
+      final LiveSeat rightTop = otherSeats.isNotEmpty
+          ? otherSeats[0]
+          : const LiveSeat(index: 1);
+      final LiveSeat rightBottom = otherSeats.length > 1
           ? otherSeats[1]
-          : null;
-      return Center(
-        child: AspectRatio(
-          aspectRatio: 1.0,
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: tileFor(mainHostSeat, compact: false, isBig: true),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  children: <Widget>[
-                    Expanded(
-                      child: AspectRatio(
-                        aspectRatio: 1.0,
-                        child: tileFor(rightTop ?? const LiveSeat(index: 1)),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Expanded(
-                      child: AspectRatio(
-                        aspectRatio: 1.0,
-                        child: tileFor(rightBottom ?? const LiveSeat(index: 2)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          : const LiveSeat(index: 2);
+      return Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: tileFor(mainHostSeat, compact: false, isBig: true),
           ),
-        ),
+          Positioned(
+            right: 10,
+            top: isVoiceMode ? 8 : 112,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SizedBox(
+                  width: 92,
+                  height: 92,
+                  child: tileFor(rightTop, compact: true),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: 92,
+                  height: 92,
+                  child: tileFor(rightBottom, compact: true),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    Widget buildFourByTwoGrid(List<LiveSeat> seats) {
+      return LayoutBuilder(
+        builder: (BuildContext _, BoxConstraints box) {
+          const double spacing = 5.0;
+          final double tileW = (box.maxWidth - spacing * 3) / 4;
+          final double tileH = ((box.maxHeight - spacing) / 2).clamp(
+            36.0,
+            180.0,
+          );
+          final double ratio = (tileW / tileH).clamp(0.75, 2.20);
+          return GridView.builder(
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
+              childAspectRatio: ratio,
+            ),
+            itemCount: seats.length,
+            itemBuilder: (BuildContext _, int i) => tileFor(seats[i]),
+          );
+        },
       );
     }
 
@@ -4898,7 +4924,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       return Column(
         children: <Widget>[
           Expanded(
-            flex: 5,
+            flex: 4,
             child: Row(
               children: <Widget>[
                 Expanded(
@@ -4912,19 +4938,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          Expanded(
-            flex: 5,
-            child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                childAspectRatio: 1.0,
-              ),
-              itemCount: bottomGrid.length,
-              itemBuilder: (BuildContext _, int i) => tileFor(bottomGrid[i]),
-            ),
-          ),
+          Expanded(flex: 6, child: buildFourByTwoGrid(bottomGrid)),
         ],
       );
     }
@@ -4934,23 +4948,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       return Column(
         children: <Widget>[
           Expanded(
-            flex: 5,
+            flex: 4,
             child: tileFor(mainHostSeat, compact: false, isBig: true),
           ),
           const SizedBox(height: 6),
-          Expanded(
-            flex: 5,
-            child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                childAspectRatio: 1.0,
-              ),
-              itemCount: bottomGrid.length,
-              itemBuilder: (BuildContext _, int i) => tileFor(bottomGrid[i]),
-            ),
-          ),
+          Expanded(flex: 6, child: buildFourByTwoGrid(bottomGrid)),
         ],
       );
     }
@@ -4958,65 +4960,16 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     if (room.layout == 'roundtable_1' || room.layout == 'roundtable_2') {
       final List<LiveSeat> leftCol = otherSeats.take(4).toList();
       final List<LiveSeat> rightCol = otherSeats.skip(4).take(4).toList();
-      if (room.layout == 'roundtable_1') {
-        return Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: tileFor(mainHostSeat, compact: false, isBig: true),
-            ),
-            Positioned(
-              left: 6,
-              top: isVoiceMode ? 6 : 112,
-              bottom: isVoiceMode ? 6 : 206,
-              width: 72,
-              child: Column(
-                children: leftCol
-                    .map(
-                      (LiveSeat s) => Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Center(
-                            child: AspectRatio(
-                              aspectRatio: 1.0,
-                              child: tileFor(s),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-            Positioned(
-              right: 6,
-              top: isVoiceMode ? 6 : 112,
-              bottom: isVoiceMode ? 6 : 206,
-              width: 72,
-              child: Column(
-                children: rightCol
-                    .map(
-                      (LiveSeat s) => Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Center(
-                            child: AspectRatio(
-                              aspectRatio: 1.0,
-                              child: tileFor(s),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-          ],
-        );
-      }
-      return Row(
+      return Stack(
         children: <Widget>[
-          SizedBox(
-            width: 74,
+          Positioned.fill(
+            child: tileFor(mainHostSeat, compact: false, isBig: true),
+          ),
+          Positioned(
+            left: 6,
+            top: isVoiceMode ? 6 : 112,
+            bottom: isVoiceMode ? 6 : 206,
+            width: 72,
             child: Column(
               children: leftCol
                   .map(
@@ -5035,11 +4988,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   .toList(),
             ),
           ),
-          const SizedBox(width: 6),
-          Expanded(child: tileFor(mainHostSeat, compact: false, isBig: true)),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 74,
+          Positioned(
+            right: 6,
+            top: isVoiceMode ? 6 : 112,
+            bottom: isVoiceMode ? 6 : 206,
+            width: 72,
             child: Column(
               children: rightCol
                   .map(
