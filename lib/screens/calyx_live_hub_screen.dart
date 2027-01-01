@@ -20,9 +20,7 @@ Future<void> openCalyxLiveHub(BuildContext context, CalyxStore store) async {
   ]);
   if (!context.mounted) return;
   await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => CalyxLiveHubScreen(store: store),
-    ),
+    MaterialPageRoute<void>(builder: (_) => CalyxLiveHubScreen(store: store)),
   );
 }
 
@@ -42,6 +40,20 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   bool _editingProfile = false;
   int _hubBottomTab = 4; // 0: Home, 1: Friends, 3: Inbox, 4: Profile
   int _profileTab = 0; // 0: Videos, 1: Private, 2: Reposts, 3: Saved, 4: Liked
+  String _homeFeedTab = 'for_you'; // 'following' | 'for_you' | 'explore'
+  String _homeSearchQuery = '';
+  final TextEditingController _homeSearchCtrl = TextEditingController();
+
+  // Video engagement & creator privacy state
+  final Set<String> _savedVideoIds = <String>{};
+  final Set<String> _repostedVideoIds = <String>{};
+  final Set<String> _pinnedVideoIds = <String>{};
+  final Map<String, List<Map<String, String>>> _videoComments =
+      <String, List<Map<String, String>>>{};
+  bool _privateAccount = false;
+  String _whoCanComment = 'Everyone';
+  String _blockedKeywords = '';
+  int _screenTimeMinutes = 0;
 
   // OTP Step controllers
   final TextEditingController _otpEmailCtrl = TextEditingController();
@@ -116,7 +128,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     final String phone = _otpPhoneCtrl.text.trim();
     if (email.isEmpty || phone.length < 7) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter valid Gmail and phone number.')),
+        const SnackBar(
+          content: Text('Please enter valid Gmail and phone number.'),
+        ),
       );
       return;
     }
@@ -146,11 +160,15 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     if (ok) {
       _syncControllersFromUser();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('OTP Verified! Now complete your Live ID profile.')),
+        const SnackBar(
+          content: Text('OTP Verified! Now complete your Live ID profile.'),
+        ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid OTP. Please check and try again.')),
+        const SnackBar(
+          content: Text('Invalid OTP. Please check and try again.'),
+        ),
       );
     }
   }
@@ -179,7 +197,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   Future<void> _saveProfile() async {
     if (_nameCtrl.text.trim().isEmpty || _usernameCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Name and Live Username / ID are required.')),
+        const SnackBar(
+          content: Text('Name and Live Username / ID are required.'),
+        ),
       );
       return;
     }
@@ -276,11 +296,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     else
                       FilledButton.icon(
                         onPressed: () async {
-                          final FilePickerResult? res =
-                              await FilePicker.platform.pickFiles(
-                            type: FileType.video,
-                            withData: true,
-                          );
+                          final FilePickerResult? res = await FilePicker
+                              .platform
+                              .pickFiles(type: FileType.video, withData: true);
                           if (res == null || res.files.isEmpty) return;
                           final PlatformFile file = res.files.first;
                           Uint8List? data = file.bytes;
@@ -348,8 +366,11 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         ),
                         child: Row(
                           children: <Widget>[
-                            Icon(Icons.check_circle_rounded,
-                                color: c.accent, size: 18),
+                            Icon(
+                              Icons.check_circle_rounded,
+                              color: c.accent,
+                              size: 18,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -418,9 +439,8 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
 
     setState(() => _busy = true);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Uploading $fileName...')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Uploading $fileName...')));
     }
     final String? url = await widget.store.uploadLiveMedia(
       fileName: fileName,
@@ -453,115 +473,621 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     showDialog<void>(
       context: context,
       builder: (BuildContext dCtx) {
-        return AnimatedBuilder(
-          animation: widget.store,
-          builder: (BuildContext _, __) {
-            final LiveShortVideo current = widget.store.liveVideos.firstWhere(
-              (LiveShortVideo item) => item.id == v.id,
-              orElse: () => v,
-            );
-            return AlertDialog(
-              backgroundColor: c.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      current.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+        return StatefulBuilder(
+          builder: (BuildContext _, void Function(void Function()) setLocal) {
+            return AnimatedBuilder(
+              animation: widget.store,
+              builder: (BuildContext _, __) {
+                final LiveShortVideo current = widget.store.liveVideos
+                    .firstWhere(
+                      (LiveShortVideo item) => item.id == v.id,
+                      orElse: () => v,
+                    );
+                final bool isSaved = _savedVideoIds.contains(current.id);
+                final bool isReposted = _repostedVideoIds.contains(current.id);
+                final bool isPinned = _pinnedVideoIds.contains(current.id);
+                final int commentCount =
+                    (_videoComments[current.id] ?? <Map<String, String>>[])
+                        .length;
+                return AlertDialog(
+                  backgroundColor: c.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(dCtx).pop(),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Container(
-                    height: 220,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: <Color>[c.surfaceElevated, c.canvas],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: c.accent.withValues(alpha: 0.4)),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Icon(
-                          Icons.play_circle_filled_rounded,
-                          color: c.accent,
-                          size: 60,
+                  title: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          current.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '${current.userName} (${current.userHandle})',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight: FontWeight.w700,
+                      ),
+                      IconButton(
+                        tooltip: isPinned ? 'Unpin Video' : 'Pin to Profile',
+                        icon: Icon(
+                          isPinned
+                              ? Icons.push_pin_rounded
+                              : Icons.push_pin_outlined,
+                          color: isPinned ? c.accent : c.textSecondary,
+                          size: 20,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            if (isPinned) {
+                              _pinnedVideoIds.remove(current.id);
+                            } else {
+                              _pinnedVideoIds.add(current.id);
+                            }
+                          });
+                          setLocal(() {});
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.of(dCtx).pop(),
+                      ),
+                    ],
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Container(
+                        height: 210,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: <Color>[c.surfaceElevated, c.canvas],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: c.accent.withValues(alpha: 0.4),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: <Widget>[
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => widget.store.toggleLiveVideoLike(current.id),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          child: Row(
-                            children: <Widget>[
-                              Icon(
-                                current.likedByMe
-                                    ? Icons.favorite_rounded
-                                    : Icons.favorite_border_rounded,
-                                color: const Color(0xFF10B981),
-                                size: 22,
+                        child: Stack(
+                          children: <Widget>[
+                            Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.play_circle_filled_rounded,
+                                    color: c.accent,
+                                    size: 58,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    '${current.userName} (${current.userHandle})',
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '${current.likesCount} Likes',
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontWeight: FontWeight.w700,
+                            ),
+                            Positioned(
+                              right: 10,
+                              bottom: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    const Icon(
+                                      Icons.visibility_rounded,
+                                      color: Colors.white,
+                                      size: 13,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${current.viewsCount}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
+                      const SizedBox(height: 12),
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: <Widget>[
-                          Icon(
-                            Icons.visibility_rounded,
-                            color: c.textSecondary,
-                            size: 20,
+                          _VideoActionChip(
+                            icon: current.likedByMe
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            label: '${current.likesCount}',
+                            color: current.likedByMe
+                                ? const Color(0xFF10B981)
+                                : c.textSecondary,
+                            onTap: () =>
+                                widget.store.toggleLiveVideoLike(current.id),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${current.viewsCount} Views',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          _VideoActionChip(
+                            icon: Icons.chat_bubble_outline_rounded,
+                            label: '$commentCount',
+                            color: c.textSecondary,
+                            onTap: () async {
+                              await _openVideoCommentsSheet(current);
+                              setLocal(() {});
+                            },
+                          ),
+                          _VideoActionChip(
+                            icon: isSaved
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_border_rounded,
+                            label: isSaved ? 'Saved' : 'Save',
+                            color: isSaved ? Colors.amber : c.textSecondary,
+                            onTap: () {
+                              setState(() {
+                                if (isSaved) {
+                                  _savedVideoIds.remove(current.id);
+                                } else {
+                                  _savedVideoIds.add(current.id);
+                                }
+                              });
+                              setLocal(() {});
+                            },
+                          ),
+                          _VideoActionChip(
+                            icon: Icons.repeat_rounded,
+                            label: isReposted ? 'Reposted' : 'Repost',
+                            color: isReposted ? c.accent : c.textSecondary,
+                            onTap: () {
+                              setState(() {
+                                if (isReposted) {
+                                  _repostedVideoIds.remove(current.id);
+                                } else {
+                                  _repostedVideoIds.add(current.id);
+                                }
+                              });
+                              setLocal(() {});
+                            },
+                          ),
+                          _VideoActionChip(
+                            icon: Icons.share_rounded,
+                            label: 'Share',
+                            color: c.textSecondary,
+                            onTap: () {
+                              Clipboard.setData(
+                                const ClipboardData(
+                                  text: 'https://calyxchat-app.cloud.run/live/',
+                                ),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Video link copied to share!'),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
                     ],
                   ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openVideoCommentsSheet(LiveShortVideo v) async {
+    final CalyxColors c = context.calyx;
+    final TextEditingController commentCtrl = TextEditingController();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext _, void Function(void Function()) setLocal) {
+            final List<Map<String, String>> list =
+                _videoComments[v.id] ?? <Map<String, String>>[];
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 14,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Comments (${list.length})',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (list.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                        child: Text(
+                          _whoCanComment == 'No one'
+                              ? 'Comments are turned off by Privacy settings.'
+                              : 'No comments yet. Be the first to comment!',
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, int i) {
+                          final Map<String, String> item = list[i];
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              CircleAvatar(
+                                radius: 14,
+                                backgroundColor: c.accentSoft,
+                                child: Text(
+                                  (item['author'] ?? 'U')[0].toUpperCase(),
+                                  style: TextStyle(
+                                    color: c.accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      item['author'] ?? 'User',
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      item['text'] ?? '',
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  if (_whoCanComment != 'No one') ...<Widget>[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextField(
+                            controller: commentCtrl,
+                            style: TextStyle(color: c.textPrimary),
+                            decoration: InputDecoration(
+                              hintText: 'Add a comment...',
+                              hintStyle: TextStyle(color: c.textSecondary),
+                              filled: true,
+                              fillColor: c.canvas,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: Icon(Icons.send_rounded, color: c.accent),
+                          onPressed: () {
+                            final String txt = commentCtrl.text.trim();
+                            if (txt.isEmpty) return;
+                            final List<String> blocked = _blockedKeywords
+                                .split(',')
+                                .map((e) => e.trim().toLowerCase())
+                                .where((e) => e.isNotEmpty)
+                                .toList();
+                            final String lower = txt.toLowerCase();
+                            if (blocked.any((k) => lower.contains(k))) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Comment blocked by Keyword Filter',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            final String author =
+                                widget.store.currentUser?.liveName.isNotEmpty ==
+                                    true
+                                ? widget.store.currentUser!.liveName
+                                : (widget.store.currentUser?.name ?? 'You');
+                            setState(() {
+                              _videoComments
+                                  .putIfAbsent(
+                                    v.id,
+                                    () => <Map<String, String>>[],
+                                  )
+                                  .add(<String, String>{
+                                    'author': author,
+                                    'text': txt,
+                                  });
+                            });
+                            commentCtrl.clear();
+                            setLocal(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showCreatorAnalyticsSheet(
+    UserAccount user,
+    List<LiveShortVideo> videos,
+  ) {
+    final CalyxColors c = context.calyx;
+    final int totalViews = videos.fold<int>(0, (s, v) => s + v.viewsCount);
+    final int totalLikes = videos.fold<int>(0, (s, v) => s + v.likesCount);
+    final double engRate = totalViews > 0
+        ? (totalLikes / totalViews) * 100.0
+        : 0.0;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Icon(Icons.analytics_rounded, color: c.accent),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Creator Analytics',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 2.1,
+                  children: <Widget>[
+                    _AnalyticsStatBox(
+                      label: 'Video Views',
+                      value: '$totalViews',
+                      icon: Icons.visibility_rounded,
+                    ),
+                    _AnalyticsStatBox(
+                      label: 'Total Likes',
+                      value: '$totalLikes',
+                      icon: Icons.favorite_rounded,
+                    ),
+                    _AnalyticsStatBox(
+                      label: 'Followers',
+                      value: '${user.followersCount}',
+                      icon: Icons.people_rounded,
+                    ),
+                    _AnalyticsStatBox(
+                      label: 'Coins Balance',
+                      value: '🪙 ${user.coins}',
+                      icon: Icons.monetization_on_rounded,
+                    ),
+                    _AnalyticsStatBox(
+                      label: 'Engagement',
+                      value: '${engRate.toStringAsFixed(1)}%',
+                      icon: Icons.trending_up_rounded,
+                    ),
+                    _AnalyticsStatBox(
+                      label: 'Creator Level',
+                      value: 'LV ${user.level}',
+                      icon: Icons.diamond_rounded,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showPrivacySafetySheet() {
+    final CalyxColors c = context.calyx;
+    final TextEditingController kwCtrl = TextEditingController(
+      text: _blockedKeywords,
+    );
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext _, void Function(void Function()) setLocal) {
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(
+                  left: 18,
+                  right: 18,
+                  top: 16,
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Icon(Icons.shield_rounded, color: c.accent),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Privacy & Safety',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Private Account'),
+                      subtitle: const Text(
+                        'Only approved followers can see your videos & live',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      value: _privateAccount,
+                      activeColor: c.accent,
+                      onChanged: (bool val) {
+                        setState(() => _privateAccount = val);
+                        setLocal(() {});
+                      },
+                    ),
+                    const Divider(),
+                    Text(
+                      'Who Can Comment',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: <String>['Everyone', 'Friends', 'No one'].map((
+                        String opt,
+                      ) {
+                        return ChoiceChip(
+                          label: Text(opt),
+                          selected: _whoCanComment == opt,
+                          onSelected: (_) {
+                            setState(() => _whoCanComment = opt);
+                            setLocal(() {});
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: kwCtrl,
+                      onChanged: (String v) => _blockedKeywords = v,
+                      style: TextStyle(color: c.textPrimary),
+                      decoration: InputDecoration(
+                        labelText: 'Keyword Filter (comma separated)',
+                        hintText: 'spam, abuse, link',
+                        labelStyle: TextStyle(color: c.textSecondary),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Screen Time Reminder',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: <int>[0, 30, 60, 90].map((int mins) {
+                        return ChoiceChip(
+                          label: Text(mins == 0 ? 'Off' : '${mins}m'),
+                          selected: _screenTimeMinutes == mins,
+                          onSelected: (_) {
+                            setState(() => _screenTimeMinutes = mins);
+                            setLocal(() {});
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _syncControllersFromUser();
+                          setState(() => _editingProfile = true);
+                        },
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Edit Live Profile & Account'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -688,7 +1214,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     child: FilledButton(
                       onPressed: _busy ? null : _sendOtp,
                       style: FilledButton.styleFrom(backgroundColor: c.accent),
-                      child: Text(_otpSent ? 'Resend OTP' : 'Generate & Send OTP'),
+                      child: Text(
+                        _otpSent ? 'Resend OTP' : 'Generate & Send OTP',
+                      ),
                     ),
                   ),
                   if (_sentDevOtp != null) ...<Widget>[
@@ -746,7 +1274,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
             appBar: AppBar(
               backgroundColor: c.surface,
               title: Text(
-                user.liveProfileReady ? 'Edit Live Profile' : 'Setup Your Live ID',
+                user.liveProfileReady
+                    ? 'Edit Live Profile'
+                    : 'Setup Your Live ID',
               ),
             ),
             body: SingleChildScrollView(
@@ -764,7 +1294,11 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                               ? NetworkImage(_uploadedAvatarUrl!)
                               : null,
                           child: _uploadedAvatarUrl == null
-                              ? Icon(Icons.person_rounded, size: 42, color: c.accent)
+                              ? Icon(
+                                  Icons.person_rounded,
+                                  size: 42,
+                                  color: c.accent,
+                                )
                               : null,
                         ),
                         Positioned(
@@ -851,14 +1385,12 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
 
         // Step 2C: Returning User — Logo + Tap ID to Enter
         if (!_enteredHub) {
-          final String displayHandle =
-              user.liveUsername.isNotEmpty ? user.liveUsername : user.handle;
+          final String displayHandle = user.liveUsername.isNotEmpty
+              ? user.liveUsername
+              : user.handle;
           return Scaffold(
             backgroundColor: c.canvas,
-            appBar: AppBar(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-            ),
+            appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -897,27 +1429,31 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                             CircleAvatar(
                               radius: 30,
                               backgroundColor: c.accentSoft,
-                              backgroundImage: (user.liveAvatarUrl.isNotEmpty
-                                      ? user.liveAvatarUrl
-                                      : user.avatarUrl)
-                                  .isNotEmpty
-                                  ? NetworkImage(user.liveAvatarUrl.isNotEmpty
-                                      ? user.liveAvatarUrl
-                                      : user.avatarUrl)
+                              backgroundImage:
+                                  (user.liveAvatarUrl.isNotEmpty
+                                          ? user.liveAvatarUrl
+                                          : user.avatarUrl)
+                                      .isNotEmpty
+                                  ? NetworkImage(
+                                      user.liveAvatarUrl.isNotEmpty
+                                          ? user.liveAvatarUrl
+                                          : user.avatarUrl,
+                                    )
                                   : null,
-                              child: (user.liveAvatarUrl.isNotEmpty
-                                      ? user.liveAvatarUrl
-                                      : user.avatarUrl)
-                                  .isEmpty
+                              child:
+                                  (user.liveAvatarUrl.isNotEmpty
+                                          ? user.liveAvatarUrl
+                                          : user.avatarUrl)
+                                      .isEmpty
                                   ? Text(
                                       (user.liveDisplayName.isNotEmpty
-                                              ? user.liveDisplayName
-                                              : user.name)
-                                          .isNotEmpty
-                                          ? (user.liveDisplayName.isNotEmpty
                                                   ? user.liveDisplayName
-                                                  : user.name)[0]
-                                              .toUpperCase()
+                                                  : user.name)
+                                              .isNotEmpty
+                                          ? (user.liveDisplayName.isNotEmpty
+                                                    ? user.liveDisplayName
+                                                    : user.name)[0]
+                                                .toUpperCase()
                                           : '?',
                                       style: TextStyle(
                                         color: c.accent,
@@ -948,7 +1484,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                                         ),
                                       ),
                                       if (user.isVerified)
-                                        CalyxVerifiedBadge(tier: user.verifiedTier),
+                                        CalyxVerifiedBadge(
+                                          tier: user.verifiedTier,
+                                        ),
                                     ],
                                   ),
                                   Text(
@@ -970,7 +1508,10 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                                 ],
                               ),
                             ),
-                            Icon(Icons.arrow_forward_ios_rounded, color: c.accent),
+                            Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              color: c.accent,
+                            ),
                           ],
                         ),
                       ),
@@ -992,8 +1533,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
           0,
           (int sum, LiveShortVideo v) => sum + v.viewsCount,
         );
-        final String displayHandle =
-            user.liveUsername.isNotEmpty ? user.liveUsername : user.handle;
+        final String displayHandle = user.liveUsername.isNotEmpty
+            ? user.liveUsername
+            : user.handle;
 
         final String displayName = user.liveDisplayName.isNotEmpty
             ? user.liveDisplayName
@@ -1079,7 +1621,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     children: <Widget>[
                       ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: Colors.pinkAccent.withValues(alpha: 0.18),
+                          backgroundColor: Colors.pinkAccent.withValues(
+                            alpha: 0.18,
+                          ),
                           child: const Icon(
                             Icons.sensors_rounded,
                             color: Colors.pinkAccent,
@@ -1101,7 +1645,10 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                       ListTile(
                         leading: CircleAvatar(
                           backgroundColor: c.accent.withValues(alpha: 0.18),
-                          child: Icon(Icons.video_call_rounded, color: c.accent),
+                          child: Icon(
+                            Icons.video_call_rounded,
+                            color: c.accent,
+                          ),
                         ),
                         title: const Text(
                           'Upload Short Video',
@@ -1123,10 +1670,24 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
           );
         }
 
+        final List<LiveShortVideo> sortedVideos =
+            List<LiveShortVideo>.from(videos)..sort(
+              (LiveShortVideo a, LiveShortVideo b) =>
+                  (_pinnedVideoIds.contains(b.id) ? 1 : 0) -
+                  (_pinnedVideoIds.contains(a.id) ? 1 : 0),
+            );
         final List<LiveShortVideo> profileVideos = switch (_profileTab) {
-          4 => videos.where((LiveShortVideo v) => v.likedByMe).toList(),
-          1 || 2 || 3 => const <LiveShortVideo>[],
-          _ => videos,
+          1 => _privateAccount ? sortedVideos : const <LiveShortVideo>[],
+          2 =>
+            sortedVideos
+                .where((LiveShortVideo v) => _repostedVideoIds.contains(v.id))
+                .toList(),
+          3 =>
+            sortedVideos
+                .where((LiveShortVideo v) => _savedVideoIds.contains(v.id))
+                .toList(),
+          4 => sortedVideos.where((LiveShortVideo v) => v.likedByMe).toList(),
+          _ => sortedVideos,
         };
 
         return Scaffold(
@@ -1136,7 +1697,10 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
             backgroundColor: c.surface,
             child: SafeArea(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 children: <Widget>[
                   Text(
                     'Assets',
@@ -1296,6 +1860,19 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.analytics_outlined),
+                    title: const Text(
+                      'Creator Analytics',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _showCreatorAnalyticsSheet(user, videos);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.settings_outlined),
                     title: const Text(
                       'Settings and privacy',
@@ -1304,8 +1881,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () {
                       Navigator.of(context).pop();
-                      _syncControllersFromUser();
-                      setState(() => _editingProfile = true);
+                      _showPrivacySafetySheet();
                     },
                   ),
                 ],
@@ -1331,15 +1907,12 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     children: <Widget>[
                       const _CalyxLiveLogo(size: 24),
                       const SizedBox(width: 8),
-                      Text(
-                        switch (_hubBottomTab) {
-                          0 => 'Calyx Live · Home',
-                          1 => 'Friends',
-                          3 => 'Inbox & Activity',
-                          _ => 'Calyx Live',
-                        },
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
+                      Text(switch (_hubBottomTab) {
+                        0 => 'Calyx Live · Home',
+                        1 => 'Friends',
+                        3 => 'Inbox & Activity',
+                        _ => 'Calyx Live',
+                      }, style: const TextStyle(fontWeight: FontWeight.w800)),
                     ],
                   ),
             actions: <Widget>[
@@ -1400,255 +1973,373 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
               ]);
             },
             child: switch (_hubBottomTab) {
-              0 => ListView(
-                  padding: const EdgeInsets.all(14),
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'Live Rooms (${widget.store.liveRooms.length})',
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        FilledButton.icon(
-                          onPressed: () =>
-                              showLiveLobbySheet(context, widget.store),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.pinkAccent,
-                          ),
-                          icon: const Icon(Icons.sensors_rounded, size: 16),
-                          label: const Text('Go Live'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (widget.store.liveRooms.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: c.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: c.cardBorder),
-                        ),
-                        child: Text(
-                          'No active live rooms right now. Tap "Go Live" to start yours!',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: c.textSecondary, fontSize: 12.5),
-                        ),
-                      )
-                    else
-                      ...widget.store.liveRooms.map((LiveRoom r) {
-                        return Card(
-                          color: c.surface,
-                          margin: const EdgeInsets.only(bottom: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(color: c.cardBorder),
-                          ),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: Colors.pinkAccent.withValues(alpha: 0.18),
-                              child: const Icon(
-                                Icons.podcasts_rounded,
-                                color: Colors.pinkAccent,
-                              ),
-                            ),
-                            title: Text(
-                              r.title,
-                              style: const TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                            subtitle: Text(
-                              '${r.hostName} · ${r.mode.toUpperCase()} · ${r.participantCount} watching',
-                            ),
-                            trailing: FilledButton(
-                              onPressed: () async {
-                                await widget.store.joinLiveRoomById(r.id);
-                                if (context.mounted) {
-                                  openActiveLiveRoom(context, widget.store);
-                                }
-                              },
-                              style: FilledButton.styleFrom(
-                                backgroundColor: c.accent,
-                              ),
-                              child: const Text('Join'),
-                            ),
-                          ),
-                        );
-                      }),
-                    const SizedBox(height: 14),
-                    Text(
-                      'For You · Short Videos (${videos.length})',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 4,
-                        crossAxisSpacing: 4,
-                        childAspectRatio: 0.72,
-                      ),
-                      itemCount: videos.length,
-                      itemBuilder: (BuildContext _, int i) {
-                        final LiveShortVideo v = videos[i];
-                        return InkWell(
-                          onTap: () => _openVideoViewer(v),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: <Color>[c.surfaceElevated, c.surface],
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                              ),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: c.cardBorder),
-                            ),
-                            child: Stack(
-                              children: <Widget>[
-                                Center(
-                                  child: Icon(
-                                    Icons.play_circle_filled_rounded,
-                                    color: c.accent,
-                                    size: 36,
-                                  ),
-                                ),
-                                Positioned(
-                                  left: 6,
-                                  right: 6,
-                                  bottom: 6,
-                                  child: Row(
-                                    children: <Widget>[
-                                      const Icon(
-                                        Icons.play_arrow_outlined,
-                                        color: Colors.white,
-                                        size: 14,
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Text(
-                                        '${v.viewsCount}',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              1 => ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: <Widget>[
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: c.cardBorder),
-                      ),
-                      child: Column(
+              0 => Builder(
+                builder: (BuildContext _) {
+                  final String q = _homeSearchQuery.trim().toLowerCase();
+                  final List<LiveRoom> filteredRooms = widget.store.liveRooms
+                      .where((LiveRoom r) {
+                        if (q.isEmpty) return true;
+                        return r.title.toLowerCase().contains(q) ||
+                            r.hostName.toLowerCase().contains(q);
+                      })
+                      .toList();
+                  final List<LiveShortVideo> filteredVideos = videos.where((
+                    LiveShortVideo v,
+                  ) {
+                    if (q.isNotEmpty) {
+                      final bool match =
+                          v.title.toLowerCase().contains(q) ||
+                          v.userName.toLowerCase().contains(q) ||
+                          v.userHandle.toLowerCase().contains(q);
+                      if (!match) return false;
+                    }
+                    if (_homeFeedTab == 'following') {
+                      return v.userId == user.id || v.likedByMe;
+                    }
+                    return true;
+                  }).toList();
+                  if (_homeFeedTab == 'explore') {
+                    filteredVideos.sort(
+                      (LiveShortVideo a, LiveShortVideo b) =>
+                          (b.viewsCount + b.likesCount) -
+                          (a.viewsCount + a.likesCount),
+                    );
+                  }
+                  final String feedLabel = switch (_homeFeedTab) {
+                    'following' =>
+                      'Following · Short Videos (${filteredVideos.length})',
+                    'explore' =>
+                      'Explore · Trending (${filteredVideos.length})',
+                    _ => 'For You · Short Videos (${filteredVideos.length})',
+                  };
+                  return ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: <Widget>[
+                      Row(
                         children: <Widget>[
-                          Icon(Icons.group_rounded, color: c.accent, size: 42),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Following: ${user.friendsCount} · Followers: ${user.followersCount}',
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
+                          for (final List<String> tab in const <List<String>>[
+                            <String>['following', 'Following'],
+                            <String>['for_you', 'For You'],
+                            <String>['explore', 'Explore'],
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(tab[1]),
+                                selected: _homeFeedTab == tab[0],
+                                onSelected: (_) =>
+                                    setState(() => _homeFeedTab = tab[0]),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _homeSearchCtrl,
+                        onChanged: (String val) =>
+                            setState(() => _homeSearchQuery = val),
+                        style: TextStyle(color: c.textPrimary, fontSize: 13.5),
+                        decoration: InputDecoration(
+                          hintText: 'Search creators, #hashtags, or live...',
+                          hintStyle: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 13,
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: c.textSecondary,
+                            size: 20,
+                          ),
+                          suffixIcon: _homeSearchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    _homeSearchCtrl.clear();
+                                    setState(() => _homeSearchQuery = '');
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: c.surface,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: c.cardBorder),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: c.cardBorder),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              'Live Rooms (${filteredRooms.length})',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Invite friends to follow $displayHandle on Calyx Live!',
+                          FilledButton.icon(
+                            onPressed: () =>
+                                showLiveLobbySheet(context, widget.store),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.pinkAccent,
+                            ),
+                            icon: const Icon(Icons.sensors_rounded, size: 16),
+                            label: const Text('Go Live'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (filteredRooms.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: c.cardBorder),
+                          ),
+                          child: Text(
+                            'No active live rooms right now. Tap "Go Live" to start yours!',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: c.textSecondary,
                               fontSize: 12.5,
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: showQrCard,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: c.accent,
+                        )
+                      else
+                        ...filteredRooms.map((LiveRoom r) {
+                          return Card(
+                            color: c.surface,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(color: c.cardBorder),
                             ),
-                            icon: const Icon(Icons.qr_code_2_rounded),
-                            label: const Text('Show My QR Code'),
-                          ),
-                        ],
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: Colors.pinkAccent.withValues(
+                                  alpha: 0.18,
+                                ),
+                                child: const Icon(
+                                  Icons.podcasts_rounded,
+                                  color: Colors.pinkAccent,
+                                ),
+                              ),
+                              title: Text(
+                                r.title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${r.hostName} · ${r.mode.toUpperCase()} · ${r.participantCount} watching',
+                              ),
+                              trailing: FilledButton(
+                                onPressed: () async {
+                                  await widget.store.joinLiveRoomById(r.id);
+                                  if (context.mounted) {
+                                    openActiveLiveRoom(context, widget.store);
+                                  }
+                                },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: c.accent,
+                                ),
+                                child: const Text('Join'),
+                              ),
+                            ),
+                          );
+                        }),
+                      const SizedBox(height: 14),
+                      Text(
+                        feedLabel,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
+                      const SizedBox(height: 10),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 4,
+                              crossAxisSpacing: 4,
+                              childAspectRatio: 0.72,
+                            ),
+                        itemCount: filteredVideos.length,
+                        itemBuilder: (BuildContext _, int i) {
+                          final LiveShortVideo v = filteredVideos[i];
+                          return InkWell(
+                            onTap: () => _openVideoViewer(v),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: <Color>[c.surfaceElevated, c.surface],
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: c.cardBorder),
+                              ),
+                              child: Stack(
+                                children: <Widget>[
+                                  Center(
+                                    child: Icon(
+                                      Icons.play_circle_filled_rounded,
+                                      color: c.accent,
+                                      size: 36,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 6,
+                                    right: 6,
+                                    bottom: 6,
+                                    child: Row(
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.play_arrow_outlined,
+                                          color: Colors.white,
+                                          size: 14,
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Text(
+                                          '${v.viewsCount}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
+              1 => ListView(
+                padding: const EdgeInsets.all(16),
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: c.cardBorder),
                     ),
-                  ],
-                ),
+                    child: Column(
+                      children: <Widget>[
+                        Icon(Icons.group_rounded, color: c.accent, size: 42),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Following: ${user.friendsCount} · Followers: ${user.followersCount}',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Invite friends to follow $displayHandle on Calyx Live!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: showQrCard,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: c.accent,
+                          ),
+                          icon: const Icon(Icons.qr_code_2_rounded),
+                          label: const Text('Show My QR Code'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               3 => ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: <Widget>[
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: c.cardBorder),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            'Live Inbox & Activity',
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.favorite_rounded, color: c.accent),
-                            title: Text('$totalLikes Total Video Likes'),
-                            subtitle: Text('$totalViews Total Video Views'),
-                          ),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Text('🪙', style: TextStyle(fontSize: 22)),
-                            title: Text('Coins Balance: ${user.coins}'),
-                            subtitle: Text('Current Level: LV ${user.level}'),
-                            trailing: TextButton(
-                              onPressed: () =>
-                                  showWalletSheet(context, widget.store),
-                              child: const Text('Wallet'),
-                            ),
-                          ),
-                        ],
-                      ),
+                padding: const EdgeInsets.all(16),
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: c.cardBorder),
                     ),
-                  ],
-                ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Live Inbox & Activity',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            Icons.favorite_rounded,
+                            color: c.accent,
+                          ),
+                          title: Text('$totalLikes Total Video Likes'),
+                          subtitle: Text('$totalViews Total Video Views'),
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Text(
+                            '🪙',
+                            style: TextStyle(fontSize: 22),
+                          ),
+                          title: Text('Coins Balance: ${user.coins}'),
+                          subtitle: Text('Current Level: LV ${user.level}'),
+                          trailing: TextButton(
+                            onPressed: () =>
+                                showWalletSheet(context, widget.store),
+                            child: const Text('Wallet'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               _ => Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
                     // Profile Header matching reference screenshot
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1677,9 +2368,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                                   ),
                                   if (user.isVerified) ...<Widget>[
                                     const SizedBox(width: 4),
-                                    CalyxVerifiedBadge(
-                                      tier: user.verifiedTier,
-                                    ),
+                                    CalyxVerifiedBadge(tier: user.verifiedTier),
                                   ],
                                 ],
                               ),
@@ -1855,9 +2544,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     // 5 Profile Content Tabs matching screenshot
                     Container(
                       decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: c.cardBorder),
-                        ),
+                        border: Border(bottom: BorderSide(color: c.cardBorder)),
                       ),
                       child: Row(
                         children: <Widget>[
@@ -1870,9 +2557,8 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                           ])
                             Expanded(
                               child: InkWell(
-                                onTap: () => setState(
-                                  () => _profileTab = t[0] as int,
-                                ),
+                                onTap: () =>
+                                    setState(() => _profileTab = t[0] as int),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 10,
@@ -1935,92 +2621,96 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         child: GridView.builder(
                           physics: const AlwaysScrollableScrollPhysics(),
                           gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 3,
-                          crossAxisSpacing: 3,
-                          childAspectRatio: 0.72,
-                        ),
-                        itemCount: profileVideos.length,
-                        itemBuilder: (BuildContext _, int i) {
-                          final LiveShortVideo v = profileVideos[i];
-                          return InkWell(
-                            onTap: () => _openVideoViewer(v),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: <Color>[c.surfaceElevated, c.surface],
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                ),
-                                borderRadius: BorderRadius.circular(4),
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                mainAxisSpacing: 3,
+                                crossAxisSpacing: 3,
+                                childAspectRatio: 0.72,
                               ),
-                              child: Stack(
-                                children: <Widget>[
-                                  Center(
-                                    child: Icon(
-                                      Icons.play_circle_filled_rounded,
-                                      color: c.accent,
-                                      size: 34,
-                                    ),
+                          itemCount: profileVideos.length,
+                          itemBuilder: (BuildContext _, int i) {
+                            final LiveShortVideo v = profileVideos[i];
+                            return InkWell(
+                              onTap: () => _openVideoViewer(v),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: <Color>[
+                                      c.surfaceElevated,
+                                      c.surface,
+                                    ],
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
                                   ),
-                                  if (i < 2 && _profileTab == 0)
-                                    Positioned(
-                                      left: 5,
-                                      top: 5,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 5,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.pinkAccent,
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                        child: const Text(
-                                          'Pinned',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w800,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Stack(
+                                  children: <Widget>[
+                                    Center(
+                                      child: Icon(
+                                        Icons.play_circle_filled_rounded,
+                                        color: c.accent,
+                                        size: 34,
+                                      ),
+                                    ),
+                                    if (i < 2 && _profileTab == 0)
+                                      Positioned(
+                                        left: 5,
+                                        top: 5,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.pinkAccent,
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Pinned',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  Positioned(
-                                    left: 5,
-                                    right: 5,
-                                    bottom: 5,
-                                    child: Row(
-                                      children: <Widget>[
-                                        const Icon(
-                                          Icons.play_arrow_outlined,
-                                          color: Colors.white,
-                                          size: 13,
-                                        ),
-                                        const SizedBox(width: 2),
-                                        Text(
-                                          '${v.viewsCount}',
-                                          style: const TextStyle(
+                                    Positioned(
+                                      left: 5,
+                                      right: 5,
+                                      bottom: 5,
+                                      child: Row(
+                                        children: <Widget>[
+                                          const Icon(
+                                            Icons.play_arrow_outlined,
                                             color: Colors.white,
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
+                                            size: 13,
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(width: 2),
+                                          Text(
+                                            '${v.viewsCount}',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                            );
+                          },
+                        ),
                       ),
                   ],
                 ),
-                ),
+              ),
             },
           ),
           bottomNavigationBar: SafeArea(
@@ -2315,6 +3005,105 @@ class _StatPill extends StatelessWidget {
               color: c.textSecondary,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VideoActionChip extends StatelessWidget {
+  const _VideoActionChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnalyticsStatBox extends StatelessWidget {
+  const _AnalyticsStatBox({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: c.canvas,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.cardBorder),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, color: c.accent, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

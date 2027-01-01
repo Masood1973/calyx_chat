@@ -4421,6 +4421,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   ...speakerSeats.map((LiveSeat s) {
                     final UserAccount u = s.user!;
                     final bool isGuest = u.id != room.hostId;
+                    final bool isMod = room.moderatorIds.contains(u.id);
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
@@ -4441,6 +4442,27 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           ),
                           if (u.isVerified)
                             CalyxVerifiedBadge(tier: u.verifiedTier),
+                          if (isMod) ...<Widget>[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.blueAccent.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'MOD',
+                                style: TextStyle(
+                                  color: Colors.blueAccent,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                       subtitle: Text('@${u.handle}'),
@@ -4448,6 +4470,28 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
+                                IconButton(
+                                  tooltip: isMod
+                                      ? 'Remove Moderator'
+                                      : 'Make Moderator',
+                                  icon: Icon(
+                                    isMod
+                                        ? Icons.shield_rounded
+                                        : Icons.shield_outlined,
+                                    color: isMod
+                                        ? Colors.blueAccent
+                                        : c.textSecondary,
+                                    size: 20,
+                                  ),
+                                  onPressed: () {
+                                    widget.store.updateLiveSeat(
+                                      seatIndex: -1,
+                                      action: isMod ? 'remove_mod' : 'make_mod',
+                                      targetUserId: u.id,
+                                    );
+                                    Navigator.of(ctx).pop();
+                                  },
+                                ),
                                 IconButton(
                                   tooltip: 'Drop from Guest',
                                   icon: const Icon(
@@ -4497,8 +4541,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  ...room.listeners.map(
-                    (UserAccount u) => ListTile(
+                  ...room.listeners.map((UserAccount u) {
+                    final bool isMod = room.moderatorIds.contains(u.id);
+                    return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
@@ -4517,6 +4562,27 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           ),
                           if (u.isVerified)
                             CalyxVerifiedBadge(tier: u.verifiedTier),
+                          if (isMod) ...<Widget>[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.blueAccent.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'MOD',
+                                style: TextStyle(
+                                  color: Colors.blueAccent,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                       subtitle: Text('@${u.handle}'),
@@ -4524,6 +4590,28 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
+                                IconButton(
+                                  tooltip: isMod
+                                      ? 'Remove Moderator'
+                                      : 'Make Moderator',
+                                  icon: Icon(
+                                    isMod
+                                        ? Icons.shield_rounded
+                                        : Icons.shield_outlined,
+                                    color: isMod
+                                        ? Colors.blueAccent
+                                        : c.textSecondary,
+                                    size: 20,
+                                  ),
+                                  onPressed: () {
+                                    widget.store.updateLiveSeat(
+                                      seatIndex: -1,
+                                      action: isMod ? 'remove_mod' : 'make_mod',
+                                      targetUserId: u.id,
+                                    );
+                                    Navigator.of(ctx).pop();
+                                  },
+                                ),
                                 TextButton(
                                   onPressed: () {
                                     widget.store.updateLiveHand(
@@ -4553,8 +4641,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               ],
                             )
                           : null,
-                    ),
-                  ),
+                    );
+                  }),
                 ],
               ],
             ),

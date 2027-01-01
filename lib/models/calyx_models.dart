@@ -788,6 +788,7 @@ class LiveRoom {
     this.handRaised = const <UserAccount>[],
     this.blockedIds = const <String>[],
     this.blockedUsers = const <UserAccount>[],
+    this.moderatorIds = const <String>[],
     this.pk = const LivePkState(),
     this.messages = const <LiveChatMessage>[],
     this.likes = 0,
@@ -807,6 +808,7 @@ class LiveRoom {
   final List<UserAccount> handRaised;
   final List<String> blockedIds;
   final List<UserAccount> blockedUsers;
+  final List<String> moderatorIds;
   final LivePkState pk;
   final List<LiveChatMessage> messages;
   final int likes;
@@ -827,6 +829,8 @@ class LiveRoom {
         json['blockedIds'] as List<dynamic>? ?? <dynamic>[];
     final List<dynamic> rawBlockedUsers =
         json['blockedUsers'] as List<dynamic>? ?? <dynamic>[];
+    final List<dynamic> rawModeratorIds =
+        json['moderatorIds'] as List<dynamic>? ?? <dynamic>[];
     final List<dynamic> rawMsgs =
         json['messages'] as List<dynamic>? ?? <dynamic>[];
     final List<dynamic> rawGoals =
@@ -856,6 +860,7 @@ class LiveRoom {
           .whereType<Map<String, dynamic>>()
           .map(UserAccount.fromJson)
           .toList(),
+      moderatorIds: rawModeratorIds.whereType<String>().toList(),
       pk: json['pk'] is Map<String, dynamic>
           ? LivePkState.fromJson(json['pk'] as Map<String, dynamic>)
           : const LivePkState(),

@@ -2485,6 +2485,8 @@ class _AuthStorage {
       'handRaised': handRaised,
       'blockedIds': blockedIds,
       'blockedUsers': blockedUsers,
+      'moderatorIds': (room['moderatorIds'] as List<dynamic>? ?? <dynamic>[])
+          .cast<String>(),
       'pk': Map<String, dynamic>.from(room['pk'] as Map<String, dynamic>),
       'messages': List<Map<String, dynamic>>.from(
         room['messages'] as List<dynamic>,
@@ -2700,16 +2702,34 @@ class _AuthStorage {
 
     final List<Map<String, dynamic>> seats = (room['seats'] as List<dynamic>)
         .cast<Map<String, dynamic>>();
+    final List<String> mods =
+        (room['moderatorIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    room['moderatorIds'] = mods;
     final bool isHost = room['hostId'] == actorId;
+    final bool isMod = mods.contains(actorId);
     final List<String> listeners = (room['listenerIds'] as List<dynamic>)
         .cast<String>();
     final List<String> hands = (room['handRaisedIds'] as List<dynamic>)
         .cast<String>();
 
-    if (action == 'block' &&
+    if (action == 'make_mod' &&
         isHost &&
         targetUserId != null &&
         targetUserId != actorId) {
+      if (!mods.contains(targetUserId)) mods.add(targetUserId);
+      return _serializeLiveRoom(room);
+    }
+
+    if (action == 'remove_mod' && isHost && targetUserId != null) {
+      mods.remove(targetUserId);
+      return _serializeLiveRoom(room);
+    }
+
+    if (action == 'block' &&
+        (isHost || isMod) &&
+        targetUserId != null &&
+        targetUserId != actorId &&
+        targetUserId != room['hostId']) {
       for (final Map<String, dynamic> s in seats) {
         if (s['userId'] == targetUserId) {
           s['userId'] = null;
@@ -2719,6 +2739,7 @@ class _AuthStorage {
       }
       listeners.remove(targetUserId);
       hands.remove(targetUserId);
+      mods.remove(targetUserId);
       if (!blocked.contains(targetUserId)) blocked.add(targetUserId);
       if (room['bigScreenUserId'] == targetUserId) {
         room['bigScreenUserId'] = room['hostId'];
@@ -2726,7 +2747,7 @@ class _AuthStorage {
       return _serializeLiveRoom(room);
     }
 
-    if (action == 'unblock' && isHost && targetUserId != null) {
+    if (action == 'unblock' && (isHost || isMod) && targetUserId != null) {
       blocked.remove(targetUserId);
       return _serializeLiveRoom(room);
     }
