@@ -224,7 +224,8 @@ class _ChatDetailViewState extends State<ChatDetailView> {
     );
     bool isLive = false;
     String liveDuration = '15 min';
-    bool loadingGps = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    bool loadingGps =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     await showDialog<void>(
       context: context,
@@ -236,9 +237,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                 .invokeMapMethod<String, dynamic>('getCurrentLocation')
                 .then((Map<String, dynamic>? loc) {
                   if (!dCtx.mounted) return;
-                  if (loc != null &&
-                      loc['lat'] != null &&
-                      loc['lng'] != null) {
+                  if (loc != null && loc['lat'] != null && loc['lng'] != null) {
                     final double lat = (loc['lat'] as num).toDouble();
                     final double lng = (loc['lng'] as num).toDouble();
                     final String mapsUrl =
@@ -250,8 +249,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                     });
                   } else {
                     setDialogState(() {
-                      ctrl.text =
-                          'Current Location\nhttps://maps.google.com/';
+                      ctrl.text = 'Current Location\nhttps://maps.google.com/';
                     });
                   }
                 })
@@ -618,7 +616,9 @@ class _ChatDetailViewState extends State<ChatDetailView> {
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     String formatEventDt(DateTime dt) {
-      final int hr = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
+      final int hr = dt.hour == 0
+          ? 12
+          : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
       final String ampm = dt.hour >= 12 ? 'PM' : 'AM';
       final String min = dt.minute.toString().padLeft(2, '0');
       return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} · $hr:$min $ampm';
@@ -706,8 +706,9 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                 if (t.isEmpty) return;
                 final String dtLabel = formatEventDt(pickedDateTime);
                 final String loc = locCtrl.text.trim();
-                final String fullDateLabel =
-                    loc.isNotEmpty ? '$dtLabel · $loc' : dtLabel;
+                final String fullDateLabel = loc.isNotEmpty
+                    ? '$dtLabel · $loc'
+                    : dtLabel;
                 final bool vo = _viewOnceMode;
                 widget.store.sendEventMessage(
                   widget.conversation.id,
@@ -1428,85 +1429,91 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                           ),
                         )
                         .toList();
-              final Color canvasColor =
-                  switch (widget.conversation.wallpaperId) {
-                    'mint' => c.accent.withValues(alpha: 0.08),
-                    'midnight' => const Color(0xFF0A141E),
-                    'sand' => const Color(
-                      0xFFF5EFE6,
-                    ).withValues(alpha: context.isDark ? 0.08 : 0.95),
-                    _ => c.canvas,
-                  };
+              final String wpId = widget.conversation.wallpaperId;
               final Color? themeBubbleColor =
                   widget.conversation.themeColorValue != null
                   ? Color(widget.conversation.themeColorValue!)
                   : null;
+              final _ChatThemePreset? preset = _findThemePreset(wpId);
+              final bool hasDoodle = preset?.hasDoodle ?? false;
               return Container(
-                color: canvasColor,
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  itemCount: visibleMessages.length + 1,
-                  itemBuilder: (BuildContext context, int index) {
-                    if (index == 0) {
-                      return Center(
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 14),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
+                decoration: _buildWallpaperDecoration(wpId, c, context.isDark),
+                child: CustomPaint(
+                  painter: hasDoodle
+                      ? _DoodleWallpaperPainter(
+                          color: Colors.white.withValues(
+                            alpha: context.isDark ? 0.06 : 0.14,
                           ),
-                          decoration: BoxDecoration(
-                            color: c.surfaceElevated,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            _searchQuery.trim().isNotEmpty
-                                ? '${visibleMessages.length} matching messages'
-                                : 'Today',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
+                        )
+                      : null,
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    itemCount: visibleMessages.length + 1,
+                    itemBuilder: (BuildContext context, int index) {
+                      if (index == 0) {
+                        return Center(
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
                             ),
+                            decoration: BoxDecoration(
+                              color: c.surfaceElevated,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              _searchQuery.trim().isNotEmpty
+                                  ? '${visibleMessages.length} matching messages'
+                                  : 'Today',
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+
+                      final ChatMessage msg = visibleMessages[index - 1];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _MessageRow(
+                          message: msg,
+                          myAvatar: widget.store.currentUserAvatar,
+                          peerAvatar: widget.conversation.contact.avatarAsset,
+                          outgoingOverrideColor: themeBubbleColor,
+                          onSwipeReply: () {
+                            setState(() {
+                              _editingMessage = null;
+                              _replyingTo = msg;
+                            });
+                          },
+                          onLongPress: () => _showMessageActions(context, msg),
+                          onVotePoll: (String opt) => widget.store.votePoll(
+                            widget.conversation.id,
+                            msg.id,
+                            opt,
+                          ),
+                          onRsvpEvent: (String status) =>
+                              widget.store.rsvpEvent(
+                                widget.conversation.id,
+                                msg.id,
+                                status,
+                              ),
+                          onOpenViewOnce: () => widget.store.markViewOnceOpened(
+                            widget.conversation.id,
+                            msg.id,
                           ),
                         ),
                       );
-                    }
-
-                    final ChatMessage msg = visibleMessages[index - 1];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _MessageRow(
-                        message: msg,
-                        outgoingOverrideColor: themeBubbleColor,
-                        onSwipeReply: () {
-                          setState(() {
-                            _editingMessage = null;
-                            _replyingTo = msg;
-                          });
-                        },
-                        onLongPress: () => _showMessageActions(context, msg),
-                        onVotePoll: (String opt) => widget.store.votePoll(
-                          widget.conversation.id,
-                          msg.id,
-                          opt,
-                        ),
-                        onRsvpEvent: (String status) => widget.store.rsvpEvent(
-                          widget.conversation.id,
-                          msg.id,
-                          status,
-                        ),
-                        onOpenViewOnce: () => widget.store.markViewOnceOpened(
-                          widget.conversation.id,
-                          msg.id,
-                        ),
-                      ),
-                    );
-                  },
+                    },
+                  ),
                 ),
               );
             },
@@ -2004,87 +2011,12 @@ class _ChatDetailViewState extends State<ChatDetailView> {
   }
 
   Future<void> _showWallpaperThemeDialog(BuildContext context) async {
-    final CalyxColors c = context.calyx;
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        backgroundColor: c.surface,
-        title: Text(
-          'Wallpaper & Chat Theme',
-          style: TextStyle(color: c.textPrimary),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => _ChatThemeStudioPage(
+          store: widget.store,
+          conversationId: widget.conversation.id,
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              'Wallpaper',
-              style: TextStyle(
-                color: c.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: <String>['default', 'mint', 'midnight', 'sand'].map((
-                String wp,
-              ) {
-                return ChoiceChip(
-                  label: Text(wp.toUpperCase()),
-                  selected:
-                      (widget.conversation.wallpaperId ?? 'default') == wp,
-                  onSelected: (_) {
-                    widget.store.setConversationWallpaper(
-                      widget.conversation.id,
-                      wp,
-                    );
-                    Navigator.of(ctx).pop();
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Bubble Accent',
-              style: TextStyle(
-                color: c.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 10,
-              children:
-                  const <int>[
-                    0xFF0E7C5B,
-                    0xFF1E6091,
-                    0xFF6B21A8,
-                    0xFFB45309,
-                  ].map((int col) {
-                    return InkWell(
-                      onTap: () {
-                        widget.store.setConversationTheme(
-                          widget.conversation.id,
-                          col,
-                        );
-                        Navigator.of(ctx).pop();
-                      },
-                      child: CircleAvatar(
-                        radius: 16,
-                        backgroundColor: Color(col),
-                      ),
-                    );
-                  }).toList(),
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Done'),
-          ),
-        ],
       ),
     );
   }
@@ -2473,6 +2405,8 @@ class _SharedListTab extends StatelessWidget {
 class _MessageRow extends StatelessWidget {
   const _MessageRow({
     required this.message,
+    this.myAvatar = 'assets/avatars/you.jpg',
+    this.peerAvatar = 'assets/avatars/elena.jpg',
     this.outgoingOverrideColor,
     this.onSwipeReply,
     this.onLongPress,
@@ -2482,12 +2416,50 @@ class _MessageRow extends StatelessWidget {
   });
 
   final ChatMessage message;
+  final String myAvatar;
+  final String peerAvatar;
   final Color? outgoingOverrideColor;
   final VoidCallback? onSwipeReply;
   final VoidCallback? onLongPress;
   final void Function(String option)? onVotePoll;
   final void Function(String status)? onRsvpEvent;
   final VoidCallback? onOpenViewOnce;
+
+  Widget _buildMessageAvatar(String src, {required String fallbackAsset}) {
+    final Widget fallback = CircleAvatar(
+      radius: 14,
+      backgroundColor: const Color(0xFF1E6091).withValues(alpha: 0.2),
+      child: Image.asset(
+        fallbackAsset,
+        width: 28,
+        height: 28,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) =>
+            const Icon(Icons.person_rounded, size: 16, color: Colors.white70),
+      ),
+    );
+    if (src.isEmpty) return ClipOval(child: fallback);
+    if (src.startsWith('http://') || src.startsWith('https://')) {
+      return ClipOval(
+        child: Image.network(
+          src,
+          width: 28,
+          height: 28,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => ClipOval(child: fallback),
+        ),
+      );
+    }
+    return ClipOval(
+      child: Image.asset(
+        src,
+        width: 28,
+        height: 28,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => ClipOval(child: fallback),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2620,8 +2592,9 @@ class _MessageRow extends StatelessWidget {
       case MessageType.location:
         final String locText = message.locationLabel ?? message.text;
         final int urlStart = locText.indexOf('https://');
-        final String? mapsUrl =
-            urlStart != -1 ? locText.substring(urlStart).trim() : null;
+        final String? mapsUrl = urlStart != -1
+            ? locText.substring(urlStart).trim()
+            : null;
         bubble = InkWell(
           onTap: mapsUrl == null
               ? null
@@ -2629,11 +2602,10 @@ class _MessageRow extends StatelessWidget {
                   if (kIsWeb) {
                     openUrlInNewTab(mapsUrl);
                   } else if (defaultTargetPlatform == TargetPlatform.android) {
-                    const MethodChannel('calyxchat/media')
-                        .invokeMethod<bool>(
-                          'openUrl',
-                          <String, dynamic>{'url': mapsUrl},
-                        );
+                    const MethodChannel('calyxchat/media').invokeMethod<bool>(
+                      'openUrl',
+                      <String, dynamic>{'url': mapsUrl},
+                    );
                   } else {
                     openUrlInNewTab(mapsUrl);
                   }
@@ -2934,35 +2906,37 @@ class _MessageRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
               if (!isMe) ...<Widget>[
-                ClipOval(
-                  child: message.senderAvatar.startsWith('http')
-                      ? Image.network(
-                          message.senderAvatar,
-                          width: 28,
-                          height: 28,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Image.asset(
-                            'assets/avatars/elena.jpg',
-                            width: 28,
-                            height: 28,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      : Image.asset(
-                          message.senderAvatar,
-                          width: 28,
-                          height: 28,
-                          fit: BoxFit.cover,
-                        ),
+                _buildMessageAvatar(
+                  message.senderAvatar.isNotEmpty
+                      ? message.senderAvatar
+                      : peerAvatar,
+                  fallbackAsset: peerAvatar.startsWith('assets/')
+                      ? peerAvatar
+                      : 'assets/avatars/elena.jpg',
                 ),
                 const SizedBox(width: 8),
               ],
               Flexible(child: bubble),
+              if (isMe) ...<Widget>[
+                const SizedBox(width: 8),
+                _buildMessageAvatar(
+                  myAvatar.isNotEmpty
+                      ? myAvatar
+                      : (message.senderAvatar.isNotEmpty
+                            ? message.senderAvatar
+                            : 'assets/avatars/you.jpg'),
+                  fallbackAsset: 'assets/avatars/you.jpg',
+                ),
+              ],
             ],
           ),
           if (message.reactions.isNotEmpty)
             Padding(
-              padding: EdgeInsets.only(top: 3, left: isMe ? 0 : 36),
+              padding: EdgeInsets.only(
+                top: 3,
+                left: isMe ? 0 : 36,
+                right: isMe ? 36 : 0,
+              ),
               child: Wrap(
                 spacing: 4,
                 children: message.reactions.entries.map((e) {
@@ -4033,4 +4007,1102 @@ class _OpenChatTabsStrip extends StatelessWidget {
       },
     );
   }
+}
+
+class _ChatThemeStudioPage extends StatefulWidget {
+  const _ChatThemeStudioPage({
+    required this.store,
+    required this.conversationId,
+  });
+
+  final CalyxStore store;
+  final String conversationId;
+
+  @override
+  State<_ChatThemeStudioPage> createState() => _ChatThemeStudioPageState();
+}
+
+class _ChatThemeStudioPageState extends State<_ChatThemeStudioPage> {
+  String _subPage =
+      'theme'; // 'theme' | 'bubble' | 'wallpaper' | 'solid_colors'
+  bool _uploadingGallery = false;
+
+  Conversation? get _conv => widget.store.conversations
+      .where((c) => c.id == widget.conversationId)
+      .firstOrNull;
+
+  Future<void> _pickGalleryWallpaper() async {
+    if (_uploadingGallery) return;
+    setState(() => _uploadingGallery = true);
+    try {
+      Uint8List? bytes;
+      String name = 'wallpaper.jpg';
+      if (kIsWeb) {
+        final ({String name, Uint8List bytes})? picked =
+            await pickBrowserMediaFile(accept: 'image/*');
+        if (picked != null) {
+          bytes = picked.bytes;
+          name = picked.name;
+        }
+      } else {
+        final FilePickerResult? res = await FilePicker.platform.pickFiles(
+          type: FileType.image,
+          withData: true,
+        );
+        if (res != null && res.files.isNotEmpty) {
+          bytes = res.files.first.bytes;
+          name = res.files.first.name;
+        }
+      }
+      if (bytes == null || bytes.isEmpty) return;
+      final String? url = await widget.store.uploadLiveMedia(
+        bytes: bytes,
+        fileName: name,
+      );
+      if (!mounted) return;
+      if (url != null && url.isNotEmpty) {
+        widget.store.setConversationWallpaper(
+          widget.conversationId,
+          'url:$url',
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Custom gallery wallpaper applied')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not upload wallpaper image')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingGallery = false);
+    }
+  }
+
+  void _handleBack() {
+    if (_subPage == 'solid_colors') {
+      setState(() => _subPage = 'wallpaper');
+    } else if (_subPage == 'bubble' || _subPage == 'wallpaper') {
+      setState(() => _subPage = 'theme');
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final CalyxColors c = context.calyx;
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (BuildContext context, _) {
+        final Conversation? conv = _conv;
+        final String currentWp = conv?.wallpaperId ?? 'default';
+        final int currentBubble =
+            conv?.themeColorValue ?? c.outgoingBubble.toARGB32();
+
+        final String title = switch (_subPage) {
+          'bubble' => 'Chat bubble',
+          'wallpaper' => 'Wallpaper',
+          'solid_colors' => 'Solid colours',
+          _ => 'Chat theme',
+        };
+
+        return Scaffold(
+          backgroundColor: c.canvas,
+          appBar: AppBar(
+            backgroundColor: c.surface,
+            elevation: 0,
+            leading: IconButton(
+              icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
+              onPressed: _handleBack,
+            ),
+            title: Text(
+              title,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+              ),
+            ),
+            actions: <Widget>[
+              if (_subPage == 'theme')
+                TextButton(
+                  onPressed: () {
+                    widget.store.setConversationWallpaper(
+                      widget.conversationId,
+                      'default',
+                    );
+                    widget.store.setConversationTheme(
+                      widget.conversationId,
+                      0xFF0E7C5B,
+                    );
+                  },
+                  child: Text(
+                    'Reset',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          body: switch (_subPage) {
+            'bubble' => _buildBubbleGrid(c, currentBubble),
+            'wallpaper' => _buildWallpaperBrowser(c, currentWp),
+            'solid_colors' => _buildSolidColorsGrid(c, currentWp),
+            _ => _buildThemeBrowser(c, currentWp, currentBubble),
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildQuickActionCircle({
+    required CalyxColors c,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    Color? badgeColor,
+    bool loading = false,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: loading ? null : onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: c.cardBorder),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: c.accent.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: loading
+                        ? Padding(
+                            padding: const EdgeInsets.all(13),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: c.accent,
+                            ),
+                          )
+                        : Icon(icon, color: c.accent, size: 24),
+                  ),
+                  if (badgeColor != null)
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: badgeColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.surface, width: 2),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildThemeBrowser(
+    CalyxColors c,
+    String currentWp,
+    int currentBubble,
+  ) {
+    const List<String> categories = <String>[
+      'Featured',
+      'Nature',
+      'Live',
+      'Minimal',
+      'Doodle',
+      'Collaborations',
+    ];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            _buildQuickActionCircle(
+              c: c,
+              icon: Icons.chat_bubble_outline_rounded,
+              label: 'Chat bubble',
+              badgeColor: Color(currentBubble),
+              onTap: () => setState(() => _subPage = 'bubble'),
+            ),
+            const SizedBox(width: 12),
+            _buildQuickActionCircle(
+              c: c,
+              icon: Icons.wallpaper_rounded,
+              label: 'Wallpaper',
+              onTap: () => setState(() => _subPage = 'wallpaper'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Themes change your wallpaper and chat bubble colours.',
+          style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+        ),
+        const SizedBox(height: 18),
+        ...categories.map((String cat) {
+          final List<_ChatThemePreset> items = _chatThemePresets
+              .where((p) => p.category == cat)
+              .toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                cat,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 162,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, int i) {
+                    final _ChatThemePreset p = items[i];
+                    final bool selected = currentWp == p.id;
+                    return _buildPresetCard(
+                      c: c,
+                      preset: p,
+                      selected: selected,
+                      showMiniBubbles: true,
+                      onTap: () {
+                        widget.store.setConversationWallpaper(
+                          widget.conversationId,
+                          p.id,
+                        );
+                        widget.store.setConversationTheme(
+                          widget.conversationId,
+                          p.bubbleColor.toARGB32(),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildWallpaperBrowser(CalyxColors c, String currentWp) {
+    const List<String> categories = <String>[
+      'Featured',
+      'Nature',
+      'Live',
+      'Minimal',
+      'Doodle',
+    ];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            _buildQuickActionCircle(
+              c: c,
+              icon: Icons.photo_library_outlined,
+              label: 'Gallery',
+              loading: _uploadingGallery,
+              onTap: _pickGalleryWallpaper,
+            ),
+            const SizedBox(width: 12),
+            _buildQuickActionCircle(
+              c: c,
+              icon: Icons.palette_outlined,
+              label: 'Colour',
+              onTap: () => setState(() => _subPage = 'solid_colors'),
+            ),
+          ],
+        ),
+        if (currentWp.startsWith('url:')) ...<Widget>[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.accent),
+            ),
+            child: Row(
+              children: <Widget>[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    currentWp.substring(4),
+                    width: 44,
+                    height: 44,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        Icon(Icons.image_rounded, color: c.accent),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Custom Gallery Wallpaper Active',
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                Icon(Icons.check_circle_rounded, color: c.accent),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+        ...categories.map((String cat) {
+          final List<_ChatThemePreset> items = _chatThemePresets
+              .where((p) => p.category == cat)
+              .toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                cat,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 162,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, int i) {
+                    final _ChatThemePreset p = items[i];
+                    final bool selected = currentWp == p.id;
+                    return _buildPresetCard(
+                      c: c,
+                      preset: p,
+                      selected: selected,
+                      showMiniBubbles: false,
+                      onTap: () {
+                        widget.store.setConversationWallpaper(
+                          widget.conversationId,
+                          p.id,
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildPresetCard({
+    required CalyxColors c,
+    required _ChatThemePreset preset,
+    required bool selected,
+    required bool showMiniBubbles,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 106,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? c.accent : c.cardBorder,
+            width: selected ? 2.5 : 1,
+          ),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: preset.gradientColors,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: <Widget>[
+            if (preset.hasDoodle)
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _DoodleWallpaperPainter(
+                    color: Colors.white.withValues(alpha: 0.14),
+                  ),
+                ),
+              ),
+            if (showMiniBubbles)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 22, 8, 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 58,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        width: 64,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: preset.bubbleColor,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 48,
+                        height: 15,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (preset.isLive)
+              Positioned(
+                top: 7,
+                right: 7,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.motion_photos_on_rounded,
+                        size: 11,
+                        color: Colors.white,
+                      ),
+                      SizedBox(width: 2),
+                      Text(
+                        'Live',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (selected)
+              Positioned(
+                top: 7,
+                left: 7,
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: c.accent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    size: 13,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                color: Colors.black.withValues(alpha: 0.42),
+                child: Text(
+                  preset.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBubbleGrid(CalyxColors c, int currentBubble) {
+    return GridView.builder(
+      padding: const EdgeInsets.all(20),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 18,
+        crossAxisSpacing: 18,
+      ),
+      itemCount: _bubbleColorSwatches.length,
+      itemBuilder: (_, int i) {
+        final int col = _bubbleColorSwatches[i];
+        final bool selected = currentBubble == col;
+        return GestureDetector(
+          onTap: () =>
+              widget.store.setConversationTheme(widget.conversationId, col),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Color(col),
+              shape: BoxShape.circle,
+              border: selected
+                  ? Border.all(color: Colors.white, width: 3)
+                  : Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      width: 1,
+                    ),
+              boxShadow: selected
+                  ? <BoxShadow>[
+                      BoxShadow(
+                        color: Color(col).withValues(alpha: 0.55),
+                        blurRadius: 10,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: selected
+                ? const Icon(Icons.check_rounded, color: Colors.white, size: 28)
+                : null,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSolidColorsGrid(CalyxColors c, String currentWp) {
+    return GridView.builder(
+      padding: const EdgeInsets.all(14),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.72,
+      ),
+      itemCount: _solidWallpaperSwatches.length,
+      itemBuilder: (_, int i) {
+        final int col = _solidWallpaperSwatches[i];
+        final String wpKey = 'color:$col';
+        final bool selected = currentWp == wpKey;
+        return GestureDetector(
+          onTap: () => widget.store.setConversationWallpaper(
+            widget.conversationId,
+            wpKey,
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Color(col),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected
+                    ? c.accent
+                    : Colors.black.withValues(alpha: 0.1),
+                width: selected ? 3 : 1,
+              ),
+            ),
+            child: selected
+                ? Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: c.accent,
+                        child: const Icon(
+                          Icons.check_rounded,
+                          size: 15,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ChatThemePreset {
+  const _ChatThemePreset({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.gradientColors,
+    required this.bubbleColor,
+    this.isLive = false,
+    this.hasDoodle = false,
+  });
+
+  final String id;
+  final String category;
+  final String title;
+  final List<Color> gradientColors;
+  final Color bubbleColor;
+  final bool isLive;
+  final bool hasDoodle;
+}
+
+const List<_ChatThemePreset> _chatThemePresets = <_ChatThemePreset>[
+  // Featured
+  _ChatThemePreset(
+    id: 'default',
+    category: 'Featured',
+    title: 'Calyx Classic',
+    gradientColors: <Color>[Color(0xFF0A1412), Color(0xFF102420)],
+    bubbleColor: Color(0xFF0E7C5B),
+  ),
+  _ChatThemePreset(
+    id: 'feat_obsidian',
+    category: 'Featured',
+    title: 'Obsidian Night',
+    gradientColors: <Color>[Color(0xFF0A141E), Color(0xFF16283D)],
+    bubbleColor: Color(0xFF1E6091),
+  ),
+  _ChatThemePreset(
+    id: 'feat_sunset',
+    category: 'Featured',
+    title: 'Sunset Coral',
+    gradientColors: <Color>[
+      Color(0xFF2D142C),
+      Color(0xFF510A32),
+      Color(0xFF801336),
+    ],
+    bubbleColor: Color(0xFFE11D48),
+  ),
+  _ChatThemePreset(
+    id: 'feat_royal',
+    category: 'Featured',
+    title: 'Royal Violet',
+    gradientColors: <Color>[Color(0xFF1A1033), Color(0xFF3B1C6E)],
+    bubbleColor: Color(0xFF7C3AED),
+  ),
+  _ChatThemePreset(
+    id: 'mint',
+    category: 'Featured',
+    title: 'Emerald Mint',
+    gradientColors: <Color>[Color(0xFF09231B), Color(0xFF134E4A)],
+    bubbleColor: Color(0xFF10B981),
+  ),
+
+  // Nature
+  _ChatThemePreset(
+    id: 'nature_canyon',
+    category: 'Nature',
+    title: 'Red Canyon',
+    gradientColors: <Color>[
+      Color(0xFF431407),
+      Color(0xFF9A3412),
+      Color(0xFFC2410C),
+    ],
+    bubbleColor: Color(0xFFD97706),
+  ),
+  _ChatThemePreset(
+    id: 'nature_forest',
+    category: 'Nature',
+    title: 'Pine Forest',
+    gradientColors: <Color>[Color(0xFF052E16), Color(0xFF14532D)],
+    bubbleColor: Color(0xFF16A34A),
+  ),
+  _ChatThemePreset(
+    id: 'nature_ocean',
+    category: 'Nature',
+    title: 'Deep Ocean',
+    gradientColors: <Color>[Color(0xFF082F49), Color(0xFF0369A1)],
+    bubbleColor: Color(0xFF0EA5E9),
+  ),
+  _ChatThemePreset(
+    id: 'nature_lavender',
+    category: 'Nature',
+    title: 'Lavender Mist',
+    gradientColors: <Color>[Color(0xFF2E1065), Color(0xFF6D28D9)],
+    bubbleColor: Color(0xFF8B5CF6),
+  ),
+  _ChatThemePreset(
+    id: 'sand',
+    category: 'Nature',
+    title: 'Desert Sand',
+    gradientColors: <Color>[Color(0xFFEDE2D0), Color(0xFFDCCAB0)],
+    bubbleColor: Color(0xFFB45309),
+  ),
+
+  // Live
+  _ChatThemePreset(
+    id: 'live_aurora',
+    category: 'Live',
+    title: 'Aurora',
+    gradientColors: <Color>[
+      Color(0xFF042F2E),
+      Color(0xFF0F766E),
+      Color(0xFF10B981),
+    ],
+    bubbleColor: Color(0xFF059669),
+    isLive: true,
+  ),
+  _ChatThemePreset(
+    id: 'live_nebula',
+    category: 'Live',
+    title: 'Nebula',
+    gradientColors: <Color>[
+      Color(0xFF1E1B4B),
+      Color(0xFF701A75),
+      Color(0xFFBE185D),
+    ],
+    bubbleColor: Color(0xFFEC4899),
+    isLive: true,
+  ),
+  _ChatThemePreset(
+    id: 'live_biolum',
+    category: 'Live',
+    title: 'Bioluminescent',
+    gradientColors: <Color>[
+      Color(0xFF020617),
+      Color(0xFF0F172A),
+      Color(0xFF0284C7),
+    ],
+    bubbleColor: Color(0xFF0284C7),
+    isLive: true,
+  ),
+  _ChatThemePreset(
+    id: 'live_solar',
+    category: 'Live',
+    title: 'Solar Flare',
+    gradientColors: <Color>[
+      Color(0xFF450A0A),
+      Color(0xFF991B1B),
+      Color(0xFFF59E0B),
+    ],
+    bubbleColor: Color(0xFFEA580C),
+    isLive: true,
+  ),
+
+  // Minimal
+  _ChatThemePreset(
+    id: 'midnight',
+    category: 'Minimal',
+    title: 'Midnight',
+    gradientColors: <Color>[Color(0xFF0A141E), Color(0xFF0F1B29)],
+    bubbleColor: Color(0xFF1E6091),
+  ),
+  _ChatThemePreset(
+    id: 'min_slate',
+    category: 'Minimal',
+    title: 'Slate',
+    gradientColors: <Color>[Color(0xFF0F172A), Color(0xFF1E293B)],
+    bubbleColor: Color(0xFF334155),
+  ),
+  _ChatThemePreset(
+    id: 'min_charcoal',
+    category: 'Minimal',
+    title: 'Charcoal',
+    gradientColors: <Color>[Color(0xFF18181B), Color(0xFF27272A)],
+    bubbleColor: Color(0xFF52525B),
+  ),
+  _ChatThemePreset(
+    id: 'min_cream',
+    category: 'Minimal',
+    title: 'Warm Cream',
+    gradientColors: <Color>[Color(0xFFFAF8F5), Color(0xFFEFE9DC)],
+    bubbleColor: Color(0xFF0E7C5B),
+  ),
+
+  // Doodle
+  _ChatThemePreset(
+    id: 'doodle_classic',
+    category: 'Doodle',
+    title: 'Classic Doodle',
+    gradientColors: <Color>[Color(0xFF0B141A), Color(0xFF111B21)],
+    bubbleColor: Color(0xFF005C4B),
+    hasDoodle: true,
+  ),
+  _ChatThemePreset(
+    id: 'doodle_sky',
+    category: 'Doodle',
+    title: 'Sky Doodle',
+    gradientColors: <Color>[Color(0xFF0C4A6E), Color(0xFF075985)],
+    bubbleColor: Color(0xFF0284C7),
+    hasDoodle: true,
+  ),
+  _ChatThemePreset(
+    id: 'doodle_rose',
+    category: 'Doodle',
+    title: 'Rose Doodle',
+    gradientColors: <Color>[Color(0xFF4C0519), Color(0xFF881337)],
+    bubbleColor: Color(0xFFE11D48),
+    hasDoodle: true,
+  ),
+  _ChatThemePreset(
+    id: 'doodle_violet',
+    category: 'Doodle',
+    title: 'Violet Doodle',
+    gradientColors: <Color>[Color(0xFF2E1065), Color(0xFF4C1D95)],
+    bubbleColor: Color(0xFF7C3AED),
+    hasDoodle: true,
+  ),
+
+  // Collaborations
+  _ChatThemePreset(
+    id: 'collab_calyx_gold',
+    category: 'Collaborations',
+    title: 'Calyx Gold',
+    gradientColors: <Color>[
+      Color(0xFF0A1412),
+      Color(0xFF133A2E),
+      Color(0xFF7C6218),
+    ],
+    bubbleColor: Color(0xFF0E7C5B),
+  ),
+  _ChatThemePreset(
+    id: 'collab_cyber',
+    category: 'Collaborations',
+    title: 'Cyber Neon',
+    gradientColors: <Color>[
+      Color(0xFF090D16),
+      Color(0xFF1E1B4B),
+      Color(0xFF0E7490),
+    ],
+    bubbleColor: Color(0xFF06B6D4),
+  ),
+  _ChatThemePreset(
+    id: 'collab_botanical',
+    category: 'Collaborations',
+    title: 'Botanical Art',
+    gradientColors: <Color>[Color(0xFF14281D), Color(0xFF355834)],
+    bubbleColor: Color(0xFF15803D),
+  ),
+  _ChatThemePreset(
+    id: 'collab_terracotta',
+    category: 'Collaborations',
+    title: 'Terracotta',
+    gradientColors: <Color>[Color(0xFF3E1F14), Color(0xFF7C3A22)],
+    bubbleColor: Color(0xFFC2410C),
+  ),
+];
+
+const List<int> _bubbleColorSwatches = <int>[
+  0xFF0E7C5B,
+  0xFF059669,
+  0xFF10B981,
+  0xFF16A34A,
+  0xFF1E6091,
+  0xFF0284C7,
+  0xFF0EA5E9,
+  0xFF06B6D4,
+  0xFF2563EB,
+  0xFF4F46E5,
+  0xFF6B21A8,
+  0xFF7C3AED,
+  0xFF9333EA,
+  0xFFC026D3,
+  0xFFDB2777,
+  0xFFE11D48,
+  0xFFDC2626,
+  0xFFEA580C,
+  0xFFD97706,
+  0xFFB45309,
+  0xFFCA8A04,
+  0xFF65A30D,
+  0xFF0D9488,
+  0xFF0F766E,
+  0xFF334155,
+  0xFF475569,
+  0xFF52525B,
+  0xFF71717A,
+  0xFF831843,
+  0xFF701A75,
+  0xFF1E3A8A,
+  0xFF064E3B,
+];
+
+const List<int> _solidWallpaperSwatches = <int>[
+  0xFF9AD9E2,
+  0xFF84CEC5,
+  0xFF0FC78E,
+  0xFFC2DFEC,
+  0xFF00D6CE,
+  0xFF00B8E6,
+  0xFFCED8F5,
+  0xFFC6D5DF,
+  0xFFC9DFD0,
+  0xFFD9DFBE,
+  0xFFEBE4B8,
+  0xFFEED3B0,
+  0xFFEAB2B8,
+  0xFFF27D7B,
+  0xFFF64B77,
+  0xFFCB2B65,
+  0xFFF49567,
+  0xFF7E7581,
+  0xFF14A89D,
+  0xFF00B5E2,
+  0xFF0D71D6,
+  0xFF5C8FA8,
+  0xFF132D3B,
+  0xFF382C5C,
+];
+
+_ChatThemePreset? _findThemePreset(String wpId) {
+  for (final _ChatThemePreset p in _chatThemePresets) {
+    if (p.id == wpId) return p;
+  }
+  return null;
+}
+
+BoxDecoration _buildWallpaperDecoration(
+  String wpId,
+  CalyxColors c,
+  bool isDark,
+) {
+  if (wpId.startsWith('url:')) {
+    final String url = wpId.substring(4);
+    if (url.isNotEmpty) {
+      return BoxDecoration(
+        color: c.canvas,
+        image: DecorationImage(
+          image: NetworkImage(url),
+          fit: BoxFit.cover,
+          colorFilter: ColorFilter.mode(
+            Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
+            BlendMode.darken,
+          ),
+        ),
+      );
+    }
+  }
+  if (wpId.startsWith('color:')) {
+    final int? val = int.tryParse(wpId.substring(6));
+    if (val != null) {
+      return BoxDecoration(color: Color(val));
+    }
+  }
+  if (wpId == 'default' || wpId.isEmpty) {
+    return BoxDecoration(color: c.canvas);
+  }
+  final _ChatThemePreset? preset = _findThemePreset(wpId);
+  if (preset != null) {
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: preset.gradientColors,
+      ),
+    );
+  }
+  return BoxDecoration(color: c.canvas);
+}
+
+class _DoodleWallpaperPainter extends CustomPainter {
+  const _DoodleWallpaperPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    const double step = 56;
+    int idx = 0;
+    for (double y = 18; y < size.height; y += step) {
+      for (double x = 18; x < size.width; x += step) {
+        final int kind = idx % 4;
+        if (kind == 0) {
+          canvas.drawCircle(Offset(x, y), 8, p);
+        } else if (kind == 1) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(center: Offset(x, y), width: 16, height: 12),
+              const Radius.circular(4),
+            ),
+            p,
+          );
+        } else if (kind == 2) {
+          final Path tri = Path()
+            ..moveTo(x, y - 8)
+            ..lineTo(x + 8, y + 7)
+            ..lineTo(x - 8, y + 7)
+            ..close();
+          canvas.drawPath(tri, p);
+        } else {
+          canvas.drawLine(Offset(x - 7, y - 7), Offset(x + 7, y + 7), p);
+          canvas.drawLine(Offset(x + 7, y - 7), Offset(x - 7, y + 7), p);
+        }
+        idx++;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DoodleWallpaperPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

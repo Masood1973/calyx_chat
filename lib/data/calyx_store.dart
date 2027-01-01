@@ -95,6 +95,9 @@ class CalyxStore extends ChangeNotifier {
   String? get authToken => _authToken;
   UserAccount? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null && _authToken != null;
+  String get currentUserAvatar => _currentUser != null
+      ? _resolveAvatarFor(_currentUser!)
+      : 'assets/avatars/you.jpg';
   Timer? _incomingRingTimer;
 
   IncomingCall? get incomingCall => _incomingCall;
@@ -797,11 +800,12 @@ class CalyxStore extends ChangeNotifier {
       },
       onLiveRoomCameraRequest:
           (String roomId, String targetUserId, String hostName) {
-        if (_activeLiveRoomId == roomId && _currentUser?.id == targetUserId) {
-          _pendingCameraRequestHost = hostName;
-          notifyListeners();
-        }
-      },
+            if (_activeLiveRoomId == roomId &&
+                _currentUser?.id == targetUserId) {
+              _pendingCameraRequestHost = hostName;
+              notifyListeners();
+            }
+          },
       onUserUpdated: (UserAccount u) {
         if (u.id == _currentUser?.id) {
           _currentUser = u;
@@ -868,17 +872,16 @@ class CalyxStore extends ChangeNotifier {
               .firstOrNull;
           final String peerName =
               (signal['peerName'] as String?)?.isNotEmpty == true
-                  ? signal['peerName'] as String
-                  : (existing?.name ?? 'Calyx User');
+              ? signal['peerName'] as String
+              : (existing?.name ?? 'Calyx User');
           final String peerHandle =
               (signal['peerHandle'] as String?)?.isNotEmpty == true
-                  ? signal['peerHandle'] as String
-                  : (existing?.handle ?? '@calyx.user');
+              ? signal['peerHandle'] as String
+              : (existing?.handle ?? '@calyx.user');
           final String peerAvatar =
               (signal['peerAvatar'] as String?)?.isNotEmpty == true
-                  ? signal['peerAvatar'] as String
-                  : (existing?.avatarAsset ??
-                      'assets/branding/app_icon_light.png');
+              ? signal['peerAvatar'] as String
+              : (existing?.avatarAsset ?? 'assets/branding/app_icon_light.png');
           final Contact peer = Contact(
             id: peerId,
             name: peerName,
@@ -1940,14 +1943,19 @@ class CalyxStore extends ChangeNotifier {
     if (_activeLiveRoomId != null &&
         (current == null ||
             (myId != null && current.blockedIds.contains(myId)))) {
-      if (current != null && myId != null && current.blockedIds.contains(myId)) {
-        _liveBlockedMessage = 'You were blocked from this live room by the host.';
+      if (current != null &&
+          myId != null &&
+          current.blockedIds.contains(myId)) {
+        _liveBlockedMessage =
+            'You were blocked from this live room by the host.';
       }
       _activeLiveRoomId = null;
       _isLiveMinimized = false;
       _loungeAudio?.leave();
       _loungeAudio = null;
-    } else if (_activeLiveRoomId != null && _loungeAudio != null && current != null) {
+    } else if (_activeLiveRoomId != null &&
+        _loungeAudio != null &&
+        current != null) {
       final List<String> speakerIds = current.seats
           .where((LiveSeat s) => s.user != null)
           .map((LiveSeat s) => s.user!.id)
@@ -2266,16 +2274,16 @@ class CalyxStore extends ChangeNotifier {
     final String? token = _authToken;
     if (token == null) return false;
     try {
-      final WalletRechargeRequest created =
-          await _chatService.submitRechargeRequest(
-        token,
-        coins: coins,
-        bonus: bonus,
-        currency: currency,
-        localPrice: localPrice,
-        paymentMethod: paymentMethod,
-        reference: reference,
-      );
+      final WalletRechargeRequest created = await _chatService
+          .submitRechargeRequest(
+            token,
+            coins: coins,
+            bonus: bonus,
+            currency: currency,
+            localPrice: localPrice,
+            paymentMethod: paymentMethod,
+            reference: reference,
+          );
       _walletRequests = <WalletRechargeRequest>[created, ..._walletRequests];
       notifyListeners();
       return true;
@@ -2288,8 +2296,10 @@ class CalyxStore extends ChangeNotifier {
     final String? token = _authToken;
     if (token == null) return false;
     try {
-      final UserAccount updated =
-          await _chatService.approveWalletRequest(token, requestId);
+      final UserAccount updated = await _chatService.approveWalletRequest(
+        token,
+        requestId,
+      );
       if (updated.id == _currentUser?.id) {
         _currentUser = updated;
       }
@@ -2464,8 +2474,10 @@ class CalyxStore extends ChangeNotifier {
     final String? token = _authToken;
     if (token == null) return;
     try {
-      final LiveShortVideo updated =
-          await _chatService.toggleLiveVideoLike(token, videoId);
+      final LiveShortVideo updated = await _chatService.toggleLiveVideoLike(
+        token,
+        videoId,
+      );
       _liveVideos = _liveVideos
           .map((LiveShortVideo v) => v.id == videoId ? updated : v)
           .toList();
@@ -2477,8 +2489,10 @@ class CalyxStore extends ChangeNotifier {
     final String? token = _authToken;
     if (token == null) return;
     try {
-      final LiveShortVideo updated =
-          await _chatService.recordLiveVideoView(token, videoId);
+      final LiveShortVideo updated = await _chatService.recordLiveVideoView(
+        token,
+        videoId,
+      );
       _liveVideos = _liveVideos
           .map((LiveShortVideo v) => v.id == videoId ? updated : v)
           .toList();
@@ -3233,7 +3247,9 @@ class CalyxStore extends ChangeNotifier {
           mediaCount++;
           recent.add(
             RecentDataUsageItem(
-              title: msg.fileName ?? (msg.type == MessageType.video ? 'Video clip' : 'Photo'),
+              title:
+                  msg.fileName ??
+                  (msg.type == MessageType.video ? 'Video clip' : 'Photo'),
               subtitle: '${conv.contact.name} · ${msg.timestamp}',
               sizeBytes: sz,
               category: 'Media',
@@ -3354,4 +3370,3 @@ class AppStorageStats {
   final int messageCount;
   final List<RecentDataUsageItem> recentItems;
 }
-
