@@ -687,6 +687,9 @@ Future<void> _handleRequest(
     }
     final File uploadFile = File('server/data/uploads/$fileName');
     if (!uploadFile.existsSync()) {
+      await _restoreUploadFromFirestore(fileName, uploadFile);
+    }
+    if (!uploadFile.existsSync()) {
       await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
         'error': 'File not found',
       });
@@ -694,6 +697,7 @@ Future<void> _handleRequest(
     }
     request.response.statusCode = HttpStatus.ok;
     request.response.headers.contentType = _contentTypeFor(fileName);
+    request.response.headers.set('Cache-Control', 'public, max-age=31536000');
     final bool isDownload = request.uri.queryParameters['download'] == '1';
     if (isDownload) {
       final String requestedName = (request.uri.queryParameters['name'] ?? '')
@@ -809,8 +813,9 @@ Future<void> _handleRequest(
     if (method == 'POST' && path == '/api/live/rooms') {
       final Map<String, dynamic>? body = await _readJsonBody(request);
       final String title = (body?['title'] as String? ?? '').trim();
-      final String mode =
-          (body?['mode'] as String? ?? 'voice') == 'video' ? 'video' : 'voice';
+      final String mode = (body?['mode'] as String? ?? 'voice') == 'video'
+          ? 'video'
+          : 'voice';
       final String layout = (body?['layout'] as String? ?? 'nine_seat').trim();
       final Map<String, dynamic> room = storage.createLiveRoom(
         hostId: myId,
@@ -836,14 +841,19 @@ Future<void> _handleRequest(
     if (liveMatch != null) {
       final String roomId = Uri.decodeComponent(liveMatch.group(1)!);
       final String action = liveMatch.group(2)!;
-      final Map<String, dynamic>? body =
-          method == 'GET' ? null : await _readJsonBody(request);
+      final Map<String, dynamic>? body = method == 'GET'
+          ? null
+          : await _readJsonBody(request);
 
       if (action == 'join' && method == 'POST') {
         if (storage.isBlockedFromLiveRoom(roomId, myId)) {
-          await _sendJson(request.response, HttpStatus.forbidden, <String, dynamic>{
-            'error': 'You have been blocked from this live room by the host',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.forbidden,
+            <String, dynamic>{
+              'error': 'You have been blocked from this live room by the host',
+            },
+          );
           return;
         }
         final bool asSpeaker = body?['asSpeaker'] == true;
@@ -853,9 +863,11 @@ Future<void> _handleRequest(
           asSpeaker: asSpeaker,
         );
         if (room == null) {
-          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
-            'error': 'Live room not found',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Live room not found'},
+          );
           return;
         }
         wsHub.broadcast(<String, dynamic>{
@@ -885,11 +897,16 @@ Future<void> _handleRequest(
         final String seatAction = (body?['action'] as String? ?? 'take').trim();
         final String? targetUserId = body?['targetUserId'] as String?;
         if (seatAction == 'request_camera' && targetUserId != null) {
-          final Map<String, dynamic>? room = storage.getLiveRoomIfHost(roomId, myId);
+          final Map<String, dynamic>? room = storage.getLiveRoomIfHost(
+            roomId,
+            myId,
+          );
           if (room == null) {
-            await _sendJson(request.response, HttpStatus.forbidden, <String, dynamic>{
-              'error': 'Only host can request guest camera',
-            });
+            await _sendJson(
+              request.response,
+              HttpStatus.forbidden,
+              <String, dynamic>{'error': 'Only host can request guest camera'},
+            );
             return;
           }
           wsHub.broadcast(<String, dynamic>{
@@ -911,9 +928,11 @@ Future<void> _handleRequest(
           targetUserId: targetUserId,
         );
         if (room == null) {
-          await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
-            'error': 'Unable to update seat',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.badRequest,
+            <String, dynamic>{'error': 'Unable to update seat'},
+          );
           return;
         }
         wsHub.broadcast(<String, dynamic>{
@@ -927,7 +946,8 @@ Future<void> _handleRequest(
       }
 
       if (action == 'hand' && method == 'POST') {
-        final String handAction = (body?['action'] as String? ?? 'raise').trim();
+        final String handAction = (body?['action'] as String? ?? 'raise')
+            .trim();
         final String? targetUserId = body?['targetUserId'] as String?;
         final Map<String, dynamic>? room = storage.updateLiveRoomHand(
           roomId: roomId,
@@ -936,9 +956,11 @@ Future<void> _handleRequest(
           targetUserId: targetUserId,
         );
         if (room == null) {
-          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
-            'error': 'Live room not found',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Live room not found'},
+          );
           return;
         }
         wsHub.broadcast(<String, dynamic>{
@@ -965,9 +987,11 @@ Future<void> _handleRequest(
           goals: body?['goals'] as List<dynamic>?,
         );
         if (room == null) {
-          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
-            'error': 'Live room not found',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Live room not found'},
+          );
           return;
         }
         wsHub.broadcast(<String, dynamic>{
@@ -983,9 +1007,11 @@ Future<void> _handleRequest(
       if (action == 'chat' && method == 'POST') {
         final String text = (body?['text'] as String? ?? '').trim();
         if (text.isEmpty) {
-          await _sendJson(request.response, HttpStatus.badRequest, <String, dynamic>{
-            'error': 'Message text required',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.badRequest,
+            <String, dynamic>{'error': 'Message text required'},
+          );
           return;
         }
         final Map<String, dynamic>? msg = storage.addLiveRoomMessage(
@@ -994,9 +1020,11 @@ Future<void> _handleRequest(
           text: text,
         );
         if (msg == null) {
-          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
-            'error': 'Live room not found',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Live room not found'},
+          );
           return;
         }
         wsHub.broadcast(<String, dynamic>{
@@ -1011,14 +1039,16 @@ Future<void> _handleRequest(
       }
 
       if (action == 'gift' && method == 'POST') {
-        final String giftName = (body?['giftName'] as String? ?? 'Calyx Lotus').trim();
+        final String giftName = (body?['giftName'] as String? ?? 'Calyx Lotus')
+            .trim();
         final String emoji = (body?['emoji'] as String? ?? '🪷').trim();
         final int points = (body?['points'] as num?)?.toInt() ?? 10;
         final String side = (body?['side'] as String? ?? 'left') == 'right'
             ? 'right'
             : 'left';
         final String? recipientId = (body?['recipientId'] as String?)?.trim();
-        final String? recipientName = (body?['recipientName'] as String?)?.trim();
+        final String? recipientName = (body?['recipientName'] as String?)
+            ?.trim();
         final Map<String, dynamic>? result = storage.sendLiveRoomGift(
           roomId: roomId,
           senderId: myId,
@@ -1030,9 +1060,11 @@ Future<void> _handleRequest(
           recipientName: recipientName,
         );
         if (result == null) {
-          await _sendJson(request.response, HttpStatus.notFound, <String, dynamic>{
-            'error': 'Live room not found',
-          });
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Live room not found'},
+          );
           return;
         }
         wsHub.broadcast(<String, dynamic>{
@@ -1105,7 +1137,9 @@ Future<void> _handleRequest(
         await _sendJson(
           request.response,
           HttpStatus.badRequest,
-          <String, dynamic>{'error': 'Valid Gmail and phone number are required'},
+          <String, dynamic>{
+            'error': 'Valid Gmail and phone number are required',
+          },
         );
         return;
       }
@@ -1242,15 +1276,16 @@ Future<void> _handleRequest(
           request.response,
           HttpStatus.forbidden,
           <String, dynamic>{
-            'error': 'Direct top-up is disabled. Please submit a recharge request.',
+            'error':
+                'Direct top-up is disabled. Please submit a recharge request.',
           },
         );
         return;
       }
       final Map<String, dynamic>? body = await _readJsonBody(request);
       final int amount = (body?['amount'] as num?)?.toInt() ?? 0;
-      final String targetUserId =
-          (body?['targetUserId'] as String? ?? myId).trim();
+      final String targetUserId = (body?['targetUserId'] as String? ?? myId)
+          .trim();
       if (amount <= 0 || amount > 100000) {
         await _sendJson(
           request.response,
@@ -1259,8 +1294,10 @@ Future<void> _handleRequest(
         );
         return;
       }
-      final Map<String, dynamic>? updated =
-          storage.topUpUserCoins(targetUserId, amount);
+      final Map<String, dynamic>? updated = storage.topUpUserCoins(
+        targetUserId,
+        amount,
+      );
       if (updated == null) {
         await _sendJson(
           request.response,
@@ -1282,10 +1319,10 @@ Future<void> _handleRequest(
       final int coins = (body?['coins'] as num?)?.toInt() ?? 0;
       final int bonus = (body?['bonus'] as num?)?.toInt() ?? 0;
       final String currency = (body?['currency'] as String? ?? 'USD').trim();
-      final String localPrice =
-          (body?['localPrice'] as String? ?? '\$0.00').trim();
-      final String paymentMethod =
-          (body?['paymentMethod'] as String? ?? 'Card').trim();
+      final String localPrice = (body?['localPrice'] as String? ?? '\$0.00')
+          .trim();
+      final String paymentMethod = (body?['paymentMethod'] as String? ?? 'Card')
+          .trim();
       final String reference = (body?['reference'] as String? ?? '').trim();
       if (coins <= 0 || coins > 500000 || reference.isEmpty) {
         await _sendJson(
@@ -1340,8 +1377,8 @@ Future<void> _handleRequest(
       final String reqId = Uri.decodeComponent(walletReqMatch.group(1)!);
       final String action = walletReqMatch.group(2)!;
       if (action == 'approve') {
-        final Map<String, dynamic>? result =
-            storage.approveWalletRechargeRequest(reqId);
+        final Map<String, dynamic>? result = storage
+            .approveWalletRechargeRequest(reqId);
         if (result == null) {
           await _sendJson(
             request.response,
@@ -1350,8 +1387,9 @@ Future<void> _handleRequest(
           );
           return;
         }
-        final Map<String, dynamic> pub =
-            _publicUser(result['user'] as Map<String, dynamic>);
+        final Map<String, dynamic> pub = _publicUser(
+          result['user'] as Map<String, dynamic>,
+        );
         wsHub.broadcast(<String, dynamic>{'type': 'user_updated', 'user': pub});
         await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
           'request': result['request'],
@@ -1359,8 +1397,8 @@ Future<void> _handleRequest(
         });
         return;
       } else {
-        final Map<String, dynamic>? updated =
-            storage.rejectWalletRechargeRequest(reqId);
+        final Map<String, dynamic>? updated = storage
+            .rejectWalletRechargeRequest(reqId);
         if (updated == null) {
           await _sendJson(
             request.response,
@@ -1678,6 +1716,7 @@ Future<void> _handleRequest(
       final String storedName = '${_randomHex(6)}_$safeName';
       final File outFile = File('${uploadDir.path}/$storedName');
       outFile.writeAsBytesSync(bytes);
+      _persistUploadToFirestore(storedName, mimeType, dataBase64);
 
       final String lower = rawName.toLowerCase();
       final String kind;
@@ -1722,8 +1761,7 @@ Future<void> _handleRequest(
       final String? mimeType = body?['mimeType'] as String?;
       final String? voiceDuration = body?['voiceDuration'] as String?;
       final bool isViewOnce = body?['isViewOnce'] == true;
-      final Map<String, dynamic>? meta =
-          body?['meta'] is Map<String, dynamic>
+      final Map<String, dynamic>? meta = body?['meta'] is Map<String, dynamic>
           ? Map<String, dynamic>.from(body!['meta'] as Map<String, dynamic>)
           : null;
 
@@ -2006,11 +2044,56 @@ String _formatFileSize(int bytes) {
 }
 
 const List<int> _kLevelThresholds = <int>[
-  1, 8, 18, 34, 56, 90, 140, 220, 340, 530,
-  820, 1260, 1920, 2840, 4340, 6420, 9280, 13500, 19400, 27800,
-  39600, 54600, 75800, 105000, 144000, 196000, 265000, 357000, 478000, 637000,
-  845000, 1120000, 1470000, 1920000, 2500000, 3230000, 4180000, 5430000, 6890000, 8780000,
-  11200000, 14100000, 17500000, 22300000, 30000000, 37500000, 47500000, 60000000, 75000000, 97500000,
+  1,
+  8,
+  18,
+  34,
+  56,
+  90,
+  140,
+  220,
+  340,
+  530,
+  820,
+  1260,
+  1920,
+  2840,
+  4340,
+  6420,
+  9280,
+  13500,
+  19400,
+  27800,
+  39600,
+  54600,
+  75800,
+  105000,
+  144000,
+  196000,
+  265000,
+  357000,
+  478000,
+  637000,
+  845000,
+  1120000,
+  1470000,
+  1920000,
+  2500000,
+  3230000,
+  4180000,
+  5430000,
+  6890000,
+  8780000,
+  11200000,
+  14100000,
+  17500000,
+  22300000,
+  30000000,
+  37500000,
+  47500000,
+  60000000,
+  75000000,
+  97500000,
 ];
 
 int _levelFromXp(int xp) {
@@ -2345,8 +2428,8 @@ class _AuthStorage {
   }
 
   Map<String, dynamic> _serializeLiveRoom(Map<String, dynamic> room) {
-    final List<Map<String, dynamic>> rawSeats =
-        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final List<Map<String, dynamic>> rawSeats = (room['seats'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
     final List<Map<String, dynamic>> seats = <Map<String, dynamic>>[];
     for (final Map<String, dynamic> s in rawSeats) {
       final String? uid = s['userId'] as String?;
@@ -2361,16 +2444,16 @@ class _AuthStorage {
       });
     }
 
-    final List<String> listenerIds =
-        (room['listenerIds'] as List<dynamic>).cast<String>();
+    final List<String> listenerIds = (room['listenerIds'] as List<dynamic>)
+        .cast<String>();
     final List<Map<String, dynamic>> listeners = <Map<String, dynamic>>[];
     for (final String uid in listenerIds) {
       final Map<String, dynamic>? u = findUserById(uid);
       if (u != null) listeners.add(_publicUser(u));
     }
 
-    final List<String> handIds =
-        (room['handRaisedIds'] as List<dynamic>).cast<String>();
+    final List<String> handIds = (room['handRaisedIds'] as List<dynamic>)
+        .cast<String>();
     final List<Map<String, dynamic>> handRaised = <Map<String, dynamic>>[];
     for (final String uid in handIds) {
       final Map<String, dynamic>? u = findUserById(uid);
@@ -2385,8 +2468,9 @@ class _AuthStorage {
       if (u != null) blockedUsers.add(_publicUser(u));
     }
 
-    final Map<String, dynamic>? host =
-        findUserById(room['hostId'] as String? ?? '');
+    final Map<String, dynamic>? host = findUserById(
+      room['hostId'] as String? ?? '',
+    );
 
     return <String, dynamic>{
       'id': room['id'],
@@ -2448,16 +2532,17 @@ class _AuthStorage {
   }) {
     final Map<String, dynamic>? host = findUserById(hostId);
     final String roomId = 'live_${DateTime.now().millisecondsSinceEpoch}';
-    final List<Map<String, dynamic>> seats = List<Map<String, dynamic>>.generate(
-      10,
-      (int i) => <String, dynamic>{
-        'index': i,
-        'userId': i == 0 ? hostId : null,
-        'locked': false,
-        'muted': false,
-        'videoOn': i == 0 && mode == 'video',
-      },
-    );
+    final List<Map<String, dynamic>> seats =
+        List<Map<String, dynamic>>.generate(
+          10,
+          (int i) => <String, dynamic>{
+            'index': i,
+            'userId': i == 0 ? hostId : null,
+            'locked': false,
+            'muted': false,
+            'videoOn': i == 0 && mode == 'video',
+          },
+        );
     final Map<String, dynamic> room = <String, dynamic>{
       'id': roomId,
       'title': title,
@@ -2480,7 +2565,9 @@ class _AuthStorage {
         'leftScore': 0,
         'rightScore': 0,
         'endsAtMs': layout == 'pk'
-            ? DateTime.now().add(const Duration(minutes: 3)).millisecondsSinceEpoch
+            ? DateTime.now()
+                  .add(const Duration(minutes: 3))
+                  .millisecondsSinceEpoch
             : 0,
       },
       'messages': <Map<String, dynamic>>[
@@ -2507,17 +2594,21 @@ class _AuthStorage {
     final List<String> blocked =
         (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
     if (blocked.contains(userId)) return null;
-    final List<Map<String, dynamic>> seats =
-        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
-    final List<String> listeners =
-        (room['listenerIds'] as List<dynamic>).cast<String>();
+    final List<Map<String, dynamic>> seats = (room['seats'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    final List<String> listeners = (room['listenerIds'] as List<dynamic>)
+        .cast<String>();
 
-    final bool alreadySeated = seats.any((Map<String, dynamic> s) => s['userId'] == userId);
+    final bool alreadySeated = seats.any(
+      (Map<String, dynamic> s) => s['userId'] == userId,
+    );
     if (!alreadySeated) {
       if (asSpeaker && room['hostId'] == userId) {
         final Map<String, dynamic>? openSeat = seats
-            .where((Map<String, dynamic> s) =>
-                s['userId'] == null && s['locked'] != true)
+            .where(
+              (Map<String, dynamic> s) =>
+                  s['userId'] == null && s['locked'] != true,
+            )
             .cast<Map<String, dynamic>?>()
             .firstWhere((_) => true, orElse: () => null);
         if (openSeat != null) {
@@ -2539,8 +2630,8 @@ class _AuthStorage {
     final Map<String, dynamic>? room = _findLiveRoom(roomId);
     if (room == null) return false;
     bool changed = false;
-    final List<Map<String, dynamic>> seats =
-        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final List<Map<String, dynamic>> seats = (room['seats'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
     for (final Map<String, dynamic> s in seats) {
       if (s['userId'] == userId) {
         s['userId'] = null;
@@ -2549,14 +2640,15 @@ class _AuthStorage {
         changed = true;
       }
     }
-    final List<String> listeners =
-        (room['listenerIds'] as List<dynamic>).cast<String>();
+    final List<String> listeners = (room['listenerIds'] as List<dynamic>)
+        .cast<String>();
     if (listeners.remove(userId)) changed = true;
-    final List<String> hands =
-        (room['handRaisedIds'] as List<dynamic>).cast<String>();
+    final List<String> hands = (room['handRaisedIds'] as List<dynamic>)
+        .cast<String>();
     if (hands.remove(userId)) changed = true;
 
-    final bool hasAnyMember = seats.any((Map<String, dynamic> s) => s['userId'] != null) ||
+    final bool hasAnyMember =
+        seats.any((Map<String, dynamic> s) => s['userId'] != null) ||
         listeners.isNotEmpty;
     if (!hasAnyMember) {
       _liveRooms.remove(room);
@@ -2583,8 +2675,9 @@ class _AuthStorage {
 
   bool leaveAllLiveRooms(String userId) {
     bool changed = false;
-    final List<String> ids =
-        _liveRooms.map((Map<String, dynamic> r) => r['id'] as String).toList();
+    final List<String> ids = _liveRooms
+        .map((Map<String, dynamic> r) => r['id'] as String)
+        .toList();
     for (final String rid in ids) {
       if (leaveLiveRoom(rid, userId)) changed = true;
     }
@@ -2605,15 +2698,18 @@ class _AuthStorage {
     room['blockedIds'] = blocked;
     if (blocked.contains(actorId)) return null;
 
-    final List<Map<String, dynamic>> seats =
-        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final List<Map<String, dynamic>> seats = (room['seats'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
     final bool isHost = room['hostId'] == actorId;
-    final List<String> listeners =
-        (room['listenerIds'] as List<dynamic>).cast<String>();
-    final List<String> hands =
-        (room['handRaisedIds'] as List<dynamic>).cast<String>();
+    final List<String> listeners = (room['listenerIds'] as List<dynamic>)
+        .cast<String>();
+    final List<String> hands = (room['handRaisedIds'] as List<dynamic>)
+        .cast<String>();
 
-    if (action == 'block' && isHost && targetUserId != null && targetUserId != actorId) {
+    if (action == 'block' &&
+        isHost &&
+        targetUserId != null &&
+        targetUserId != actorId) {
       for (final Map<String, dynamic> s in seats) {
         if (s['userId'] == targetUserId) {
           s['userId'] = null;
@@ -2730,12 +2826,12 @@ class _AuthStorage {
         (room['blockedIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
     if (blocked.contains(actorId)) return null;
 
-    final List<String> hands =
-        (room['handRaisedIds'] as List<dynamic>).cast<String>();
-    final List<String> listeners =
-        (room['listenerIds'] as List<dynamic>).cast<String>();
-    final List<Map<String, dynamic>> seats =
-        (room['seats'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final List<String> hands = (room['handRaisedIds'] as List<dynamic>)
+        .cast<String>();
+    final List<String> listeners = (room['listenerIds'] as List<dynamic>)
+        .cast<String>();
+    final List<Map<String, dynamic>> seats = (room['seats'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
 
     if (action == 'raise') {
       final bool alreadySeated = seats.any(
@@ -2756,8 +2852,10 @@ class _AuthStorage {
       );
       if (!alreadySeated) {
         final Map<String, dynamic>? openSeat = seats
-            .where((Map<String, dynamic> s) =>
-                s['userId'] == null && s['locked'] != true)
+            .where(
+              (Map<String, dynamic> s) =>
+                  s['userId'] == null && s['locked'] != true,
+            )
             .cast<Map<String, dynamic>?>()
             .firstWhere((_) => true, orElse: () => null);
         if (openSeat != null) {
@@ -2842,8 +2940,9 @@ class _AuthStorage {
     if (pkReset) {
       pk['leftScore'] = 0;
       pk['rightScore'] = 0;
-      pk['endsAtMs'] =
-          DateTime.now().add(const Duration(minutes: 3)).millisecondsSinceEpoch;
+      pk['endsAtMs'] = DateTime.now()
+          .add(const Duration(minutes: 3))
+          .millisecondsSinceEpoch;
     }
     if (goals != null) {
       final List<Map<String, dynamic>> nextGoals = <Map<String, dynamic>>[];
@@ -2851,8 +2950,14 @@ class _AuthStorage {
         if (g is Map<String, dynamic>) {
           final String gName = (g['giftName'] as String? ?? '').trim();
           final String gEmoji = (g['emoji'] as String? ?? '🌹').trim();
-          final int target = ((g['target'] as num?)?.toInt() ?? 10).clamp(1, 9999);
-          final int current = ((g['current'] as num?)?.toInt() ?? 0).clamp(0, 9999);
+          final int target = ((g['target'] as num?)?.toInt() ?? 10).clamp(
+            1,
+            9999,
+          );
+          final int current = ((g['current'] as num?)?.toInt() ?? 0).clamp(
+            0,
+            9999,
+          );
           if (gName.isNotEmpty) {
             nextGoals.add(<String, dynamic>{
               'giftName': gName,
@@ -2886,8 +2991,8 @@ class _AuthStorage {
       'text': text,
       'createdAt': DateTime.now().toIso8601String(),
     };
-    final List<Map<String, dynamic>> msgs =
-        (room['messages'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final List<Map<String, dynamic>> msgs = (room['messages'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
     msgs.add(msg);
     if (msgs.length > 50) {
       msgs.removeRange(0, msgs.length - 50);
@@ -3044,11 +3149,13 @@ class _AuthStorage {
   ) {
     final String uid = v['userId'] as String? ?? '';
     final Map<String, dynamic>? author = findUserById(uid);
-    final List<String> likedBy =
-        (v['likedBy'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
-    final String liveName = (author?['liveDisplayName'] as String? ?? '').trim();
+    final List<String> likedBy = (v['likedBy'] as List<dynamic>? ?? <dynamic>[])
+        .cast<String>();
+    final String liveName = (author?['liveDisplayName'] as String? ?? '')
+        .trim();
     final String liveHandle = (author?['liveUsername'] as String? ?? '').trim();
-    final String liveAvatar = (author?['liveAvatarUrl'] as String? ?? '').trim();
+    final String liveAvatar = (author?['liveAvatarUrl'] as String? ?? '')
+        .trim();
     return <String, dynamic>{
       'id': v['id'],
       'userId': uid,
@@ -3102,8 +3209,8 @@ class _AuthStorage {
   Map<String, dynamic>? toggleLiveVideoLike(String videoId, String userId) {
     for (final Map<String, dynamic> v in _liveVideos) {
       if (v['id'] == videoId) {
-        final List<String> likedBy =
-            (v['likedBy'] as List<dynamic>).cast<String>();
+        final List<String> likedBy = (v['likedBy'] as List<dynamic>)
+            .cast<String>();
         if (likedBy.contains(userId)) {
           likedBy.remove(userId);
         } else {
@@ -3194,7 +3301,8 @@ class _AuthStorage {
       }
       _persistUsers();
     }
-    room['coinsEarned'] = ((room['coinsEarned'] as num?)?.toInt() ?? 0) + points;
+    room['coinsEarned'] =
+        ((room['coinsEarned'] as num?)?.toInt() ?? 0) + points;
     final List<dynamic> goals =
         (room['goals'] as List<dynamic>? ?? <dynamic>[]);
     for (final dynamic g in goals) {
@@ -3359,25 +3467,22 @@ class _AuthStorage {
   }
 
   void _persistSessions() {
-    final String jsonStr = const JsonEncoder.withIndent(
-      '  ',
-    ).convert(_sessions);
+    final String jsonStr = const JsonEncoder.withIndent('  ')
+        .convert(_sessions);
     sessionsFile.writeAsStringSync(jsonStr);
     _FirestoreSync.instance.saveDoc('sessions', jsonStr);
   }
 
   void _persistConversations() {
-    final String jsonStr = const JsonEncoder.withIndent(
-      '  ',
-    ).convert(_conversations);
+    final String jsonStr = const JsonEncoder.withIndent('  ')
+        .convert(_conversations);
     conversationsFile.writeAsStringSync(jsonStr);
     _FirestoreSync.instance.saveDoc('conversations', jsonStr);
   }
 
   void _persistChannels() {
-    final String jsonStr = const JsonEncoder.withIndent(
-      '  ',
-    ).convert(_channels);
+    final String jsonStr = const JsonEncoder.withIndent('  ')
+        .convert(_channels);
     channelsFile.writeAsStringSync(jsonStr);
     _FirestoreSync.instance.saveDoc('channels', jsonStr);
   }
@@ -3862,9 +3967,8 @@ List<int> _sha256Bytes(List<int> input) {
 
 class _FirestoreSync {
   _FirestoreSync._()
-      : project = (Platform.environment['FIRESTORE_PROJECT'] ?? '').trim(),
-        database =
-            (Platform.environment['FIRESTORE_DB'] ?? '(default)').trim();
+    : project = (Platform.environment['FIRESTORE_PROJECT'] ?? '').trim(),
+      database = (Platform.environment['FIRESTORE_DB'] ?? '(default)').trim();
 
   static final _FirestoreSync instance = _FirestoreSync._();
 
@@ -3883,7 +3987,9 @@ class _FirestoreSync {
 
   Future<String?> _getAccessToken() async {
     if (_cachedToken != null &&
-        DateTime.now().isBefore(_tokenExpiry.subtract(const Duration(minutes: 2)))) {
+        DateTime.now().isBefore(
+          _tokenExpiry.subtract(const Duration(minutes: 2)),
+        )) {
       return _cachedToken;
     }
     try {
@@ -3898,12 +4004,15 @@ class _FirestoreSync {
         final dynamic decoded = jsonDecode(body);
         if (decoded is Map && decoded['access_token'] is String) {
           _cachedToken = decoded['access_token'] as String;
-          final int expiresIn = (decoded['expires_in'] as num?)?.toInt() ?? 3600;
+          final int expiresIn =
+              (decoded['expires_in'] as num?)?.toInt() ?? 3600;
           _tokenExpiry = DateTime.now().add(Duration(seconds: expiresIn));
           return _cachedToken;
         }
       } else {
-        stderr.writeln('[Firestore] Metadata token HTTP ${res.statusCode}: $body');
+        stderr.writeln(
+          '[Firestore] Metadata token HTTP ${res.statusCode}: $body',
+        );
       }
     } catch (e) {
       stderr.writeln('[Firestore] Metadata token error: $e');
@@ -3920,7 +4029,9 @@ class _FirestoreSync {
       return null;
     }
     try {
-      final HttpClientRequest req = await _client.getUrl(Uri.parse(_docUrl(docId)));
+      final HttpClientRequest req = await _client.getUrl(
+        Uri.parse(_docUrl(docId)),
+      );
       req.headers.set('Authorization', 'Bearer $token');
       final HttpClientResponse res = await req.close();
       final String body = await utf8.decodeStream(res);
@@ -3952,9 +4063,11 @@ class _FirestoreSync {
       return;
     }
     final Future<void> prev = _writeQueues[docId] ?? Future<void>.value();
-    _writeQueues[docId] = prev.then((_) => _writeDoc(docId, jsonPayload)).catchError((Object e) {
-      stderr.writeln('[Firestore] Save $docId queue error: $e');
-    });
+    _writeQueues[docId] = prev
+        .then((_) => _writeDoc(docId, jsonPayload))
+        .catchError((Object e) {
+          stderr.writeln('[Firestore] Save $docId queue error: $e');
+        });
   }
 
   Future<void> _writeDoc(String docId, String jsonPayload) async {
@@ -3963,7 +4076,9 @@ class _FirestoreSync {
       return;
     }
     try {
-      final HttpClientRequest req = await _client.patchUrl(Uri.parse(_docUrl(docId)));
+      final HttpClientRequest req = await _client.patchUrl(
+        Uri.parse(_docUrl(docId)),
+      );
       req.headers.set('Authorization', 'Bearer $token');
       req.headers.contentType = ContentType.json;
       req.write(
@@ -3981,5 +4096,89 @@ class _FirestoreSync {
     } catch (e) {
       stderr.writeln('[Firestore] Save $docId error: $e');
     }
+  }
+}
+
+String _uploadDocId(String fileName) {
+  final String encoded = Uri.encodeComponent(fileName).replaceAll('%', '_');
+  return 'upload_$encoded';
+}
+
+void _persistUploadToFirestore(
+  String fileName,
+  String mimeType,
+  String dataBase64,
+) {
+  if (!_FirestoreSync.instance.enabled) return;
+  final String baseDocId = _uploadDocId(fileName);
+  const int chunkSize = 700000;
+  if (dataBase64.length <= chunkSize) {
+    _FirestoreSync.instance.saveDoc(
+      baseDocId,
+      jsonEncode(<String, dynamic>{
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'dataBase64': dataBase64,
+      }),
+    );
+    return;
+  }
+  final int totalChunks = (dataBase64.length / chunkSize).ceil();
+  for (int i = 0; i < totalChunks; i++) {
+    final int start = i * chunkSize;
+    final int end = (start + chunkSize < dataBase64.length)
+        ? start + chunkSize
+        : dataBase64.length;
+    _FirestoreSync.instance.saveDoc(
+      '${baseDocId}_$i',
+      jsonEncode(<String, dynamic>{
+        'dataBase64': dataBase64.substring(start, end),
+      }),
+    );
+  }
+  _FirestoreSync.instance.saveDoc(
+    baseDocId,
+    jsonEncode(<String, dynamic>{
+      'fileName': fileName,
+      'mimeType': mimeType,
+      'chunks': totalChunks,
+    }),
+  );
+}
+
+Future<void> _restoreUploadFromFirestore(
+  String fileName,
+  File targetFile,
+) async {
+  if (!_FirestoreSync.instance.enabled) return;
+  final String baseDocId = _uploadDocId(fileName);
+  final dynamic doc = await _FirestoreSync.instance.loadDoc(baseDocId);
+  if (doc is! Map) return;
+  String? b64 = doc['dataBase64'] as String?;
+  if (b64 == null) {
+    final int? chunks = (doc['chunks'] as num?)?.toInt();
+    if (chunks != null && chunks > 0 && chunks <= 20) {
+      final StringBuffer buf = StringBuffer();
+      for (int i = 0; i < chunks; i++) {
+        final dynamic part = await _FirestoreSync.instance.loadDoc(
+          '${baseDocId}_$i',
+        );
+        if (part is! Map || part['dataBase64'] is! String) {
+          return;
+        }
+        buf.write(part['dataBase64'] as String);
+      }
+      b64 = buf.toString();
+    }
+  }
+  if (b64 == null || b64.isEmpty) return;
+  try {
+    final List<int> bytes = base64Decode(b64);
+    if (!targetFile.parent.existsSync()) {
+      targetFile.parent.createSync(recursive: true);
+    }
+    targetFile.writeAsBytesSync(bytes);
+  } catch (e) {
+    stderr.writeln('[UploadRestore] Failed to decode $fileName: $e');
   }
 }
