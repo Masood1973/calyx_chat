@@ -183,38 +183,98 @@ class LoungeAudioService {
     }
 
     final bool nextFront = !_isFrontCamera;
-    try {
-      final MediaStream newStream = await navigator.mediaDevices.getUserMedia(
-        <String, dynamic>{
-          'audio': false,
-          'video': <String, dynamic>{
-            'facingMode': nextFront ? 'user' : 'environment',
-          },
-        },
-      );
-      final List<MediaStreamTrack> newTracks = newStream.getVideoTracks();
-      if (newTracks.isEmpty) {
-        await newStream.dispose();
-        return;
-      }
-      final MediaStreamTrack newTrack = newTracks.first;
-      for (final RTCPeerConnection pc in _peers.values) {
-        final List<RTCRtpSender> senders = await pc.getSenders();
-        for (final RTCRtpSender s in senders) {
-          if (s.track?.kind == 'video') {
-            await s.replaceTrack(newTrack);
-          }
-        }
-      }
-      for (final MediaStreamTrack old in videoTracks) {
+    final String targetFacing = nextFront ? 'user' : 'environment';
+
+    // Stop current camera track FIRST — Android/iOS browsers lock hardware to 1 active camera
+    for (final MediaStreamTrack old in List<MediaStreamTrack>.from(videoTracks)) {
+      try {
         await old.stop();
         await _localVideoStream!.removeTrack(old);
+      } catch (_) {}
+    }
+    _localVideoRenderer.srcObject = null;
+
+    MediaStream? newStream;
+    try {
+      newStream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+        'audio': false,
+        'video': <String, dynamic>{
+          'facingMode': <String, dynamic>{'exact': targetFacing},
+        },
+      });
+    } catch (_) {
+      try {
+        final List<MediaDeviceInfo> devices =
+            await navigator.mediaDevices.enumerateDevices();
+        final List<MediaDeviceInfo> cams = devices
+            .where((MediaDeviceInfo d) => d.kind == 'videoinput')
+            .toList();
+        MediaDeviceInfo? picked;
+        if (cams.length > 1) {
+          for (final MediaDeviceInfo cam in cams) {
+            final String lbl = cam.label.toLowerCase();
+            if (!nextFront &&
+                (lbl.contains('back') ||
+                    lbl.contains('rear') ||
+                    lbl.contains('environment'))) {
+              picked = cam;
+              break;
+            }
+            if (nextFront &&
+                (lbl.contains('front') || lbl.contains('user'))) {
+              picked = cam;
+              break;
+            }
+          }
+          picked ??= nextFront ? cams.first : cams.last;
+        }
+        newStream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+          'audio': false,
+          'video': picked != null
+              ? <String, dynamic>{
+                  'deviceId': <String, dynamic>{'exact': picked.deviceId},
+                }
+              : <String, dynamic>{'facingMode': targetFacing},
+        });
+      } catch (_) {
+        // Fallback: re-open previous camera if switch failed
+        try {
+          newStream = await navigator.mediaDevices.getUserMedia(
+            <String, dynamic>{
+              'audio': false,
+              'video': <String, dynamic>{
+                'facingMode': _isFrontCamera ? 'user' : 'environment',
+              },
+            },
+          );
+        } catch (_) {}
       }
-      await _localVideoStream!.addTrack(newTrack);
-      _localVideoRenderer.srcObject = _localVideoStream;
-      _isFrontCamera = nextFront;
-      onRenderersChanged?.call();
+    }
+
+    if (newStream == null) return;
+    final List<MediaStreamTrack> newTracks = newStream.getVideoTracks();
+    if (newTracks.isEmpty) {
+      await newStream.dispose();
+      return;
+    }
+    final MediaStreamTrack newTrack = newTracks.first;
+    for (final RTCPeerConnection pc in _peers.values) {
+      final List<RTCRtpSender> senders = await pc.getSenders();
+      for (final RTCRtpSender s in senders) {
+        if (s.track?.kind == 'video') {
+          try {
+            await s.replaceTrack(newTrack);
+          } catch (_) {}
+        }
+      }
+    }
+    try {
+      await _localVideoStream?.dispose();
     } catch (_) {}
+    _localVideoStream = newStream;
+    _localVideoRenderer.srcObject = newStream;
+    _isFrontCamera = nextFront;
+    onRenderersChanged?.call();
   }
 
   Future<void> syncParticipants(List<String> participantIds) async {
