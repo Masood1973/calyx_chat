@@ -1644,9 +1644,11 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     ),
                   ],
                 ),
-              _ => ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                  children: <Widget>[
+              _ => Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
                     // Profile Header matching reference screenshot
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1929,10 +1931,10 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         ),
                       )
                     else
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate:
+                      Expanded(
+                        child: GridView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 3,
                           mainAxisSpacing: 3,
@@ -2015,7 +2017,9 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                           );
                         },
                       ),
+                      ),
                   ],
+                ),
                 ),
             },
           ),
