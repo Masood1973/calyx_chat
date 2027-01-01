@@ -3405,7 +3405,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 final bool isEdgeToEdgeStage =
                     room.layout == 'stage' ||
                     room.layout == 'big_screen' ||
-                    room.layout == 'fluid_panel' ||
                     room.layout == 'roundtable_1';
                 return Stack(
                   children: <Widget>[
@@ -5347,6 +5346,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         );
       }
       return GridView.builder(
+        padding: EdgeInsets.zero,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
           mainAxisSpacing: 8,
