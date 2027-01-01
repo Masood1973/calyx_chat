@@ -3472,19 +3472,44 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                             child: Row(
                               children: <Widget>[
-                                CircleAvatar(
-                                  radius: 17,
-                                  backgroundColor: c.accentSoft,
-                                  child: Text(
-                                    room.hostName.isNotEmpty
-                                        ? room.hostName[0].toUpperCase()
-                                        : '?',
-                                    style: TextStyle(
-                                      color: c.accent,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14,
-                                    ),
-                                  ),
+                                Builder(
+                                  builder: (BuildContext _) {
+                                    UserAccount? hostAcc;
+                                    for (final LiveSeat s in room.seats) {
+                                      if (s.user?.id == room.hostId) {
+                                        hostAcc = s.user;
+                                        break;
+                                      }
+                                    }
+                                    hostAcc ??= isHost
+                                        ? widget.store.currentUser
+                                        : null;
+                                    final String hostDp =
+                                        hostAcc != null &&
+                                            hostAcc.liveAvatarUrl.isNotEmpty
+                                        ? hostAcc.liveAvatarUrl
+                                        : (hostAcc?.avatarUrl ?? '');
+                                    return CircleAvatar(
+                                      radius: 17,
+                                      backgroundColor: c.accentSoft,
+                                      backgroundImage: hostDp.isNotEmpty
+                                          ? NetworkImage(hostDp)
+                                          : null,
+                                      child: hostDp.isEmpty
+                                          ? Text(
+                                              room.hostName.isNotEmpty
+                                                  ? room.hostName[0]
+                                                        .toUpperCase()
+                                                  : '?',
+                                              style: TextStyle(
+                                                color: c.accent,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14,
+                                              ),
+                                            )
+                                          : null,
+                                    );
+                                  },
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -6155,17 +6180,24 @@ class _SeatTile extends StatelessWidget {
                                   ? (isCircle && isHostSeat ? 15 : 20)
                                   : 28),
                         backgroundColor: accent.withValues(alpha: 0.25),
-                        child: Text(
-                          user.name.isNotEmpty
-                              ? user.name[0].toUpperCase()
-                              : '?',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: isBigScreen ? 24 : (compact ? 14 : 18),
-                        ),
+                        backgroundImage: picUrl.isNotEmpty
+                            ? NetworkImage(picUrl)
+                            : null,
+                        child: picUrl.isEmpty
+                            ? Text(
+                                user.name.isNotEmpty
+                                    ? user.name[0].toUpperCase()
+                                    : '?',
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: isBigScreen
+                                      ? 24
+                                      : (compact ? 14 : 18),
+                                ),
+                              )
+                            : null,
                       ),
-                    ),
                     Positioned(
                       right: 0,
                       bottom: 0,
