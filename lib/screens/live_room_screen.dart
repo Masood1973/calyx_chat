@@ -3740,7 +3740,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             const Spacer()
                           else
                             Expanded(
-                              flex: 5,
+                              flex: 1,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.translucent,
                                 onTapDown: (TapDownDetails d) =>
@@ -3757,8 +3757,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
                           // Live Chat Feed: Transparent overlay in Video/Full-Screen, boxed in Voice Mode
                           if (isFullScreenImmersive)
-                            SizedBox(
-                              height: 176,
+                            Flexible(
+                              flex: isEdgeToEdgeStage ? 0 : 1,
+                              fit: isEdgeToEdgeStage
+                                  ? FlexFit.loose
+                                  : FlexFit.tight,
+                              child: SizedBox(
+                                height: isEdgeToEdgeStage ? 180 : null,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.translucent,
                                 onTapDown: (TapDownDetails d) =>
@@ -3896,6 +3901,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   ),
                                 ),
                               ),
+                            ),
                             )
                           else
                             Expanded(
@@ -5304,9 +5310,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final List<LiveSeat> fixedNine = room.seats.take(9).toList();
       return LayoutBuilder(
         builder: (BuildContext context, BoxConstraints box) {
-          const double spacing = 5.0;
-          const double tileRatio = 0.85;
-          final double availW = (box.maxWidth * 0.92).clamp(180.0, 360.0);
+          const double spacing = 4.0;
+          const double tileRatio = 0.90;
+          final double availW = (box.maxWidth * 0.78).clamp(160.0, 290.0);
           final double availH = box.maxHeight;
           final double maxTileWFromW = (availW - spacing * 2) / 3;
           final double maxTileHFromH = (availH - spacing * 2) / 3;
