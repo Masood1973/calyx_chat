@@ -3047,8 +3047,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             ),
             child: Builder(
               builder: (BuildContext _) {
-                final bool isFullScreenImmersive =
-                    room.mode == 'video' || room.layout == 'stage';
+                const bool isFullScreenImmersive = true;
                 final bool isEdgeToEdgeStage =
                     room.layout == 'stage' ||
                     room.layout == 'big_screen' ||
@@ -4908,54 +4907,53 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         .take(9)
         .toList();
 
-    return Column(
-      children: <Widget>[
-        Center(
-          child: SizedBox(
-            width: 78,
-            height: 78,
+    return LayoutBuilder(
+      builder: (BuildContext _, BoxConstraints box) {
+        final double circleSize = math.min(
+          (box.maxWidth - 20) / 3.0,
+          (box.maxHeight - 28) / 4.0,
+        ).clamp(54.0, 96.0);
+
+        Widget buildVoiceTile(LiveSeat s, {bool host = false}) {
+          return SizedBox(
+            width: circleSize,
+            height: circleSize,
             child: _SeatTile(
-              seat: hostSeat,
+              seat: s,
               accent: c.accent,
               compact: true,
-              isCircle: isVoiceMode,
-              isHostSeat: true,
-              videoRenderer: hostSeat.user == null
+              isCircle: true,
+              isHostSeat: host || s.user?.id == room.hostId,
+              videoRenderer: s.user == null
                   ? null
-                  : widget.store.liveVideoRendererFor(hostSeat.user!.id),
-              mirrorVideo: hostSeat.user?.id == myId,
-              onTap: () => _onSeatTap(room, hostSeat, isHost, myId),
+                  : widget.store.liveVideoRendererFor(s.user!.id),
+              mirrorVideo: s.user?.id == myId,
+              onTap: () => _onSeatTap(room, s, isHost, myId),
             ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Expanded(
-          child: GridView.builder(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: 6,
-              crossAxisSpacing: 6,
-              childAspectRatio: 1.18,
-            ),
-            itemCount: guestSeats.length,
-            itemBuilder: (BuildContext _, int idx) {
-              final LiveSeat s = guestSeats[idx];
-              return _SeatTile(
-                seat: s,
-                accent: c.accent,
-                compact: true,
-                isCircle: isVoiceMode,
-                isHostSeat: s.user?.id == room.hostId,
-                videoRenderer: s.user == null
-                    ? null
-                    : widget.store.liveVideoRendererFor(s.user!.id),
-                mirrorVideo: s.user?.id == myId,
-                onTap: () => _onSeatTap(room, s, isHost, myId),
-              );
-            },
-          ),
-        ),
-      ],
+          );
+        }
+
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Center(child: buildVoiceTile(hostSeat, host: true)),
+            const SizedBox(height: 8),
+            for (int r = 0; r < 3; r++) ...<Widget>[
+              if (r > 0) const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: <Widget>[
+                  for (int col = 0; col < 3; col++)
+                    if (r * 3 + col < guestSeats.length)
+                      buildVoiceTile(guestSeats[r * 3 + col])
+                    else
+                      SizedBox(width: circleSize, height: circleSize),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -5029,15 +5027,28 @@ class _SeatTile extends StatelessWidget {
             ? EdgeInsets.zero
             : EdgeInsets.all(isCircle ? 4 : 6),
         decoration: BoxDecoration(
-          color: user != null
-              ? accent.withValues(alpha: 0.16)
-              : c.surface.withValues(alpha: 0.72),
+          color: isHostSeat
+              ? const Color(0xFFFFD54F).withValues(alpha: 0.14)
+              : (user != null
+                  ? accent.withValues(alpha: 0.16)
+                  : c.surface.withValues(alpha: 0.72)),
           shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
           borderRadius: isCircle ? null : BorderRadius.circular(12),
           border: Border.all(
-            color: user != null ? accent : c.cardBorder,
-            width: isBigScreen ? 2 : 1,
+            color: isHostSeat
+                ? const Color(0xFFFFD54F)
+                : (user != null ? accent : c.cardBorder),
+            width: isHostSeat ? 2.5 : (isBigScreen ? 2 : 1),
           ),
+          boxShadow: isHostSeat
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: const Color(0xFFFFD54F).withValues(alpha: 0.35),
+                    blurRadius: 10,
+                    spreadRadius: 1,
+                  ),
+                ]
+              : null,
         ),
         child: user == null
             ? Column(
