@@ -3409,6 +3409,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     room.layout == 'stage' ||
                     room.layout == 'big_screen' ||
                     room.layout == 'fluid_panel' ||
+                    room.layout == 'fluid_grid' ||
                     room.layout == 'roundtable_1' ||
                     room.layout == 'roundtable_2';
                 return Stack(
@@ -4871,24 +4872,32 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final LiveSeat rightBottom = otherSeats.length > 1
           ? otherSeats[1]
           : const LiveSeat(index: 2);
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(
-            child: tileFor(mainHostSeat, compact: false, isBig: true),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Expanded(child: tileFor(rightTop, compact: true)),
-                const SizedBox(height: 4),
-                Expanded(child: tileFor(rightBottom, compact: true)),
-              ],
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          6,
+          isVoiceMode ? 6 : 108,
+          6,
+          isVoiceMode ? 6 : 78,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: tileFor(mainHostSeat, compact: false, isBig: true),
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Expanded(child: tileFor(rightTop, compact: true)),
+                  const SizedBox(height: 6),
+                  Expanded(child: tileFor(rightBottom, compact: true)),
+                ],
+              ),
+            ),
+          ],
+        ),
       );
     }
 
