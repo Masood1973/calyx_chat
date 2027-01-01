@@ -1894,6 +1894,13 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                           await _pickAvatar();
                           if (mounted && _uploadedAvatarUrl != null) {
                             await widget.store.updateLiveProfile(
+                              name: displayName,
+                              liveUsername: user.liveUsername.isNotEmpty
+                                  ? user.liveUsername
+                                  : user.handle,
+                              bio: user.liveBio.isNotEmpty
+                                  ? user.liveBio
+                                  : user.bio,
                               avatarUrl: _uploadedAvatarUrl,
                             );
                           }
