@@ -6,6 +6,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
@@ -839,10 +840,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                               return;
                             }
                             final String author =
-                                widget.store.currentUser?.liveName.isNotEmpty ==
-                                    true
-                                ? widget.store.currentUser!.liveName
-                                : (widget.store.currentUser?.name ?? 'You');
+                                widget.store.currentUser?.name ?? 'You';
                             setState(() {
                               _videoComments
                                   .putIfAbsent(
