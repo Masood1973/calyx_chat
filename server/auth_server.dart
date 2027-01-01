@@ -2543,7 +2543,7 @@ class _AuthStorage {
     final String roomId = 'live_${DateTime.now().millisecondsSinceEpoch}';
     final List<Map<String, dynamic>> seats =
         List<Map<String, dynamic>>.generate(
-          10,
+          13,
           (int i) => <String, dynamic>{
             'index': i,
             'userId': i == 0 ? hostId : null,

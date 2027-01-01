@@ -2460,6 +2460,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     final bool isVoiceRoom = room.mode == 'voice';
     const List<Map<String, String>> voiceLayoutOptions = <Map<String, String>>[
       <String, String>{'id': 'nine_seat', 'label': 'Fixed Grid'},
+      <String, String>{'id': 'thirteen_round', 'label': '13-Seat Round'},
       <String, String>{'id': 'side_by_side', 'label': 'Side by Side'},
       <String, String>{'id': 'spotlight', 'label': 'Spot Grid'},
     ];
@@ -5561,6 +5562,64 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       );
     }
 
+    if (room.layout == 'thirteen_round') {
+      final LiveSeat hostSeat = room.seats.firstWhere(
+        (LiveSeat s) => s.user?.id == room.hostId,
+        orElse: () =>
+            room.seats.isNotEmpty ? room.seats.first : const LiveSeat(index: 0),
+      );
+      final List<LiveSeat> existingGuests = room.seats
+          .where((LiveSeat s) => s.index != hostSeat.index)
+          .toList();
+      final List<LiveSeat> twelveGuests = List<LiveSeat>.generate(12, (int i) {
+        if (i < existingGuests.length) return existingGuests[i];
+        return LiveSeat(index: i + 1);
+      });
+
+      return LayoutBuilder(
+        builder: (BuildContext _, BoxConstraints box) {
+          final double circleSize = math
+              .min((box.maxWidth - 24) / 4.0, (box.maxHeight - 28) / 4.0)
+              .clamp(48.0, 82.0);
+
+          Widget buildRoundTile(LiveSeat s, {bool host = false}) {
+            return SizedBox(
+              width: circleSize,
+              height: circleSize,
+              child: _SeatTile(
+                seat: s,
+                accent: c.accent,
+                compact: true,
+                isCircle: true,
+                isHostSeat: host || s.user?.id == room.hostId,
+                videoRenderer: null,
+                mirrorVideo: false,
+                onTap: () => _onSeatTap(room, s, isHost, myId),
+              ),
+            );
+          }
+
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Center(child: buildRoundTile(hostSeat, host: true)),
+              const SizedBox(height: 8),
+              for (int r = 0; r < 3; r++) ...<Widget>[
+                if (r > 0) const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: <Widget>[
+                    for (int col = 0; col < 4; col++)
+                      buildRoundTile(twelveGuests[r * 4 + col]),
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
+      );
+    }
+
     // Voice Mode Default: 1 Host centered at top + 9 Guest circles (3x3) below
     final LiveSeat hostSeat = room.seats.firstWhere(
       (LiveSeat s) => s.user?.id == room.hostId,
@@ -6495,6 +6554,21 @@ class _LayoutThumbPainter extends CustomPainter {
         for (int r = 0; r < 3; r++) {
           for (int c = 0; c < 3; c++) {
             _box(canvas, c * (cw + g), topOff + r * (ch + g), cw, ch, p1);
+          }
+        }
+      case 'thirteen_round':
+        final double rad = math.min((w - g * 3) / 8, (h - g * 3) / 8);
+        canvas.drawCircle(Offset(w / 2, rad + 2), rad, p1);
+        final double rowStartY = rad * 2 + 6;
+        final double stepX = (w - rad * 2) / 3;
+        final double stepY = (h - rowStartY - rad * 2) / 2;
+        for (int r = 0; r < 3; r++) {
+          for (int c = 0; c < 4; c++) {
+            canvas.drawCircle(
+              Offset(rad + c * stepX, rowStartY + rad + r * stepY),
+              rad * 0.85,
+              p1,
+            );
           }
         }
       case 'big_screen':
