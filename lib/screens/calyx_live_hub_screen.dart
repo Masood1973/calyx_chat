@@ -470,132 +470,419 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
 
   void _openVideoViewer(LiveShortVideo v) {
     widget.store.recordLiveVideoView(v.id);
-    final CalyxColors c = context.calyx;
-    showDialog<void>(
-      context: context,
-      builder: (BuildContext dCtx) {
-        return StatefulBuilder(
-          builder: (BuildContext _, void Function(void Function()) setLocal) {
-            return AnimatedBuilder(
-              animation: widget.store,
-              builder: (BuildContext _, __) {
-                final LiveShortVideo current = widget.store.liveVideos
-                    .firstWhere(
-                      (LiveShortVideo item) => item.id == v.id,
-                      orElse: () => v,
-                    );
-                final bool isSaved = _savedVideoIds.contains(current.id);
-                final bool isReposted = _repostedVideoIds.contains(current.id);
-                final bool isPinned = _pinnedVideoIds.contains(current.id);
-                final int commentCount =
-                    (_videoComments[current.id] ?? <Map<String, String>>[])
-                        .length;
-                return AlertDialog(
-                  backgroundColor: c.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  title: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          current.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: isPinned ? 'Unpin Video' : 'Pin to Profile',
-                        icon: Icon(
-                          isPinned
-                              ? Icons.push_pin_rounded
-                              : Icons.push_pin_outlined,
-                          color: isPinned ? c.accent : c.textSecondary,
-                          size: 20,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            if (isPinned) {
-                              _pinnedVideoIds.remove(current.id);
-                            } else {
-                              _pinnedVideoIds.add(current.id);
-                            }
-                          });
-                          setLocal(() {});
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.of(dCtx).pop(),
-                      ),
-                    ],
-                  ),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Container(
-                        height: 210,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: <Color>[c.surfaceElevated, c.canvas],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: c.accent.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Stack(
+    final List<LiveShortVideo> allVideos = widget.store.liveVideos;
+    final int initialIdx = allVideos.indexWhere((item) => item.id == v.id);
+    final PageController pageCtrl = PageController(
+      initialPage: initialIdx >= 0 ? initialIdx : 0,
+    );
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext pCtx) {
+          return StatefulBuilder(
+            builder: (BuildContext _, void Function(void Function()) setLocal) {
+              return AnimatedBuilder(
+                animation: widget.store,
+                builder: (BuildContext _, __) {
+                  final CalyxColors c = context.calyx;
+                  final List<LiveShortVideo> feed =
+                      widget.store.liveVideos.isNotEmpty
+                      ? widget.store.liveVideos
+                      : <LiveShortVideo>[v];
+                  return Scaffold(
+                    backgroundColor: Colors.black,
+                    body: PageView.builder(
+                      controller: pageCtrl,
+                      scrollDirection: Axis.vertical,
+                      itemCount: feed.length,
+                      onPageChanged: (int idx) {
+                        if (idx >= 0 && idx < feed.length) {
+                          widget.store.recordLiveVideoView(feed[idx].id);
+                        }
+                      },
+                      itemBuilder: (BuildContext _, int idx) {
+                        final LiveShortVideo current = feed[idx];
+                        final bool isSaved = _savedVideoIds.contains(
+                          current.id,
+                        );
+                        final bool isReposted = _repostedVideoIds.contains(
+                          current.id,
+                        );
+                        final bool isPinned = _pinnedVideoIds.contains(
+                          current.id,
+                        );
+                        final int commentCount =
+                            (_videoComments[current.id] ??
+                                    <Map<String, String>>[])
+                                .length;
+                        final String resolvedUrl =
+                            current.videoUrl.startsWith('/')
+                            ? '${Uri.base.origin}${current.videoUrl}'
+                            : current.videoUrl;
+                        final List<String> tags = RegExp(r'#\w+')
+                            .allMatches(current.title)
+                            .map((Match m) => m.group(0)!)
+                            .toList();
+                        final String tagLine = tags.isNotEmpty
+                            ? tags.join(' ')
+                            : '#calyxlive #foryou #trending';
+
+                        return Stack(
+                          fit: StackFit.expand,
                           children: <Widget>[
-                            Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: <Widget>[
-                                  Icon(
+                            // Full-screen playable video
+                            if (resolvedUrl.isNotEmpty)
+                              Positioned.fill(
+                                child: kIsWeb
+                                    ? buildWebVideoPlayer(
+                                        url: resolvedUrl,
+                                        viewId:
+                                            'calyx_live_fs_${current.id}_${current.videoUrl.hashCode}',
+                                      )
+                                    : Container(
+                                        color: Colors.black,
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.play_circle_filled_rounded,
+                                            color: c.accent,
+                                            size: 72,
+                                          ),
+                                        ),
+                                      ),
+                              )
+                            else
+                              Container(
+                                color: Colors.black,
+                                child: Center(
+                                  child: Icon(
                                     Icons.play_circle_filled_rounded,
                                     color: c.accent,
-                                    size: 58,
+                                    size: 72,
                                   ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    '${current.userName} (${current.userHandle})',
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontWeight: FontWeight.w700,
+                                ),
+                              ),
+
+                            // Subtle bottom gradient for readable captions
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              height: 190,
+                              child: IgnorePointer(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: <Color>[
+                                        Colors.transparent,
+                                        Colors.black.withValues(alpha: 0.78),
+                                      ],
                                     ),
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // Top Bar: Back + Title/Feed + Views + Pin
+                            SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  10,
+                                  8,
+                                  12,
+                                  0,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    IconButton(
+                                      onPressed: () => Navigator.of(pCtx).pop(),
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: Colors.black
+                                            .withValues(alpha: 0.45),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.arrow_back_rounded,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.48,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          const Icon(
+                                            Icons.visibility_rounded,
+                                            color: Colors.white,
+                                            size: 14,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '${current.viewsCount}',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    IconButton(
+                                      tooltip: isPinned
+                                          ? 'Unpin Video'
+                                          : 'Pin to Profile',
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: Colors.black
+                                            .withValues(alpha: 0.45),
+                                      ),
+                                      icon: Icon(
+                                        isPinned
+                                            ? Icons.push_pin_rounded
+                                            : Icons.push_pin_outlined,
+                                        color: isPinned
+                                            ? c.accent
+                                            : Colors.white,
+                                        size: 20,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          if (isPinned) {
+                                            _pinnedVideoIds.remove(current.id);
+                                          } else {
+                                            _pinnedVideoIds.add(current.id);
+                                          }
+                                        });
+                                        setLocal(() {});
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            // LEFT Vertical Engagement Bar (per user design)
+                            Positioned(
+                              left: 12,
+                              bottom: 72,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: <Widget>[
+                                      CircleAvatar(
+                                        radius: 21,
+                                        backgroundColor: c.accentSoft,
+                                        backgroundImage:
+                                            current.userAvatarUrl.isNotEmpty
+                                            ? NetworkImage(
+                                                current.userAvatarUrl,
+                                              )
+                                            : null,
+                                        child: current.userAvatarUrl.isEmpty
+                                            ? Text(
+                                                current.userName.isNotEmpty
+                                                    ? current.userName[0]
+                                                          .toUpperCase()
+                                                    : '?',
+                                                style: TextStyle(
+                                                  color: c.accent,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                      Positioned(
+                                        bottom: -6,
+                                        left: 0,
+                                        right: 0,
+                                        child: Center(
+                                          child: Container(
+                                            width: 18,
+                                            height: 18,
+                                            decoration: const BoxDecoration(
+                                              color: Colors.pinkAccent,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.add_rounded,
+                                              color: Colors.white,
+                                              size: 13,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 18),
+                                  _VideoActionChip(
+                                    icon: current.likedByMe
+                                        ? Icons.favorite_rounded
+                                        : Icons.favorite_border_rounded,
+                                    label: '${current.likesCount}',
+                                    color: current.likedByMe
+                                        ? const Color(0xFF10B981)
+                                        : Colors.white,
+                                    onTap: () => widget.store
+                                        .toggleLiveVideoLike(current.id),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _VideoActionChip(
+                                    icon: Icons.chat_bubble_rounded,
+                                    label: '$commentCount',
+                                    color: Colors.white,
+                                    onTap: () async {
+                                      await _openVideoCommentsSheet(current);
+                                      setLocal(() {});
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _VideoActionChip(
+                                    icon: isSaved
+                                        ? Icons.bookmark_rounded
+                                        : Icons.bookmark_border_rounded,
+                                    label: isSaved ? 'Saved' : 'Save',
+                                    color: isSaved
+                                        ? Colors.amber
+                                        : Colors.white,
+                                    onTap: () {
+                                      setState(() {
+                                        if (isSaved) {
+                                          _savedVideoIds.remove(current.id);
+                                        } else {
+                                          _savedVideoIds.add(current.id);
+                                        }
+                                      });
+                                      setLocal(() {});
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _VideoActionChip(
+                                    icon: Icons.repeat_rounded,
+                                    label: isReposted ? 'Reposted' : 'Repost',
+                                    color: isReposted ? c.accent : Colors.white,
+                                    onTap: () {
+                                      setState(() {
+                                        if (isReposted) {
+                                          _repostedVideoIds.remove(current.id);
+                                        } else {
+                                          _repostedVideoIds.add(current.id);
+                                        }
+                                      });
+                                      setLocal(() {});
+                                    },
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _VideoActionChip(
+                                    icon: Icons.share_rounded,
+                                    label: 'Share',
+                                    color: Colors.white,
+                                    onTap: () {
+                                      Clipboard.setData(
+                                        const ClipboardData(
+                                          text: 'https://calyxchat-app.cloud.run/live/',
+                                        ),
+                                      );
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Video link copied to share!',
+                                              ),
+                                            ),
+                                          );
+                                    },
                                   ),
                                 ],
                               ),
                             ),
+
+                            // Bottom Creator Name, Caption & #Tags (clear of left bar)
                             Positioned(
-                              right: 10,
-                              bottom: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.55),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Row(
+                              left: 78,
+                              right: 16,
+                              bottom: 24,
+                              child: IgnorePointer(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
-                                    const Icon(
-                                      Icons.visibility_rounded,
-                                      color: Colors.white,
-                                      size: 13,
+                                    Row(
+                                      children: <Widget>[
+                                        Flexible(
+                                          child: Text(
+                                            current.userName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w800,
+                                              shadows: <Shadow>[
+                                                Shadow(
+                                                  color: Colors.black87,
+                                                  blurRadius: 6,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          current.userHandle,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.85,
+                                            ),
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 4),
+                                    const SizedBox(height: 5),
                                     Text(
-                                      '${current.viewsCount}',
+                                      current.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 11,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w500,
+                                        shadows: <Shadow>[
+                                          Shadow(
+                                            color: Colors.black87,
+                                            blurRadius: 6,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      tagLine,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.accent,
+                                        fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
+                                        shadows: const <Shadow>[
+                                          Shadow(
+                                            color: Colors.black,
+                                            blurRadius: 6,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -603,91 +890,16 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: <Widget>[
-                          _VideoActionChip(
-                            icon: current.likedByMe
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            label: '${current.likesCount}',
-                            color: current.likedByMe
-                                ? const Color(0xFF10B981)
-                                : c.textSecondary,
-                            onTap: () =>
-                                widget.store.toggleLiveVideoLike(current.id),
-                          ),
-                          _VideoActionChip(
-                            icon: Icons.chat_bubble_outline_rounded,
-                            label: '$commentCount',
-                            color: c.textSecondary,
-                            onTap: () async {
-                              await _openVideoCommentsSheet(current);
-                              setLocal(() {});
-                            },
-                          ),
-                          _VideoActionChip(
-                            icon: isSaved
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            label: isSaved ? 'Saved' : 'Save',
-                            color: isSaved ? Colors.amber : c.textSecondary,
-                            onTap: () {
-                              setState(() {
-                                if (isSaved) {
-                                  _savedVideoIds.remove(current.id);
-                                } else {
-                                  _savedVideoIds.add(current.id);
-                                }
-                              });
-                              setLocal(() {});
-                            },
-                          ),
-                          _VideoActionChip(
-                            icon: Icons.repeat_rounded,
-                            label: isReposted ? 'Reposted' : 'Repost',
-                            color: isReposted ? c.accent : c.textSecondary,
-                            onTap: () {
-                              setState(() {
-                                if (isReposted) {
-                                  _repostedVideoIds.remove(current.id);
-                                } else {
-                                  _repostedVideoIds.add(current.id);
-                                }
-                              });
-                              setLocal(() {});
-                            },
-                          ),
-                          _VideoActionChip(
-                            icon: Icons.share_rounded,
-                            label: 'Share',
-                            color: c.textSecondary,
-                            onTap: () {
-                              Clipboard.setData(
-                                const ClipboardData(
-                                  text: 'https://calyxchat-app.cloud.run/live/',
-                                ),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Video link copied to share!'),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
+                        );
+                      },
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
