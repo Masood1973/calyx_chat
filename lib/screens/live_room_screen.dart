@@ -5143,59 +5143,67 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 .take(3)
                 .toList();
       if (!isVoiceMode) {
-        return Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: _SeatTile(
-                seat: mainSeat,
-                accent: c.accent,
-                isBigScreen: true,
-                isHostSeat: mainSeat.user?.id == room.hostId,
-                videoRenderer: mainSeat.user == null
-                    ? null
-                    : widget.store.liveVideoRendererFor(mainSeat.user!.id),
-                mirrorVideo: mainSeat.user?.id == myId,
-                onTap: () => _onSeatTap(room, mainSeat!, isHost, myId),
+        final List<LiveSeat> threeRight = sideSeats.take(3).toList();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(6, 108, 6, 78),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: _SeatTile(
+                  seat: mainSeat,
+                  accent: c.accent,
+                  isBigScreen: true,
+                  isHostSeat: mainSeat.user?.id == room.hostId,
+                  videoRenderer: mainSeat.user == null
+                      ? null
+                      : widget.store.liveVideoRendererFor(mainSeat.user!.id),
+                  mirrorVideo: mainSeat.user?.id == myId,
+                  onTap: () => _onSeatTap(room, mainSeat!, isHost, myId),
+                ),
               ),
-            ),
-            Positioned(
-              right: 10,
-              top: 112,
-              bottom: 78,
-              width: 86,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: sideSeats.take(3).map((LiveSeat s) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: SizedBox(
-                      width: 86,
-                      height: 86,
-                      child: _SeatTile(
-                        seat: s,
-                        accent: c.accent,
-                        compact: true,
-                        isHostSeat: s.user?.id == room.hostId,
-                        videoRenderer: s.user == null
-                            ? null
-                            : widget.store.liveVideoRendererFor(s.user!.id),
-                        mirrorVideo: s.user?.id == myId,
-                        onTap: () {
-                          if (isHost && s.user != null) {
-                            widget.store.updateLiveMode(
-                              bigScreenUserId: s.user!.id,
-                            );
-                          } else {
-                            _onSeatTap(room, s, isHost, myId);
-                          }
-                        },
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (int i = 0; i < 3; i++) ...<Widget>[
+                      if (i > 0) const SizedBox(height: 6),
+                      Expanded(
+                        child: i < threeRight.length
+                            ? _SeatTile(
+                                seat: threeRight[i],
+                                accent: c.accent,
+                                compact: true,
+                                isHostSeat:
+                                    threeRight[i].user?.id == room.hostId,
+                                videoRenderer: threeRight[i].user == null
+                                    ? null
+                                    : widget.store.liveVideoRendererFor(
+                                        threeRight[i].user!.id,
+                                      ),
+                                mirrorVideo: threeRight[i].user?.id == myId,
+                                onTap: () {
+                                  final LiveSeat s = threeRight[i];
+                                  if (isHost && s.user != null) {
+                                    widget.store.updateLiveMode(
+                                      bigScreenUserId: s.user!.id,
+                                    );
+                                  } else {
+                                    _onSeatTap(room, s, isHost, myId);
+                                  }
+                                },
+                              )
+                            : const SizedBox.shrink(),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       }
       return Row(
