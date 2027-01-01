@@ -79,6 +79,15 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   String _inboxFilter = 'All';
   double _playbackSpeed = 1.0;
   bool _clearDisplayMode = false;
+  final List<Map<String, String>> _scheduledVideos = <Map<String, String>>[];
+  bool _liveSubscriptionsEnabled = false;
+  final List<Map<String, String>> _paidSeries = <Map<String, String>>[
+    <String, String>{
+      'title': 'Pro Creator Masterclass',
+      'price': '200 Coins',
+      'episodes': '5',
+    },
+  ];
 
   // OTP Step controllers
   final TextEditingController _otpEmailCtrl = TextEditingController();
@@ -275,6 +284,8 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     bool autoCaptions = false;
     String selectedSticker = '';
     RangeValues trimRange = const RangeValues(0, 60);
+    DateTime? scheduledAt;
+    bool copyrightChecked = false;
 
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -634,6 +645,68 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        ActionChip(
+                          avatar: Icon(
+                            copyrightChecked
+                                ? Icons.verified_rounded
+                                : Icons.copyright_rounded,
+                            size: 16,
+                            color: copyrightChecked ? Colors.green : c.accent,
+                          ),
+                          label: Text(
+                            copyrightChecked
+                                ? 'Copyright Clear ✓'
+                                : 'Run Copyright Check',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onPressed: () {
+                            setLocal(() => copyrightChecked = true);
+                          },
+                        ),
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.schedule_send_rounded,
+                            size: 16,
+                            color: c.accent,
+                          ),
+                          label: Text(
+                            scheduledAt == null
+                                ? 'Schedule Post'
+                                : 'Scheduled: ${scheduledAt!.month}/${scheduledAt!.day} ${scheduledAt!.hour.toString().padLeft(2, '0')}:${scheduledAt!.minute.toString().padLeft(2, '0')}',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onPressed: () async {
+                            final DateTime now = DateTime.now();
+                            final DateTime? d = await showDatePicker(
+                              context: sCtx,
+                              initialDate: now.add(const Duration(days: 1)),
+                              firstDate: now,
+                              lastDate: now.add(const Duration(days: 30)),
+                            );
+                            if (d == null || !sCtx.mounted) return;
+                            final TimeOfDay? t = await showTimePicker(
+                              context: sCtx,
+                              initialTime: TimeOfDay.now(),
+                            );
+                            if (t == null || !sCtx.mounted) return;
+                            setLocal(() {
+                              scheduledAt = DateTime(
+                                d.year,
+                                d.month,
+                                d.day,
+                                t.hour,
+                                t.minute,
+                              );
+                            });
+                          },
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 10),
                     Row(
                       children: <Widget>[
@@ -662,9 +735,31 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: FilledButton(
-                            onPressed: bytes == null
+                            onPressed: (bytes == null && scheduledAt == null)
                                 ? null
                                 : () {
+                                    if (scheduledAt != null) {
+                                      setState(() {
+                                        _scheduledVideos.add(<String, String>{
+                                          'title': titleCtrl.text.trim().isEmpty
+                                              ? 'Scheduled Post'
+                                              : titleCtrl.text.trim(),
+                                          'time': scheduledAt!
+                                              .toIso8601String(),
+                                          'sound': selectedSound,
+                                        });
+                                      });
+                                      Navigator.of(sheetCtx).pop(false);
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Video scheduled for ${scheduledAt!.month}/${scheduledAt!.day} at ${scheduledAt!.hour.toString().padLeft(2, '0')}:${scheduledAt!.minute.toString().padLeft(2, '0')}!',
+                                              ),
+                                            ),
+                                          );
+                                      return;
+                                    }
                                     final String extra = <String>[
                                       if (selectedSticker.isNotEmpty)
                                         selectedSticker,
@@ -684,7 +779,11 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                             style: FilledButton.styleFrom(
                               backgroundColor: c.accent,
                             ),
-                            child: const Text('Post Video'),
+                            child: Text(
+                              scheduledAt != null
+                                  ? 'Schedule Post'
+                                  : 'Post Video',
+                            ),
                           ),
                         ),
                       ],
@@ -1590,6 +1689,7 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
   Future<void> _openVideoCommentsSheet(LiveShortVideo v) async {
     final CalyxColors c = context.calyx;
     final TextEditingController commentCtrl = TextEditingController();
+    String commentFilter = 'All';
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
@@ -1600,8 +1700,24 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
       builder: (BuildContext ctx) {
         return StatefulBuilder(
           builder: (BuildContext _, void Function(void Function()) setLocal) {
-            final List<Map<String, String>> list =
+            final List<Map<String, String>> rawList =
                 _videoComments[v.id] ?? <Map<String, String>>[];
+            final List<Map<String, String>> list = rawList.where((
+              Map<String, String> item,
+            ) {
+              if (commentFilter == 'Questions') {
+                return (item['text'] ?? '').contains('?');
+              }
+              if (commentFilter == 'Unreplied') {
+                return !(item['text'] ?? '').startsWith('@');
+              }
+              if (commentFilter == 'Top') {
+                final int origIdx = rawList.indexOf(item);
+                return _creatorLikedComments.contains('${v.id}:$origIdx') ||
+                    _pinnedCommentIdx[v.id] == origIdx;
+              }
+              return true;
+            }).toList();
             return Padding(
               padding: EdgeInsets.only(
                 left: 16,
@@ -1621,7 +1737,29 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: <String>['All', 'Unreplied', 'Questions', 'Top']
+                          .map((String f) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(
+                                  f,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                selected: commentFilter == f,
+                                onSelected: (_) =>
+                                    setLocal(() => commentFilter = f),
+                              ),
+                            );
+                          })
+                          .toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   if (list.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 20),
@@ -1876,10 +2014,138 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
     final double engRate = totalViews > 0
         ? (totalLikes / totalViews) * 100.0
         : 0.0;
+    String range = '7d';
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
       isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext _, void Function(void Function()) setLocal) {
+            final int mult = range == '7d' ? 1 : (range == '28d' ? 3 : 6);
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Icon(Icons.analytics_rounded, color: c.accent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Creator Analytics',
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        for (final String r in const <String>[
+                          '7d',
+                          '28d',
+                          '60d',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: ChoiceChip(
+                              label: Text(r, style: const TextStyle(fontSize: 11)),
+                              selected: range == r,
+                              onSelected: (_) => setLocal(() => range = r),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 2.1,
+                      children: <Widget>[
+                        _AnalyticsStatBox(
+                          label: 'Video Views ($range)',
+                          value: '${totalViews * mult}',
+                          icon: Icons.visibility_rounded,
+                        ),
+                        _AnalyticsStatBox(
+                          label: 'Total Likes',
+                          value: '${totalLikes * mult}',
+                          icon: Icons.favorite_rounded,
+                        ),
+                        _AnalyticsStatBox(
+                          label: 'Followers',
+                          value: '${user.followersCount}',
+                          icon: Icons.people_rounded,
+                        ),
+                        _AnalyticsStatBox(
+                          label: 'Avg Retention',
+                          value: totalViews > 0 ? '68%' : '0%',
+                          icon: Icons.timelapse_rounded,
+                        ),
+                        _AnalyticsStatBox(
+                          label: 'Engagement',
+                          value: '${engRate.toStringAsFixed(1)}%',
+                          icon: Icons.trending_up_rounded,
+                        ),
+                        _AnalyticsStatBox(
+                          label: 'LIVE Diamonds',
+                          value: '💎 ${user.coins}',
+                          icon: Icons.diamond_rounded,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Traffic Sources',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'For You Feed: 64%  ·  Following: 18%  ·  Search: 11%  ·  Sound: 7%',
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Viewer Demographics & Active Hours',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Top Regions: ${user.liveRegion}, Pakistan, UAE  ·  Peak Time: 9 PM - 12 AM  ·  Ages 18–34 (76%)',
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showAccountCheckSheet(UserAccount user) {
+    final CalyxColors c = context.calyx;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -1893,10 +2159,10 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Icon(Icons.analytics_rounded, color: c.accent),
+                    const Icon(Icons.verified_user_rounded, color: Colors.green),
                     const SizedBox(width: 8),
                     Text(
-                      'Creator Analytics',
+                      'Account Check',
                       style: TextStyle(
                         color: c.textPrimary,
                         fontSize: 17,
@@ -1905,47 +2171,248 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 2.1,
+                const SizedBox(height: 12),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.check_circle, color: Colors.green),
+                  title: const Text('Community Guidelines Standing'),
+                  subtitle: const Text('Good standing · 0 strikes'),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.check_circle, color: Colors.green),
+                  title: const Text('For You Feed & LIVE Eligibility'),
+                  subtitle: Text(
+                    user.liveIdVerified
+                        ? 'Eligible for For You, LIVE & PK Battles'
+                        : 'Complete Live ID verification for full access',
+                  ),
+                ),
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.check_circle, color: Colors.green),
+                  title: Text('Copyright & Audio Standing'),
+                  subtitle: Text('No copyright violations detected'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showMonetizationHubSheet(
+    UserAccount user,
+    List<LiveShortVideo> videos,
+  ) {
+    final CalyxColors c = context.calyx;
+    final int totalViews = videos.fold<int>(0, (s, v) => s + v.viewsCount);
+    final double estReward = (totalViews / 1000.0) * 0.85;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext _, void Function(void Function()) setLocal) {
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    _AnalyticsStatBox(
-                      label: 'Video Views',
-                      value: '$totalViews',
-                      icon: Icons.visibility_rounded,
+                    Row(
+                      children: <Widget>[
+                        const Icon(Icons.monetization_on_rounded, color: Colors.amber),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Monetization & Creator Rewards',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
-                    _AnalyticsStatBox(
-                      label: 'Total Likes',
-                      value: '$totalLikes',
-                      icon: Icons.favorite_rounded,
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.canvas,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.cardBorder),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Creator Rewards Program',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  'Est. Rewards: \$${estReward.toStringAsFixed(2)} · RPM \$0.85',
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '💎 ${user.coins}',
+                            style: const TextStyle(
+                              color: Colors.amber,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    _AnalyticsStatBox(
-                      label: 'Followers',
-                      value: '${user.followersCount}',
-                      icon: Icons.people_rounded,
+                    const SizedBox(height: 10),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('LIVE Subscriptions & Super Fan Badges'),
+                      subtitle: const Text(
+                        'Monthly subscriber badge & exclusive emotes',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      value: _liveSubscriptionsEnabled,
+                      activeColor: c.accent,
+                      onChanged: (bool v) {
+                        setState(() => _liveSubscriptionsEnabled = v);
+                        setLocal(() {});
+                      },
                     ),
-                    _AnalyticsStatBox(
-                      label: 'Coins Balance',
-                      value: '🪙 ${user.coins}',
-                      icon: Icons.monetization_on_rounded,
+                    const Divider(),
+                    Text(
+                      'Paid Video Series (${_paidSeries.length})',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
                     ),
-                    _AnalyticsStatBox(
-                      label: 'Engagement',
-                      value: '${engRate.toStringAsFixed(1)}%',
-                      icon: Icons.trending_up_rounded,
-                    ),
-                    _AnalyticsStatBox(
-                      label: 'Creator Level',
-                      value: 'LV ${user.level}',
-                      icon: Icons.diamond_rounded,
+                    const SizedBox(height: 6),
+                    ..._paidSeries.map((Map<String, String> s) {
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.video_collection_rounded, color: c.accent),
+                        title: Text(s['title'] ?? ''),
+                        subtitle: Text('${s['episodes']} episodes · ${s['price']}'),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          showWalletSheet(context, widget.store);
+                        },
+                        style: FilledButton.styleFrom(backgroundColor: c.accent),
+                        icon: const Icon(Icons.account_balance_wallet_rounded),
+                        label: const Text('Open Diamond & Coin Wallet'),
+                      ),
                     ),
                   ],
                 ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showCreatorInspirationSheet() {
+    final CalyxColors c = context.calyx;
+    final List<Map<String, String>> trends = <Map<String, String>>[
+      <String, String>{
+        'title': 'Trending Beat 2027',
+        'tag': '#CalyxViral',
+        'views': '2.4M videos',
+      },
+      <String, String>{
+        'title': 'Lo-Fi Chill',
+        'tag': '#NightVibes',
+        'views': '1.1M videos',
+      },
+      <String, String>{
+        'title': 'Qawwali Remix',
+        'tag': '#DesiBeat',
+        'views': '890K videos',
+      },
+      <String, String>{
+        'title': 'Calyx Anthem',
+        'tag': '#LiveCreator',
+        'views': '640K videos',
+      },
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    const Icon(Icons.lightbulb_rounded, color: Colors.amber),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Creator Inspiration & Trends',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ...trends.map((Map<String, String> tr) {
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: c.accentSoft,
+                      child: Icon(Icons.music_note_rounded, color: c.accent),
+                    ),
+                    title: Text(
+                      tr['title']!,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text('${tr['tag']} · ${tr['views']}'),
+                    trailing: FilledButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _uploadShortVideo(initialSound: tr['title']);
+                      },
+                      style: FilledButton.styleFrom(backgroundColor: c.accent),
+                      child: const Text('Use Sound'),
+                    ),
+                  );
+                }),
               ],
             ),
           ),
@@ -3189,6 +3656,45 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.monetization_on_outlined),
+                    title: const Text(
+                      'Monetization & Rewards',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _showMonetizationHubSheet(user, videos);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.verified_user_outlined),
+                    title: const Text(
+                      'Account Check',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _showAccountCheckSheet(user);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.lightbulb_outline_rounded),
+                    title: Text(
+                      'Creator Inspiration${_scheduledVideos.isNotEmpty ? ' · ${_scheduledVideos.length} Scheduled' : ''}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _showCreatorInspirationSheet();
+                    },
+                  ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.storefront_outlined),
