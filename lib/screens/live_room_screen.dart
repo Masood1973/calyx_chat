@@ -3828,7 +3828,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                               name: room.hostName,
                                               phone: '',
                                               email: '',
-                                              handle: '@${room.hostName.toLowerCase().replaceAll(' ', '')}',
+                                              handle:
+                                                  '@${room.hostName.toLowerCase().replaceAll(' ', '')}',
+                                              createdAt: '',
                                             );
                                         _showUserProfileSheet(target, room);
                                       },
