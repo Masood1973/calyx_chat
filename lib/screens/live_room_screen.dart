@@ -3735,43 +3735,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               ),
                             ),
 
-                          // Gift Floating Banner
-                          if (giftBanner != null)
-                            Container(
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 4,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: <Color>[c.surfaceElevated, c.accent],
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    giftBanner.emoji,
-                                    style: const TextStyle(fontSize: 22),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    '${giftBanner.senderName} sent ${giftBanner.giftName} (+${giftBanner.points})',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-
                           // Main Stage Area - tap screen to Like
                           if (isFullScreenImmersive && isEdgeToEdgeStage)
                             const Spacer()
@@ -5927,57 +5890,60 @@ class _GiftStageOverlayState extends State<_GiftStageOverlay>
                 left: 20,
                 right: 20,
                 child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: isLuxury
-                            ? const <Color>[
-                                Color(0xFF134E3A),
-                                Color(0xFFD4AF37),
-                              ]
-                            : const <Color>[
-                                Color(0xFF102A22),
-                                Color(0xFF16A34A),
-                              ],
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: const Color(0xFFFFE082).withValues(alpha: 0.75),
-                        width: 1.2,
-                      ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          widget.gift.emoji,
-                          style: const TextStyle(fontSize: 22),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            '${widget.gift.senderName}$targetLabel · ${widget.gift.giftName} (+${widget.gift.points} 🪙)',
+                  child: Opacity(
+                    opacity: (0.45 + 0.55 * math.sin(t * math.pi * 6).abs())
+                        .clamp(0.0, 1.0),
+                    child: Transform.scale(
+                      scale: 1.0 + 0.06 * math.sin(t * math.pi * 6).abs(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            '${widget.gift.senderName}$targetLabel',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12.5,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: isLuxury
+                                  ? const Color(0xFFFFE082)
+                                  : Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: isLuxury ? 20 : 17,
+                              letterSpacing: 0.4,
+                              shadows: const <Shadow>[
+                                Shadow(
+                                  color: Colors.black87,
+                                  blurRadius: 10,
+                                  offset: Offset(0, 2),
+                                ),
+                                Shadow(
+                                  color: Color(0xFFFFD54F),
+                                  blurRadius: 14,
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            '${widget.gift.emoji} ${widget.gift.giftName} (+${widget.gift.points} 🪙)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              shadows: <Shadow>[
+                                Shadow(
+                                  color: Colors.black87,
+                                  blurRadius: 8,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
