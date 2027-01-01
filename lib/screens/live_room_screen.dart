@@ -3758,7 +3758,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           // Live Chat Feed: Transparent overlay in Video/Full-Screen, boxed in Voice Mode
                           if (isFullScreenImmersive)
                             SizedBox(
-                              height: 138,
+                              height: 176,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.translucent,
                                 onTapDown: (TapDownDetails d) =>
@@ -5302,35 +5302,55 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     // Video Mode Fixed Grid: 3x3 equal rectangular boxes (Host + 8 Guests)
     if (!isVoiceMode) {
       final List<LiveSeat> fixedNine = room.seats.take(9).toList();
-      return Center(
-        child: AspectRatio(
-          aspectRatio: 0.82,
-          child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: 6,
-              crossAxisSpacing: 6,
-              childAspectRatio: 0.78,
+      return LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints box) {
+          const double spacing = 5.0;
+          const double tileRatio = 0.85;
+          final double availW = (box.maxWidth * 0.92).clamp(180.0, 360.0);
+          final double availH = box.maxHeight;
+          final double maxTileWFromW = (availW - spacing * 2) / 3;
+          final double maxTileHFromH = (availH - spacing * 2) / 3;
+          final double tileW = math.min(
+            maxTileWFromW,
+            maxTileHFromH * tileRatio,
+          );
+          final double tileH = tileW / tileRatio;
+          final double gridW = tileW * 3 + spacing * 2;
+          final double gridH = tileH * 3 + spacing * 2;
+          return Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: gridW,
+              height: gridH,
+              child: GridView.builder(
+                padding: EdgeInsets.zero,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: spacing,
+                  crossAxisSpacing: spacing,
+                  childAspectRatio: tileRatio,
+                ),
+                itemCount: fixedNine.length,
+                itemBuilder: (BuildContext _, int idx) {
+                  final LiveSeat s = fixedNine[idx];
+                  return _SeatTile(
+                    seat: s,
+                    accent: c.accent,
+                    compact: true,
+                    isCircle: false,
+                    isHostSeat: s.user?.id == room.hostId,
+                    videoRenderer: s.user == null
+                        ? null
+                        : widget.store.liveVideoRendererFor(s.user!.id),
+                    mirrorVideo: s.user?.id == myId,
+                    onTap: () => _onSeatTap(room, s, isHost, myId),
+                  );
+                },
+              ),
             ),
-            itemCount: fixedNine.length,
-            itemBuilder: (BuildContext _, int idx) {
-              final LiveSeat s = fixedNine[idx];
-              return _SeatTile(
-                seat: s,
-                accent: c.accent,
-                compact: true,
-                isCircle: false,
-                isHostSeat: s.user?.id == room.hostId,
-                videoRenderer: s.user == null
-                    ? null
-                    : widget.store.liveVideoRendererFor(s.user!.id),
-                mirrorVideo: s.user?.id == myId,
-                onTap: () => _onSeatTap(room, s, isHost, myId),
-              );
-            },
-          ),
-        ),
+          );
+        },
       );
     }
 
