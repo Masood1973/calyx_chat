@@ -2094,6 +2094,13 @@ class CalyxStore extends ChangeNotifier {
     return svc.remoteRendererFor(userId);
   }
 
+  bool get isLiveFrontCamera => _loungeAudio?.isFrontCamera ?? true;
+
+  Future<void> switchLiveCamera() async {
+    await _loungeAudio?.switchCamera();
+    notifyListeners();
+  }
+
   Future<void> _startLoungeAudioForRoom(LiveRoom room) async {
     final String? myId = _currentUser?.id;
     final String? token = _authToken;

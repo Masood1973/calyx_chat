@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart'
@@ -1726,6 +1728,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final List<_LikeParticle> _particles = <_LikeParticle>[];
   int _nextParticleId = 1;
   int _comboTapsForBurst = 0;
+  String? _stageBgImageUrl;
+  String? _stageBgPreset;
 
   static const List<String> _likeEmojis = <String>[
     '❤️',
@@ -3393,15 +3397,47 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           backgroundColor: c.canvas,
           body: Container(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  c.surfaceElevated.withValues(alpha: 0.92),
-                  c.canvas,
-                  c.surface,
-                ],
-              ),
+              image: _stageBgImageUrl != null
+                  ? DecorationImage(
+                      image: NetworkImage(_stageBgImageUrl!),
+                      fit: BoxFit.cover,
+                      colorFilter: ColorFilter.mode(
+                        Colors.black.withValues(alpha: 0.35),
+                        BlendMode.darken,
+                      ),
+                    )
+                  : null,
+              gradient: _stageBgImageUrl != null
+                  ? null
+                  : LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: _stageBgPreset == 'sunset'
+                          ? const <Color>[
+                              Color(0xFF4C1D95),
+                              Color(0xFF9D174D),
+                              Color(0xFFEA580C),
+                            ]
+                          : (_stageBgPreset == 'neon'
+                                ? const <Color>[
+                                    Color(0xFF0F172A),
+                                    Color(0xFF312E81),
+                                    Color(0xFF065F46),
+                                  ]
+                                : (_stageBgPreset == 'galaxy'
+                                      ? const <Color>[
+                                          Color(0xFF020617),
+                                          Color(0xFF1E1B4B),
+                                          Color(0xFF0F172A),
+                                        ]
+                                      : <Color>[
+                                          c.surfaceElevated.withValues(
+                                            alpha: 0.92,
+                                          ),
+                                          c.canvas,
+                                          c.surface,
+                                        ])),
+                    ),
             ),
             child: Builder(
               builder: (BuildContext _) {
@@ -4500,6 +4536,73 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     Navigator.of(ctx).pop();
                   },
                 ),
+              if (mySeat != null && mySeat.videoOn)
+                ListTile(
+                  leading: Icon(Icons.cameraswitch_rounded, color: c.accent),
+                  title: Text(
+                    widget.store.isLiveFrontCamera
+                        ? 'Switch to Back Camera'
+                        : 'Switch to Front Camera',
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    widget.store.switchLiveCamera();
+                  },
+                ),
+              if (mySeat != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.photo_camera_front_rounded,
+                    color: c.accent,
+                  ),
+                  title: const Text('Set Video Box Picture (Camera Off)'),
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    final FilePickerResult? res = await FilePicker.platform
+                        .pickFiles(type: FileType.image, withData: true);
+                    if (res == null || res.files.isEmpty) return;
+                    final PlatformFile file = res.files.first;
+                    final Uint8List? data = file.bytes;
+                    if (data == null || data.isEmpty) return;
+                    final String? url = await widget.store.uploadLiveMedia(
+                      fileName: file.name,
+                      bytes: data,
+                      mimeType: 'image/jpeg',
+                    );
+                    final UserAccount? u = widget.store.currentUser;
+                    if (url != null && u != null) {
+                      await widget.store.updateLiveProfile(
+                        name: u.liveDisplayName.isNotEmpty
+                            ? u.liveDisplayName
+                            : u.name,
+                        liveUsername: u.liveUsername.isNotEmpty
+                            ? u.liveUsername
+                            : u.handle,
+                        email: u.liveEmail.isNotEmpty ? u.liveEmail : u.email,
+                        phone: u.livePhone.isNotEmpty ? u.livePhone : u.phone,
+                        region: u.liveRegion,
+                        bio: u.liveBio,
+                        avatarUrl: url,
+                      );
+                      await widget.store.refreshLiveRooms();
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Video box picture updated!'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
+              ListTile(
+                leading: Icon(Icons.wallpaper_rounded, color: c.accent),
+                title: const Text('Set Live Background Image'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showBackgroundPickerSheet();
+                },
+              ),
               ListTile(
                 leading: const Text('🪙', style: TextStyle(fontSize: 20)),
                 title: Text(
@@ -4523,6 +4626,91 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 },
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showBackgroundPickerSheet() {
+    final CalyxColors c = context.calyx;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Live Background Image',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    final FilePickerResult? res = await FilePicker.platform
+                        .pickFiles(type: FileType.image, withData: true);
+                    if (res == null || res.files.isEmpty) return;
+                    final PlatformFile file = res.files.first;
+                    final Uint8List? data = file.bytes;
+                    if (data == null || data.isEmpty) return;
+                    final String? url = await widget.store.uploadLiveMedia(
+                      fileName: file.name,
+                      bytes: data,
+                      mimeType: 'image/jpeg',
+                    );
+                    if (url != null && mounted) {
+                      setState(() {
+                        _stageBgImageUrl = url;
+                        _stageBgPreset = null;
+                      });
+                    }
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: c.accent),
+                  icon: const Icon(Icons.photo_library_rounded),
+                  label: const Text('Upload Image from Gallery'),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Map<String, String>>[
+                    <String, String>{'id': 'default', 'label': 'Emerald Dark'},
+                    <String, String>{'id': 'sunset', 'label': 'Sunset Glow'},
+                    <String, String>{'id': 'neon', 'label': 'Neon Stage'},
+                    <String, String>{'id': 'galaxy', 'label': 'Galaxy Night'},
+                  ].map((Map<String, String> item) {
+                    final String id = item['id']!;
+                    final bool sel =
+                        _stageBgImageUrl == null &&
+                        (_stageBgPreset ?? 'default') == id;
+                    return ChoiceChip(
+                      label: Text(item['label']!),
+                      selected: sel,
+                      onSelected: (_) {
+                        setState(() {
+                          _stageBgImageUrl = null;
+                          _stageBgPreset = id == 'default' ? null : id;
+                        });
+                        Navigator.of(ctx).pop();
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -4909,7 +5097,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         videoRenderer: s.user == null
             ? null
             : widget.store.liveVideoRendererFor(s.user!.id),
-        mirrorVideo: s.user?.id == myId,
+        mirrorVideo: s.user?.id == myId && widget.store.isLiveFrontCamera,
         onTap: () => _onSeatTap(room, s, isHost, myId),
       );
     }
@@ -5345,7 +5533,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     videoRenderer: s.user == null
                         ? null
                         : widget.store.liveVideoRendererFor(s.user!.id),
-                    mirrorVideo: s.user?.id == myId,
+                    mirrorVideo: s.user?.id == myId && widget.store.isLiveFrontCamera,
                     onTap: () {
                       if (isHost && s.user != null) {
                         widget.store.updateLiveMode(
@@ -5514,7 +5702,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             videoRenderer: s.user == null
                 ? null
                 : widget.store.liveVideoRendererFor(s.user!.id),
-            mirrorVideo: s.user?.id == myId,
+            mirrorVideo: s.user?.id == myId && widget.store.isLiveFrontCamera,
             onTap: () => _onSeatTap(room, s, isHost, myId),
           );
         },
@@ -5563,7 +5751,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     videoRenderer: s.user == null
                         ? null
                         : widget.store.liveVideoRendererFor(s.user!.id),
-                    mirrorVideo: s.user?.id == myId,
+                    mirrorVideo: s.user?.id == myId && widget.store.isLiveFrontCamera,
                     onTap: () => _onSeatTap(room, s, isHost, myId),
                   );
                 },
@@ -5662,7 +5850,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               videoRenderer: s.user == null
                   ? null
                   : widget.store.liveVideoRendererFor(s.user!.id),
-              mirrorVideo: s.user?.id == myId,
+              mirrorVideo: s.user?.id == myId && widget.store.isLiveFrontCamera,
               onTap: () => _onSeatTap(room, s, isHost, myId),
             ),
           );
@@ -5842,6 +6030,10 @@ class _SeatTile extends StatelessWidget {
     UserAccount user,
     bool hasLiveVideo,
   ) {
+    final String picUrl = user.liveAvatarUrl.isNotEmpty
+        ? user.liveAvatarUrl
+        : user.avatarUrl;
+    final bool hasPhotoTile = !hasLiveVideo && !isCircle && picUrl.isNotEmpty;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -5850,6 +6042,14 @@ class _SeatTile extends StatelessWidget {
             videoRenderer!,
             mirror: mirrorVideo,
             objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+          )
+        else if (hasPhotoTile)
+          Positioned.fill(
+            child: Image.network(
+              picUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
           ),
         if (isHostSeat && !edgeToEdge)
           Positioned(
@@ -5898,7 +6098,7 @@ class _SeatTile extends StatelessWidget {
               ),
             ),
           ),
-        if (hasLiveVideo && !edgeToEdge)
+        if ((hasLiveVideo || hasPhotoTile) && !edgeToEdge)
           Positioned(
             left: 4,
             right: 4,
@@ -5914,7 +6114,11 @@ class _SeatTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Icon(
-                    seat.muted ? Icons.mic_off_rounded : Icons.videocam_rounded,
+                    seat.muted
+                        ? Icons.mic_off_rounded
+                        : (hasLiveVideo
+                              ? Icons.videocam_rounded
+                              : Icons.photo_rounded),
                     color: seat.muted ? c.danger : accent,
                     size: 11,
                   ),
@@ -5935,7 +6139,7 @@ class _SeatTile extends StatelessWidget {
               ),
             ),
           )
-        else
+        else if (!hasLiveVideo && !hasPhotoTile)
           Center(
             child: Padding(
               padding: EdgeInsets.only(top: (isCircle && isHostSeat) ? 12 : 0),
