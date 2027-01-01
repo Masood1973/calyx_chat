@@ -316,7 +316,11 @@ class _CallsScreenState extends State<CallsScreen> {
                         color: c.accentSoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(Icons.podcasts_rounded, color: c.accent, size: 18),
+                      child: Icon(
+                        Icons.podcasts_rounded,
+                        color: c.accent,
+                        size: 18,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1235,49 +1239,59 @@ class _CallQuickCard extends StatelessWidget {
     final CalyxColors c = context.calyx;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(13),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
           color: highlighted ? c.accent : c.surface,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(13),
           border: highlighted ? null : Border.all(color: c.cardBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: highlighted
-                    ? Colors.white.withValues(alpha: 0.2)
-                    : c.accentSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                icon,
-                color: highlighted ? Colors.white : c.accent,
-                size: 20,
-              ),
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: highlighted
+                        ? Colors.white.withValues(alpha: 0.2)
+                        : c.accentSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: highlighted ? Colors.white : c.accent,
+                    size: 16,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: highlighted ? Colors.white : c.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: TextStyle(
-                color: highlighted ? Colors.white : c.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 14.5,
-              ),
-            ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 5),
             Text(
               subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: highlighted
                     ? Colors.white.withValues(alpha: 0.85)
                     : c.textSecondary,
-                fontSize: 12,
+                fontSize: 10.5,
               ),
             ),
           ],
@@ -1392,7 +1406,8 @@ class SharedFilesScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Expanded(
-                                child: msg.type == MessageType.image &&
+                                child:
+                                    msg.type == MessageType.image &&
                                         msg.fileUrl != null &&
                                         !msg.isViewOnce
                                     ? Image.network(

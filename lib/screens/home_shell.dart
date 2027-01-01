@@ -89,7 +89,9 @@ void showInstallCalyxAppsSheet(BuildContext context) {
                     FilledButton(
                       onPressed: () async {
                         if (onLiveRoute) {
-                          await openUrlInNewTab('https://calyxchat-app.cloud.run/');
+                          await openUrlInNewTab(
+                            'https://calyxchat-app.cloud.run/',
+                          );
                           if (ctx.mounted) Navigator.of(ctx).pop();
                           return;
                         }
@@ -158,7 +160,8 @@ void showInstallCalyxAppsSheet(BuildContext context) {
                     FilledButton(
                       onPressed: () async {
                         if (onLiveRoute) {
-                          final bool triggered = await triggerPwaInstallPrompt();
+                          final bool triggered =
+                              await triggerPwaInstallPrompt();
                           if (!ctx.mounted) return;
                           Navigator.of(ctx).pop();
                           if (!triggered && context.mounted) {
@@ -172,7 +175,9 @@ void showInstallCalyxAppsSheet(BuildContext context) {
                           }
                           return;
                         }
-                        await openUrlInNewTab('https://calyxchat-app.cloud.run/live/');
+                        await openUrlInNewTab(
+                          'https://calyxchat-app.cloud.run/live/',
+                        );
                         if (ctx.mounted) Navigator.of(ctx).pop();
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -2115,18 +2120,18 @@ class _UserSearchDialogState extends State<_UserSearchDialog> {
                 prefixIcon: Icon(Icons.search_rounded, color: c.textMuted),
               ),
             ),
-            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...<Widget>[
+            if (!kIsWeb &&
+                defaultTargetPlatform == TargetPlatform.android) ...<Widget>[
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: () async {
-                    final UserAccount? picked =
-                        await showDialog<UserAccount>(
-                          context: context,
-                          builder: (_) =>
-                              _PhoneContactsPickerDialog(store: widget.store),
-                        );
+                    final UserAccount? picked = await showDialog<UserAccount>(
+                      context: context,
+                      builder: (_) =>
+                          _PhoneContactsPickerDialog(store: widget.store),
+                    );
                     if (picked != null && context.mounted) {
                       await widget.store.startChatWithUser(picked);
                       if (context.mounted) Navigator.of(context).pop();
@@ -2294,12 +2299,14 @@ class _PhoneContactsPickerDialogState
 
   Future<void> _loadContacts() async {
     try {
-      final List<dynamic> results = await Future.wait<dynamic>(<Future<dynamic>>[
-        _mediaChannel.invokeListMethod<dynamic>('getAllPhoneContacts'),
-        widget.store
-            .searchRegisteredUsers('')
-            .catchError((_) => <UserAccount>[]),
-      ]);
+      final List<dynamic> results = await Future.wait<dynamic>(
+        <Future<dynamic>>[
+          _mediaChannel.invokeListMethod<dynamic>('getAllPhoneContacts'),
+          widget.store
+              .searchRegisteredUsers('')
+              .catchError((_) => <UserAccount>[]),
+        ],
+      );
 
       final List<dynamic> rawContacts =
           (results[0] as List<dynamic>?) ?? <dynamic>[];
@@ -2363,14 +2370,11 @@ class _PhoneContactsPickerDialogState
 
   Future<void> _inviteContact(_PhoneContactEntry entry) async {
     try {
-      await _mediaChannel.invokeMethod<bool>(
-        'shareText',
-        <String, dynamic>{
-          'subject': 'Join me on CalyxChat',
-          'text':
-              'Hi ${entry.name}, join me on CalyxChat for private HD calls and encrypted messaging!',
-        },
-      );
+      await _mediaChannel.invokeMethod<bool>('shareText', <String, dynamic>{
+        'subject': 'Join me on CalyxChat',
+        'text':
+            'Hi ${entry.name}, join me on CalyxChat for private HD calls and encrypted messaging!',
+      });
     } catch (_) {}
   }
 
@@ -2790,171 +2794,198 @@ class _HomeTabView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-        // Top Bar: Logo + Home + Search / Bell / Avatar
-        Row(
-          children: <Widget>[
-            const CalyxBrandLogo(iconSize: 30, fontSize: 22),
-            if (store.isCurrentUserVerified)
-              CalyxVerifiedBadge(tier: store.currentVerifiedTier, size: 17),
-            const Spacer(),
-            InkWell(
-              onTap: () => showWalletSheet(context, store),
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: c.cardBorder),
+          // Top Bar: Logo + Home + Search / Bell / Avatar
+          Row(
+            children: <Widget>[
+              const CalyxBrandLogo(iconSize: 30, fontSize: 22),
+              if (store.isCurrentUserVerified)
+                CalyxVerifiedBadge(tier: store.currentVerifiedTier, size: 17),
+              const Spacer(),
+              IconButton(
+                onPressed: store.toggleThemeMode,
+                icon: Icon(
+                  dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                  color: c.textSecondary,
+                  size: 21,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const Text('🪙', style: TextStyle(fontSize: 13)),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${store.currentCoins} · Lv.${store.currentLevel}',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
+                tooltip: 'Toggle theme',
+              ),
+              Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  IconButton(
+                    onPressed: () => store.setSection(AppSection.calls),
+                    icon: Icon(
+                      Icons.notifications_none_rounded,
+                      color: c.textPrimary,
+                      size: 22,
+                    ),
+                    tooltip: 'Activity & Calls',
+                  ),
+                  if (store.totalUnreadChats > 0)
+                    Positioned(
+                      right: 10,
+                      top: 10,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
-                  ],
+                ],
+              ),
+              const SizedBox(width: 4),
+              InkWell(
+                onTap: () => store.setSection(AppSection.settings),
+                borderRadius: BorderRadius.circular(18),
+                child: CalyxCircleImage(
+                  path: store.currentUserAvatarUrl,
+                  size: 32,
                 ),
               ),
-            ),
-            IconButton(
-              onPressed: store.toggleThemeMode,
-              icon: Icon(
-                dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                color: c.textSecondary,
-                size: 21,
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Search bar: Search chats, channels, rooms...
+          TextField(
+            onChanged: store.setSearchQuery,
+            style: TextStyle(color: c.textPrimary, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: 'Search chats, channels, rooms...',
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: c.textMuted,
+                size: 20,
               ),
-              tooltip: 'Toggle theme',
             ),
-            Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                IconButton(
-                  onPressed: () => store.setSection(AppSection.calls),
-                  icon: Icon(
-                    Icons.notifications_none_rounded,
-                    color: c.textPrimary,
-                    size: 22,
-                  ),
-                  tooltip: 'Activity & Calls',
-                ),
-                if (store.totalUnreadChats > 0)
-                  Positioned(
-                    right: 10,
-                    top: 10,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        shape: BoxShape.circle,
+          ),
+          const SizedBox(height: 16),
+          // ONLINE NOW
+          Text(
+            'ONLINE NOW',
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 98,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              itemCount: contacts.length + 1,
+              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              itemBuilder: (BuildContext context, int i) {
+                if (i == contacts.length) {
+                  return GestureDetector(
+                    onTap: () => _showNewContactDialog(context, store),
+                    child: SizedBox(
+                      width: 62,
+                      child: Column(
+                        children: <Widget>[
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: <Widget>[
+                              Container(
+                                padding: const EdgeInsets.all(2.5),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: c.cardBorder,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: CalyxCircleImage(
+                                  path: store.currentUserAvatarUrl,
+                                  size: 48,
+                                ),
+                              ),
+                              Positioned(
+                                right: -1,
+                                bottom: -1,
+                                child: Container(
+                                  width: 20,
+                                  height: 20,
+                                  decoration: BoxDecoration(
+                                    color: c.accent,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: c.canvas,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.add_rounded,
+                                    color: Colors.white,
+                                    size: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'You',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(width: 4),
-            InkWell(
-              onTap: () => store.setSection(AppSection.settings),
-              borderRadius: BorderRadius.circular(18),
-              child: CalyxCircleImage(
-                path: store.currentUserAvatarUrl,
-                size: 32,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        // Search bar: Search chats, channels, rooms...
-        TextField(
-          onChanged: store.setSearchQuery,
-          style: TextStyle(color: c.textPrimary, fontSize: 14),
-          decoration: InputDecoration(
-            hintText: 'Search chats, channels, rooms...',
-            prefixIcon: Icon(
-              Icons.search_rounded,
-              color: c.textMuted,
-              size: 20,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        // ONLINE NOW
-        Text(
-          'ONLINE NOW',
-          style: TextStyle(
-            color: c.textSecondary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.8,
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 98,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            physics: const ClampingScrollPhysics(),
-            itemCount: contacts.length + 1,
-            separatorBuilder: (_, __) => const SizedBox(width: 14),
-            itemBuilder: (BuildContext context, int i) {
-              if (i == contacts.length) {
+                  );
+                }
+                final Contact ct = contacts[i];
                 return GestureDetector(
-                  onTap: () => _showNewContactDialog(context, store),
+                  onTap: () async {
+                    await store.selectContactById(ct.id);
+                    if (context.mounted &&
+                        MediaQuery.of(context).size.width < 720 &&
+                        store.selectedConversationId.isNotEmpty) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => MobileChatDetailPage(
+                            store: store,
+                            conversationId: store.selectedConversationId,
+                          ),
+                        ),
+                      );
+                    }
+                  },
                   child: SizedBox(
                     width: 62,
                     child: Column(
                       children: <Widget>[
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: <Widget>[
-                            Container(
-                              padding: const EdgeInsets.all(2.5),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: c.cardBorder,
-                                  width: 2,
-                                ),
-                              ),
-                              child: CalyxCircleImage(
-                                path: store.currentUserAvatarUrl,
-                                size: 48,
-                              ),
-                            ),
-                            Positioned(
-                              right: -1,
-                              bottom: -1,
-                              child: Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  color: c.accent,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: c.canvas, width: 2),
-                                ),
-                                child: const Icon(
-                                  Icons.add_rounded,
-                                  color: Colors.white,
-                                  size: 13,
-                                ),
-                              ),
-                            ),
-                          ],
+                        CalyxAvatar(
+                          contact: ct,
+                          radius: 25,
+                          showRing: true,
+                          showOnlineDot: true,
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          'You',
+                          ct.name.split(' ').first,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: c.textSecondary,
+                            color: c.textPrimary,
                             fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          ct.isOnline ? 'Online' : 'Offline',
+                          style: TextStyle(
+                            color: ct.isOnline ? c.accent : c.textMuted,
+                            fontSize: 9.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -2962,423 +2993,429 @@ class _HomeTabView extends StatelessWidget {
                     ),
                   ),
                 );
-              }
-              final Contact ct = contacts[i];
-              return GestureDetector(
-                onTap: () async {
-                  await store.selectContactById(ct.id);
-                  if (context.mounted &&
-                      MediaQuery.of(context).size.width < 720 &&
-                      store.selectedConversationId.isNotEmpty) {
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 4 Quick Action Buttons Row: New Chat, Voice Call, Video Call, New Room
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _HomeQuickTile(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  label: 'New Chat',
+                  onTap: () => _showNewContactDialog(context, store),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _HomeQuickTile(
+                  icon: Icons.call_outlined,
+                  label: 'Voice Call',
+                  onTap: () {
+                    if (primaryContact == null) {
+                      store.setSection(AppSection.calls);
+                      return;
+                    }
+                    store.logCall(primaryContact, isVideo: false);
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => MobileChatDetailPage(
+                        builder: (_) => CallScreen(
+                          contact: primaryContact,
                           store: store,
-                          conversationId: store.selectedConversationId,
+                          initialMode: CallMode.voice,
                         ),
                       ),
                     );
-                  }
-                },
-                child: SizedBox(
-                  width: 62,
-                  child: Column(
-                    children: <Widget>[
-                      CalyxAvatar(
-                        contact: ct,
-                        radius: 25,
-                        showRing: true,
-                        showOnlineDot: true,
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        ct.name.split(' ').first,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        ct.isOnline ? 'Online' : 'Offline',
-                        style: TextStyle(
-                          color: ct.isOnline ? c.accent : c.textMuted,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
+                  },
                 ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        // 4 Quick Action Buttons Row: New Chat, Voice Call, Video Call, New Room
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: _HomeQuickTile(
-                icon: Icons.chat_bubble_outline_rounded,
-                label: 'New Chat',
-                onTap: () => _showNewContactDialog(context, store),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _HomeQuickTile(
-                icon: Icons.call_outlined,
-                label: 'Voice Call',
-                onTap: () {
-                  if (primaryContact == null) {
-                    store.setSection(AppSection.calls);
-                    return;
-                  }
-                  store.logCall(primaryContact, isVideo: false);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CallScreen(
-                        contact: primaryContact,
-                        store: store,
-                        initialMode: CallMode.voice,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _HomeQuickTile(
-                icon: Icons.videocam_outlined,
-                label: 'Video Call',
-                onTap: () {
-                  if (primaryContact == null) {
-                    store.setSection(AppSection.calls);
-                    return;
-                  }
-                  store.logCall(primaryContact, isVideo: true);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CallScreen(
-                        contact: primaryContact,
-                        store: store,
-                        initialMode: CallMode.video,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _HomeQuickTile(
-                icon: Icons.podcasts_rounded,
-                label: 'New Room',
-                onTap: () => _showNewRoomDialog(context, store),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        // Live Voice Lounge Card
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: LinearGradient(
-              colors: dark
-                  ? const <Color>[Color(0xFF143127), Color(0xFF10241E)]
-                  : const <Color>[Color(0xFFE4F6EC), Color(0xFFF0FAF5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            border: Border.all(color: c.accent.withValues(alpha: 0.38)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Icon(Icons.mic_rounded, color: c.accent, size: 18),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      lounge.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => store.setSection(AppSection.channels),
-                    child: Icon(
-                      Icons.open_in_new_rounded,
-                      size: 16,
-                      color: c.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'HD Spatial Audio · Encrypted',
-                style: TextStyle(color: c.textSecondary, fontSize: 11.5),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  if (lounge.speakers.isEmpty)
-                    Expanded(
-                      child: Text(
-                        'Tap Join Room to start talking live',
-                        style: TextStyle(color: c.textSecondary, fontSize: 12),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: lounge.speakers.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
-                          itemBuilder: (_, int idx) {
-                            final Contact sp = lounge.speakers[idx];
-                            return Column(
-                              children: <Widget>[
-                                CalyxAvatar(
-                                  contact: sp,
-                                  radius: 16,
-                                  showRing: true,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  sp.name.split(' ').first,
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
+              const SizedBox(width: 8),
+              Expanded(
+                child: _HomeQuickTile(
+                  icon: Icons.videocam_outlined,
+                  label: 'Video Call',
+                  onTap: () {
+                    if (primaryContact == null) {
+                      store.setSection(AppSection.calls);
+                      return;
+                    }
+                    store.logCall(primaryContact, isVideo: true);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CallScreen(
+                          contact: primaryContact,
+                          store: store,
+                          initialMode: CallMode.video,
                         ),
                       ),
-                    ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _HomeQuickTile(
+                  icon: Icons.podcasts_rounded,
+                  label: 'New Room',
+                  onTap: () => _showNewRoomDialog(context, store),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Sleek CalyxChat Live Voice Lounge Card
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                colors: dark
+                    ? const <Color>[Color(0xFF143127), Color(0xFF10241E)]
+                    : const <Color>[Color(0xFFE4F6EC), Color(0xFFF0FAF5)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: c.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(Icons.mic_rounded, color: c.accent, size: 19),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          if (lounge.isJoined) ...<Widget>[
-                            InkWell(
-                              onTap: store.toggleLoungeMute,
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.all(7),
-                                decoration: BoxDecoration(
-                                  color: store.isLoungeMuted
-                                      ? c.danger.withValues(alpha: 0.16)
-                                      : c.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: store.isLoungeMuted
-                                        ? c.danger.withValues(alpha: 0.5)
-                                        : c.cardBorder,
-                                  ),
-                                ),
-                                child: Icon(
-                                  store.isLoungeMuted
-                                      ? Icons.mic_off_rounded
-                                      : Icons.mic_rounded,
-                                  size: 16,
-                                  color: store.isLoungeMuted
-                                      ? c.danger
-                                      : c.accent,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            InkWell(
-                              onTap: store.toggleLoungeSpeaker,
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.all(7),
-                                decoration: BoxDecoration(
-                                  color: store.isLoungeSpeakerOn
-                                      ? c.accentSoft
-                                      : c.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: store.isLoungeSpeakerOn
-                                        ? c.accent.withValues(alpha: 0.45)
-                                        : c.cardBorder,
-                                  ),
-                                ),
-                                child: Icon(
-                                  store.isLoungeSpeakerOn
-                                      ? Icons.volume_up_rounded
-                                      : Icons.hearing_rounded,
-                                  size: 16,
-                                  color: store.isLoungeSpeakerOn
-                                      ? c.accent
-                                      : c.textSecondary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          IconButton(
-                            tooltip: 'Install CalyxChat & Calyx Live',
-                            onPressed: () => showInstallCalyxAppsSheet(context),
-                            icon: Icon(
-                              Icons.install_mobile_rounded,
-                              size: 20,
-                              color: c.accent,
-                            ),
-                            padding: const EdgeInsets.all(6),
-                            constraints: const BoxConstraints(),
-                          ),
-                          const SizedBox(width: 4),
-                          ElevatedButton.icon(
-                            onPressed: () {
-                              if (store.activeLiveRoom != null) {
-                                openActiveLiveRoom(context, store);
-                              } else {
-                                openCalyxLiveHub(context, store);
-                              }
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: c.accent,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.podcasts_rounded,
-                              size: 16,
-                            ),
-                            label: Text(
-                              store.activeLiveRoom != null
-                                  ? 'Open Live'
-                                  : 'Enter Live',
-                              style: const TextStyle(
-                                fontSize: 12.5,
+                          Flexible(
+                            child: Text(
+                              lounge.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
+                          const SizedBox(width: 6),
+                          InkWell(
+                            onTap: () => store.setSection(AppSection.channels),
+                            child: Icon(
+                              Icons.open_in_new_rounded,
+                              size: 14,
+                              color: c.textSecondary,
+                            ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
-                        '${lounge.listenerCount} listening',
+                        '${lounge.listenerCount} listening · Encrypted Voice Lounge',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: c.textSecondary, fontSize: 11),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(width: 8),
+                if (lounge.isJoined) ...<Widget>[
+                  InkWell(
+                    onTap: store.toggleLoungeMute,
+                    borderRadius: BorderRadius.circular(9),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: store.isLoungeMuted
+                            ? c.danger.withValues(alpha: 0.16)
+                            : c.surfaceElevated,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: store.isLoungeMuted
+                              ? c.danger.withValues(alpha: 0.5)
+                              : c.cardBorder,
+                        ),
+                      ),
+                      child: Icon(
+                        store.isLoungeMuted
+                            ? Icons.mic_off_rounded
+                            : Icons.mic_rounded,
+                        size: 15,
+                        color: store.isLoungeMuted ? c.danger : c.accent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  InkWell(
+                    onTap: store.toggleLoungeSpeaker,
+                    borderRadius: BorderRadius.circular(9),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: store.isLoungeSpeakerOn
+                            ? c.accentSoft
+                            : c.surfaceElevated,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: store.isLoungeSpeakerOn
+                              ? c.accent.withValues(alpha: 0.45)
+                              : c.cardBorder,
+                        ),
+                      ),
+                      child: Icon(
+                        store.isLoungeSpeakerOn
+                            ? Icons.volume_up_rounded
+                            : Icons.hearing_rounded,
+                        size: 15,
+                        color: store.isLoungeSpeakerOn
+                            ? c.accent
+                            : c.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                 ],
+                ElevatedButton.icon(
+                  onPressed: store.toggleVoiceLoungeJoin,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: lounge.isJoined ? c.danger : c.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: Icon(
+                    lounge.isJoined
+                        ? Icons.call_end_rounded
+                        : Icons.headset_mic_rounded,
+                    size: 14,
+                  ),
+                  label: Text(
+                    lounge.isJoined ? 'Leave' : 'Voice Lounge',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          // RECENT ACTIVITY + See All
+          Row(
+            children: <Widget>[
+              Text(
+                'RECENT ACTIVITY',
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => store.setSection(AppSection.chats),
+                child: Text(
+                  'See All',
+                  style: TextStyle(
+                    color: c.accent,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        // RECENT ACTIVITY + See All
-        Row(
-          children: <Widget>[
-            Text(
-              'RECENT ACTIVITY',
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
-              ),
-            ),
-            const Spacer(),
-            GestureDetector(
-              onTap: () => store.setSection(AppSection.chats),
-              child: Text(
-                'See All',
-                style: TextStyle(
-                  color: c.accent,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+          const SizedBox(height: 8),
+          if (recentConvs.isEmpty && channels.isEmpty)
+            Expanded(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: c.cardBorder),
+                  ),
+                  child: Text(
+                    'No recent activity yet. Tap New Chat or a contact above to start.',
+                    style: TextStyle(color: c.textSecondary, fontSize: 13),
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (recentConvs.isEmpty && channels.isEmpty)
-          Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
+            )
+          else
+            Expanded(
               child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: c.surface,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: c.cardBorder),
                 ),
-                child: Text(
-                  'No recent activity yet. Tap New Chat or a contact above to start.',
-                  style: TextStyle(color: c.textSecondary, fontSize: 13),
-                ),
-              ),
-            ),
-          )
-        else
-          Expanded(
-            child: Container(
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: c.cardBorder),
-              ),
-              child: ListView(
-                padding: EdgeInsets.zero,
-                physics: const ClampingScrollPhysics(),
-                children: <Widget>[
-                ...List<Widget>.generate(recentConvs.length, (int i) {
-                  final Conversation conv = recentConvs[i];
-                  return Column(
-                    children: <Widget>[
-                      InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () {
-                          store.selectConversation(conv.id);
-                          store.setSection(AppSection.chats);
-                          if (MediaQuery.of(context).size.width < 720) {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => MobileChatDetailPage(
-                                  store: store,
-                                  conversationId: conv.id,
-                                ),
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  physics: const ClampingScrollPhysics(),
+                  children: <Widget>[
+                    ...List<Widget>.generate(recentConvs.length, (int i) {
+                      final Conversation conv = recentConvs[i];
+                      return Column(
+                        children: <Widget>[
+                          InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              store.selectConversation(conv.id);
+                              store.setSection(AppSection.chats);
+                              if (MediaQuery.of(context).size.width < 720) {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => MobileChatDetailPage(
+                                      store: store,
+                                      conversationId: conv.id,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
                               ),
-                            );
-                          }
-                        },
+                              child: Row(
+                                children: <Widget>[
+                                  CalyxAvatar(
+                                    contact: conv.contact,
+                                    radius: 21,
+                                    showOnlineDot: !conv.contact.isGroup,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Row(
+                                          children: <Widget>[
+                                            Flexible(
+                                              child: Text(
+                                                conv.contact.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: c.textPrimary,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                            ),
+                                            if (!conv
+                                                .contact
+                                                .isGroup) ...<Widget>[
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                conv.contact.isOnline
+                                                    ? 'Online'
+                                                    : 'Offline',
+                                                style: TextStyle(
+                                                  color: conv.contact.isOnline
+                                                      ? c.accent
+                                                      : c.textMuted,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          conv.lastMessagePreview,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: c.textSecondary,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: <Widget>[
+                                      Text(
+                                        conv.lastTime,
+                                        style: TextStyle(
+                                          color: c.textMuted,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      if (conv.unreadCount > 0) ...<Widget>[
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: c.accent,
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${conv.unreadCount}',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (i < recentConvs.length - 1 || channels.isNotEmpty)
+                            Divider(
+                              height: 1,
+                              indent: 66,
+                              color: c.cardBorder.withValues(alpha: 0.65),
+                            ),
+                        ],
+                      );
+                    }),
+                    ...channels.map(
+                      (CommunityChannel ch) => InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => store.setSection(AppSection.channels),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -3386,50 +3423,44 @@ class _HomeTabView extends StatelessWidget {
                           ),
                           child: Row(
                             children: <Widget>[
-                              CalyxAvatar(
-                                contact: conv.contact,
-                                radius: 21,
-                                showOnlineDot: !conv.contact.isGroup,
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: c.surfaceElevated,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    '#',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
-                                    Row(
-                                      children: <Widget>[
-                                        Flexible(
-                                          child: Text(
-                                            conv.contact.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: c.textPrimary,
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                        ),
-                                        if (!conv.contact.isGroup) ...<Widget>[
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            conv.contact.isOnline
-                                                ? 'Online'
-                                                : 'Offline',
-                                            style: TextStyle(
-                                              color: conv.contact.isOnline
-                                                  ? c.accent
-                                                  : c.textMuted,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
+                                    Text(
+                                      ch.slug,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14,
+                                      ),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      conv.lastMessagePreview,
+                                      ch.lastMessage.isNotEmpty
+                                          ? '${ch.lastSender}: ${ch.lastMessage}'
+                                          : ch.subtitle,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -3440,226 +3471,124 @@ class _HomeTabView extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: <Widget>[
-                                  Text(
-                                    conv.lastTime,
-                                    style: TextStyle(
-                                      color: c.textMuted,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                  if (conv.unreadCount > 0) ...<Widget>[
-                                    const SizedBox(height: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: c.accent,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '${conv.unreadCount}',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                              Text(
+                                ch.memberCountLabel,
+                                style: TextStyle(
+                                  color: c.textMuted,
+                                  fontSize: 11.5,
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                      if (i < recentConvs.length - 1 || channels.isNotEmpty)
-                        Divider(
-                          height: 1,
-                          indent: 66,
-                          color: c.cardBorder.withValues(alpha: 0.65),
-                        ),
-                    ],
-                  );
-                }),
-                ...channels.map(
-                  (CommunityChannel ch) => InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => store.setSection(AppSection.channels),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: c.surfaceElevated,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: Text(
-                                '#',
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  ch.slug,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  ch.lastMessage.isNotEmpty
-                                      ? '${ch.lastSender}: ${ch.lastMessage}'
-                                      : ch.subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: c.textSecondary,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Text(
-                            ch.memberCountLabel,
-                            style: TextStyle(
-                              color: c.textMuted,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
-        if (nextScheduled != null) ...<Widget>[
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.accent.withValues(alpha: 0.45)),
-            ),
-            child: Row(
-              children: <Widget>[
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: c.accentSoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.calendar_today_rounded,
-                    color: c.accent,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Upcoming Call · ${nextScheduled.dateTimeLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      Text(
-                        '${nextScheduled.contactName} · End-to-End Encrypted',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: () {
-                    final Contact? target = store.contacts
-                        .where(
-                          (Contact ct) => ct.name == nextScheduled.contactName,
-                        )
-                        .firstOrNull;
-                    if (target == null) {
-                      store.setSection(AppSection.calls);
-                      return;
-                    }
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CallScreen(
-                          contact: target,
-                          store: store,
-                          initialMode: nextScheduled.isVideo
-                              ? CallMode.video
-                              : CallMode.voice,
-                        ),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: c.accentSoft,
-                    foregroundColor: c.accent,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    minimumSize: Size.zero,
-                    shape: RoundedRectangleBorder(
+          if (nextScheduled != null) ...<Widget>[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: c.accent.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: c.accentSoft,
                       borderRadius: BorderRadius.circular(10),
                     ),
+                    child: Icon(
+                      Icons.calendar_today_rounded,
+                      color: c.accent,
+                      size: 18,
+                    ),
                   ),
-                  child: const Text(
-                    'Join',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Upcoming Call · ${nextScheduled.dateTimeLabel}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        Text(
+                          '${nextScheduled.contactName} · End-to-End Encrypted',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () {
+                      final Contact? target = store.contacts
+                          .where(
+                            (Contact ct) =>
+                                ct.name == nextScheduled.contactName,
+                          )
+                          .firstOrNull;
+                      if (target == null) {
+                        store.setSection(AppSection.calls);
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CallScreen(
+                            contact: target,
+                            store: store,
+                            initialMode: nextScheduled.isVideo
+                                ? CallMode.video
+                                : CallMode.voice,
+                          ),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: c.accentSoft,
+                      foregroundColor: c.accent,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      minimumSize: Size.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Join',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
-      ],
       ),
     );
   }
