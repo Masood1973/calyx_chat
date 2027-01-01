@@ -1891,10 +1891,10 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         ),
                         onTap: () async {
                           Navigator.of(sCtx).pop();
-                          await _pickAndUploadLiveAvatar();
-                          if (mounted) {
+                          await _pickAvatar();
+                          if (mounted && _uploadedAvatarUrl != null) {
                             await widget.store.updateLiveProfile(
-                              liveAvatarUrl: _uploadedAvatarUrl,
+                              avatarUrl: _uploadedAvatarUrl,
                             );
                           }
                         },
@@ -3829,7 +3829,7 @@ class _CalyxCreateStudioPageState extends State<_CalyxCreateStudioPage> {
       final String title = _liveTitleCtrl.text.trim().isNotEmpty
           ? _liveTitleCtrl.text.trim()
           : (mode == 'voice' ? 'Voice Chat Live' : 'Calyx Live Stream');
-      final LiveRoom? room = await widget.store.createAndJoinLiveRoom(
+      final LiveRoom? room = await widget.store.createAndEnterLiveRoom(
         title: title,
         mode: mode,
       );
