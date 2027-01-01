@@ -5376,19 +5376,17 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final List<LiveSeat> fixedNine = room.seats.take(9).toList();
       return LayoutBuilder(
         builder: (BuildContext context, BoxConstraints box) {
-          const double spacing = 4.0;
-          const double tileRatio = 0.90;
-          final double availW = (box.maxWidth * 0.78).clamp(160.0, 290.0);
+          const double spacing = 5.0;
+          final double gridW = math.min(box.maxWidth, 460.0);
           final double availH = box.maxHeight;
-          final double maxTileWFromW = (availW - spacing * 2) / 3;
-          final double maxTileHFromH = (availH - spacing * 2) / 3;
-          final double tileW = math.min(
-            maxTileWFromW,
-            maxTileHFromH * tileRatio,
+          final double tileW = (gridW - spacing * 2) / 3;
+          final double tileH = ((availH - spacing * 2) / 3).clamp(40.0, 220.0);
+          final double tileRatio = (tileW / tileH).clamp(0.85, 1.35);
+          final double finalTileH = tileW / tileRatio;
+          final double gridH = math.min(
+            availH,
+            finalTileH * 3 + spacing * 2,
           );
-          final double tileH = tileW / tileRatio;
-          final double gridW = tileW * 3 + spacing * 2;
-          final double gridH = tileH * 3 + spacing * 2;
           return Align(
             alignment: Alignment.topCenter,
             child: SizedBox(
@@ -5397,7 +5395,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
               child: GridView.builder(
                 padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,
                   mainAxisSpacing: spacing,
                   crossAxisSpacing: spacing,
