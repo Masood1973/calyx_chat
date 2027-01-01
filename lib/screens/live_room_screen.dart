@@ -4835,15 +4835,15 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           ),
           Positioned(
             right: 10,
-            top: isVoiceMode ? 8 : 112,
+            bottom: isVoiceMode ? 8 : 78,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: pipSeats.map((LiveSeat s) {
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(top: 8),
                   child: SizedBox(
-                    width: 92,
-                    height: 92,
+                    width: 88,
+                    height: 88,
                     child: tileFor(s, compact: true),
                   ),
                 );
@@ -4861,28 +4861,18 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final LiveSeat rightBottom = otherSeats.length > 1
           ? otherSeats[1]
           : const LiveSeat(index: 2);
-      return Stack(
+      return Row(
         children: <Widget>[
-          Positioned.fill(
+          Expanded(
             child: tileFor(mainHostSeat, compact: false, isBig: true),
           ),
-          Positioned(
-            right: 10,
-            top: isVoiceMode ? 8 : 112,
+          const SizedBox(width: 4),
+          Expanded(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                SizedBox(
-                  width: 92,
-                  height: 92,
-                  child: tileFor(rightTop, compact: true),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: 92,
-                  height: 92,
-                  child: tileFor(rightBottom, compact: true),
-                ),
+                Expanded(child: tileFor(rightTop, compact: true)),
+                const SizedBox(height: 4),
+                Expanded(child: tileFor(rightBottom, compact: true)),
               ],
             ),
           ),
