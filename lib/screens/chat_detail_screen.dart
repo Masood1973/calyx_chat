@@ -1429,7 +1429,7 @@ class _ChatDetailViewState extends State<ChatDetailView> {
                           ),
                         )
                         .toList();
-              final String wpId = widget.conversation.wallpaperId;
+              final String wpId = widget.conversation.wallpaperId ?? 'default';
               final Color? themeBubbleColor =
                   widget.conversation.themeColorValue != null
                   ? Color(widget.conversation.themeColorValue!)
@@ -4055,9 +4055,16 @@ class _ChatThemeStudioPageState extends State<_ChatThemeStudioPage> {
         }
       }
       if (bytes == null || bytes.isEmpty) return;
+      final String ext = name.toLowerCase();
+      final String mimeType = ext.endsWith('.png')
+          ? 'image/png'
+          : ext.endsWith('.webp')
+          ? 'image/webp'
+          : 'image/jpeg';
       final String? url = await widget.store.uploadLiveMedia(
         bytes: bytes,
         fileName: name,
+        mimeType: mimeType,
       );
       if (!mounted) return;
       if (url != null && url.isNotEmpty) {
