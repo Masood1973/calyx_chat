@@ -3409,7 +3409,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     room.layout == 'stage' ||
                     room.layout == 'big_screen' ||
                     room.layout == 'fluid_panel' ||
-                    room.layout == 'fluid_grid' ||
                     room.layout == 'roundtable_1';
                 return Stack(
                   children: <Widget>[
