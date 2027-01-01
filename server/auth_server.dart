@@ -3029,6 +3029,15 @@ class _AuthStorage {
           openSeat['muted'] = false;
           openSeat['videoOn'] = room['mode'] == 'video';
           listeners.remove(targetUserId);
+        } else if (seats.length < 11) {
+          seats.add(<String, dynamic>{
+            'index': seats.length,
+            'userId': targetUserId,
+            'muted': false,
+            'videoOn': room['mode'] == 'video',
+            'locked': false,
+          });
+          listeners.remove(targetUserId);
         }
       }
     } else if (action == 'decline' &&

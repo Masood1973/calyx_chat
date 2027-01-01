@@ -5980,15 +5980,16 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final List<LiveSeat> occupied = room.seats
           .where((LiveSeat s) => s.user != null)
           .toList();
-      final LiveSeat soloSeat = occupied.isNotEmpty
-          ? occupied.first
-          : const LiveSeat(index: 0);
+      final LiveSeat soloSeat = mainHostSeat;
       final UserAccount? hostUser = soloSeat.user;
       final RTCVideoRenderer? soloRenderer = hostUser == null
           ? null
           : widget.store.liveVideoRendererFor(hostUser.id);
-      if (occupied.length <= 1) {
-        return SizedBox.expand(
+      final List<LiveSeat> rightGuests = occupied
+          .where((LiveSeat s) => s.index != soloSeat.index)
+          .take(10)
+          .toList();
+      return SizedBox.expand(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: Stack(
@@ -6137,34 +6138,35 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ],
                     ),
                   ),
-              ],
-            ),
+              if (rightGuests.isNotEmpty)
+                Positioned(
+                  right: 10,
+                  top: 106,
+                  bottom: isVoiceMode ? 10 : 78,
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        verticalDirection: VerticalDirection.up,
+                        children: rightGuests.map((LiveSeat g) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: SizedBox(
+                              width: 78,
+                              height: 78,
+                              child: tileFor(g, compact: true),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        );
-      }
-      return GridView.builder(
-        padding: EdgeInsets.zero,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1.0,
         ),
-        itemCount: occupied.length,
-        itemBuilder: (BuildContext _, int idx) {
-          final LiveSeat s = occupied[idx];
-          return _SeatTile(
-            seat: s,
-            accent: c.accent,
-            isCircle: isVoiceMode,
-            isHostSeat: s.user?.id == room.hostId,
-            videoRenderer: s.user == null
-                ? null
-                : widget.store.liveVideoRendererFor(s.user!.id),
-            mirrorVideo: s.user?.id == myId && widget.store.isLiveFrontCamera,
-            onTap: () => _onSeatTap(room, s, isHost, myId),
-          );
-        },
       );
     }
 
