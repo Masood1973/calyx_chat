@@ -4,7 +4,6 @@ import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
 import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
-import 'live_room_screen.dart';
 import 'call_screen.dart';
 
 class CallsScreen extends StatefulWidget {
@@ -225,12 +224,9 @@ class _CallsScreenState extends State<CallsScreen> {
                   Expanded(
                     child: _CallQuickCard(
                       icon: Icons.podcasts_rounded,
-                      title: 'Live Voice',
-                      subtitle: store.activeLiveRoom != null
-                          ? 'In Live Room'
-                          : '${store.liveRooms.length} Rooms',
-                      highlighted: store.activeLiveRoom != null,
-                      onTap: () => _showLiveRoomPicker(context),
+                      title: 'Voice Lounge',
+                      subtitle: 'Open rooms',
+                      onTap: () => store.setSection(AppSection.channels),
                     ),
                   ),
                 ],
@@ -646,139 +642,6 @@ class _CallsScreenState extends State<CallsScreen> {
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(),
                   child: const Text('Cancel'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Future<void> _showLiveRoomPicker(BuildContext context) async {
-    final CalyxColors c = context.calyx;
-    final TextEditingController queryCtrl = TextEditingController();
-    await widget.store.refreshLiveRooms();
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext ctx) {
-        return StatefulBuilder(
-          builder: (BuildContext _, void Function(void Function()) setLocal) {
-            final String q = queryCtrl.text.trim().toLowerCase();
-            final List<LiveRoom> rooms = widget.store.liveRooms.where((
-              LiveRoom r,
-            ) {
-              if (q.isEmpty) return true;
-              return r.title.toLowerCase().contains(q) ||
-                  r.hostName.toLowerCase().contains(q);
-            }).toList();
-            return AlertDialog(
-              backgroundColor: c.surface,
-              title: Text(
-                'Live Voice Rooms',
-                style: TextStyle(color: c.textPrimary),
-              ),
-              content: SizedBox(
-                width: 340,
-                height: 310,
-                child: Column(
-                  children: <Widget>[
-                    TextField(
-                      controller: queryCtrl,
-                      onChanged: (_) => setLocal(() {}),
-                      style: TextStyle(color: c.textPrimary, fontSize: 13.5),
-                      decoration: InputDecoration(
-                        hintText: 'Search live voice rooms...',
-                        hintStyle: TextStyle(color: c.textSecondary),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          color: c.textSecondary,
-                          size: 18,
-                        ),
-                        isDense: true,
-                        filled: true,
-                        fillColor: c.canvas,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: rooms.isEmpty
-                          ? Center(
-                              child: Text(
-                                'No active live rooms found.',
-                                style: TextStyle(color: c.textSecondary),
-                              ),
-                            )
-                          : ListView.builder(
-                              itemCount: rooms.length,
-                              itemBuilder: (BuildContext _, int i) {
-                                final LiveRoom r = rooms[i];
-                                return ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: CircleAvatar(
-                                    backgroundColor: c.accentSoft,
-                                    child: Icon(
-                                      r.mode == 'voice'
-                                          ? Icons.mic_rounded
-                                          : Icons.podcasts_rounded,
-                                      color: c.accent,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    r.title,
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    '${r.hostName} · ${r.participantCount} in room',
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                  trailing: FilledButton(
-                                    onPressed: () async {
-                                      Navigator.of(ctx).pop();
-                                      await widget.store.joinLiveRoomById(r.id);
-                                      if (context.mounted) {
-                                        openActiveLiveRoom(
-                                          context,
-                                          widget.store,
-                                        );
-                                      }
-                                    },
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: c.accent,
-                                    ),
-                                    child: const Text('Join'),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    showLiveLobbySheet(context, widget.store);
-                  },
-                  style: FilledButton.styleFrom(backgroundColor: c.accent),
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Start Live Room'),
                 ),
               ],
             );

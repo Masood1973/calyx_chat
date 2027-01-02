@@ -14,12 +14,10 @@ import 'calls_and_files_screens.dart';
 import 'channels_screen.dart';
 import 'chat_detail_screen.dart';
 import 'contact_info_screen.dart';
-import 'live_room_screen.dart';
 import 'settings_screen.dart';
 
 void showInstallCalyxAppsSheet(BuildContext context) {
   final CalyxColors c = context.calyx;
-  final bool onLiveRoute = kIsWeb && Uri.base.path.startsWith('/live');
   showModalBottomSheet<void>(
     context: context,
     backgroundColor: c.surface,
@@ -35,7 +33,7 @@ void showInstallCalyxAppsSheet(BuildContext context) {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                'Install 2 Calyx Apps',
+                'Install CalyxChat',
                 style: TextStyle(
                   color: c.textPrimary,
                   fontSize: 17,
@@ -68,7 +66,7 @@ void showInstallCalyxAppsSheet(BuildContext context) {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            '1. CalyxChat',
+                            'CalyxChat',
                             style: TextStyle(
                               color: c.textPrimary,
                               fontWeight: FontWeight.w800,
@@ -87,13 +85,6 @@ void showInstallCalyxAppsSheet(BuildContext context) {
                     ),
                     FilledButton(
                       onPressed: () async {
-                        if (onLiveRoute) {
-                          await openUrlInNewTab(
-                            'https://calyxchat-app.cloud.run/',
-                          );
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                          return;
-                        }
                         final bool triggered = await triggerPwaInstallPrompt();
                         if (!ctx.mounted) return;
                         Navigator.of(ctx).pop();

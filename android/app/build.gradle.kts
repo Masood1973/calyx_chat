@@ -1,5 +1,3 @@
-import java.util.Base64
-
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -16,19 +14,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    val dartDefinesRaw = project.findProperty("dart-defines")?.toString() ?: ""
-    val isCalyxLive = project.findProperty("calyxLive")?.toString()?.toBoolean() == true ||
-        dartDefinesRaw.split(",").any {
-            try {
-                String(Base64.getDecoder().decode(it)).contains("CALYX_LIVE_APP=true")
-            } catch (_: Exception) {
-                false
-            }
-        }
-
     defaultConfig {
-        applicationId = if (isCalyxLive) "com.calyxchat.calyx_live" else "com.calyxchat.calyx_chat"
-        manifestPlaceholders["appName"] = if (isCalyxLive) "Calyx Live" else "CalyxChat"
+        applicationId = "com.calyxchat.calyx_chat"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

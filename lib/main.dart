@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'data/calyx_store.dart';
 import 'screens/app_lock_screen.dart';
 import 'screens/call_screen.dart';
-import 'screens/calyx_live_hub_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'theme/calyx_theme.dart';
@@ -27,19 +26,11 @@ class _CalyxChatAppState extends State<CalyxChatApp>
   late final CalyxStore _store;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
-  static const bool _isLiveDefine = bool.fromEnvironment('CALYX_LIVE_APP');
-
-  static bool _isLiveRoute() {
-    if (_isLiveDefine) return true;
-    final String p = Uri.base.path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
-    return Uri.base.queryParameters['app'] == 'live' || p == '/live';
-  }
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _store = CalyxStore(isLiveStandalone: _isLiveRoute());
+    _store = CalyxStore();
     if (widget.initialSkipOnboarding) {
       _store.completeOnboarding();
     } else {
@@ -61,7 +52,6 @@ class _CalyxChatAppState extends State<CalyxChatApp>
 
   @override
   Widget build(BuildContext context) {
-    final bool isLiveStandalone = _isLiveRoute();
     return AnimatedBuilder(
       animation: _store,
       builder: (BuildContext context, _) {
@@ -70,11 +60,6 @@ class _CalyxChatAppState extends State<CalyxChatApp>
           home = const Scaffold(
             key: ValueKey<String>('restoring'),
             body: Center(child: CircularProgressIndicator()),
-          );
-        } else if (isLiveStandalone) {
-          home = CalyxLiveHubScreen(
-            key: const ValueKey<String>('calyx_live_standalone'),
-            store: _store,
           );
         } else if (_store.hasCompletedOnboarding) {
           home = HomeShell(key: const ValueKey<String>('home'), store: _store);
@@ -88,7 +73,7 @@ class _CalyxChatAppState extends State<CalyxChatApp>
         final IncomingCall? incoming = _store.incomingCall;
 
         return MaterialApp(
-          title: isLiveStandalone ? 'Calyx Live' : 'CalyxChat',
+          title: 'CalyxChat',
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigatorKey,
           themeMode: _store.themeMode,
