@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CalyxChat — Conversations That Flow Naturally</title>
+  <meta name="description" content="CalyxChat — Private, end-to-end encrypted messaging, HD voice & video calls, and interactive Live Voice Lounge." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --cx-bg: #071511;
+      --cx-surface: #0b1d18;
+      --cx-elevated: #112a22;
+      --cx-border: #1b3d32;
+      --cx-text: #eef7f2;
+      --cx-muted: #8ab0a0;
+      --cx-accent: #10b981;
+      --cx-glow: #34d399;
+    }
+    body {
+      background:
+        radial-gradient(circle at 75% 22%, rgba(16, 185, 129, 0.18), transparent 46%),
+        radial-gradient(circle at 18% 78%, rgba(5, 150, 105, 0.14), transparent 42%),
+        linear-gradient(160deg, #06140f 0%, #091f17 50%, #05110c 100%);
+      color: var(--cx-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .glass-card {
+      background: rgba(12, 34, 26, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(52, 211, 153, 0.18);
+    }
+    .glow-btn {
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 10px 30px rgba(16, 185, 129, 0.35);
+    }
+    .glow-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Navbar -->
+  <header class="sticky top-0 z-40 border-b border-emerald-900/50 bg-[#071511]/80 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
+      <a href="/" class="flex items-center gap-2.5 text-xl font-extrabold tracking-tight">
+        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-400/40">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+        </span>
+        <span>Calyx<span class="text-emerald-400">Chat</span></span>
+      </a>
+      <nav class="hidden items-center gap-7 text-sm font-medium text-emerald-100/80 md:flex">
+        <a href="#features" class="hover:text-emerald-400">Features</a>
+        <a href="#lounge" class="hover:text-emerald-400">Voice Lounge</a>
+        <a href="#privacy" class="hover:text-emerald-400">Privacy</a>
+      </nav>
+      <a href="/" class="glow-btn rounded-full px-5 py-2 text-sm font-bold text-white transition">
+        Open App
+      </a>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="mx-auto max-w-6xl px-5 pb-20 pt-16 md:pt-24">
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <div>
+        <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-emerald-300">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          END-TO-END ENCRYPTED · ZERO ADS · FAST
+        </div>
+        <h1 class="text-4xl font-black leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
+          Conversations That <span class="bg-gradient-to-r from-emerald-300 to-teal-400 bg-clip-text text-transparent">Flow Naturally.</span>
+        </h1>
+        <p class="mt-5 max-w-xl text-base leading-relaxed text-emerald-100/75 sm:text-lg">
+          Private encrypted messaging, crystal-clear HD voice &amp; video calls, and an interactive multi-seat Voice Lounge with gifts, games, and communities — all inside one sleek app.
+        </p>
+        <div class="mt-8 flex flex-wrap items-center gap-4">
+          <a href="/" class="glow-btn inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-base font-extrabold text-white transition">
+            Get Started Free
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </a>
+          <a href="#features" class="rounded-full border border-emerald-700/70 bg-emerald-950/50 px-6 py-3.5 text-sm font-bold text-emerald-200 hover:border-emerald-500/60">
+            Explore Features
+          </a>
+        </div>
+        <div class="mt-8 flex flex-wrap gap-6 text-xs font-semibold text-emerald-200/70">
+          <span>✓ Free Sign Up</span>
+          <span>✓ Custom Themes &amp; Wallpapers</span>
+          <span>✓ Works on Android, Web &amp; Desktop</span>
+        </div>
+      </div>
+
+      <!-- Showcase Card -->
+      <div class="glass-card relative rounded-3xl p-6 shadow-2xl">
+        <div class="mb-4 flex items-center justify-between border-b border-emerald-800/40 pb-4">
+          <div class="flex items-center gap-3">
+            <div class="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 font-bold text-emerald-300">CC</div>
+            <div>
+              <div class="text-sm font-bold text-white">CalyxChat Hub</div>
+              <div class="text-xs text-emerald-400">● Online · Encrypted</div>
+            </div>
+          </div>
+          <span class="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">HD Audio &amp; Video</span>
+        </div>
+        <div class="space-y-3 text-sm">
+          <div class="max-w-[82%] rounded-2xl rounded-tl-sm bg-emerald-950/80 px-4 py-3 text-emerald-50 ring-1 ring-emerald-800/50">
+            Assalam-o-Alaikum! Voice Lounge join karo, 16-seat room aur mini-games live hain.
+          </div>
+          <div class="ml-auto max-w-[82%] rounded-2xl rounded-tr-sm bg-emerald-600 px-4 py-3 font-medium text-white shadow-md">
+            Aa raha hoon! HD call aur chat dono bohat fast chal rahe hain.
+          </div>
+        </div>
+        <div class="mt-5 grid grid-cols-3 gap-3 pt-2 text-center">
+          <div class="rounded-2xl bg-emerald-950/60 p-3 ring-1 ring-emerald-800/40">
+            <div class="text-lg font-extrabold text-emerald-300">HD</div>
+            <div class="text-[11px] text-emerald-100/70">Voice &amp; Video</div>
+          </div>
+          <div class="rounded-2xl bg-emerald-950/60 p-3 ring-1 ring-emerald-800/40">
+            <div class="text-lg font-extrabold text-emerald-300">30+</div>
+            <div class="text-[11px] text-emerald-100/70">Lounge Tools</div>
+          </div>
+          <div class="rounded-2xl bg-emerald-950/60 p-3 ring-1 ring-emerald-800/40">
+            <div class="text-lg font-extrabold text-emerald-300">E2EE</div>
+            <div class="text-[11px] text-emerald-100/70">Private Chats</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Grid -->
+  <section id="features" class="mx-auto max-w-6xl px-5 py-16">
+    <div class="mb-10 text-center">
+      <h2 class="text-3xl font-black text-white sm:text-4xl">Everything You Need in One App</h2>
+      <p class="mt-2 text-sm text-emerald-200/70">Built for speed, privacy, and vibrant community conversations.</p>
+    </div>
+    <div class="grid gap-6 md:grid-cols-3">
+      <div class="glass-card rounded-2xl p-6">
+        <div class="mb-3 text-2xl">💬</div>
+        <h3 class="text-lg font-bold text-white">Private Messaging</h3>
+        <p class="mt-2 text-sm text-emerald-100/75">Instant delivery, voice notes, file attachments, custom chat bubbles, themes, and wallpapers.</p>
+      </div>
+      <div id="lounge" class="glass-card rounded-2xl p-6">
+        <div class="mb-3 text-2xl">🎙️</div>
+        <h3 class="text-lg font-bold text-white">Live Voice Lounge</h3>
+        <p class="mt-2 text-sm text-emerald-100/75">8/12/16 seats, mic queue, BGM player, soundboard, PK battles, red packets, mini-games, and VIP levels.</p>
+      </div>
+      <div id="privacy" class="glass-card rounded-2xl p-6">
+        <div class="mb-3 text-2xl">🔒</div>
+        <h3 class="text-lg font-bold text-white">Security &amp; Control</h3>
+        <p class="mt-2 text-sm text-emerald-100/75">App lock, 2FA verification, room PIN locks, slow mode, word filters, and full account control.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Footer -->
+  <footer class="border-t border-emerald-900/50 bg-[#05100c]/80 py-12 text-center">
+    <div class="mx-auto max-w-3xl px-5">
+      <h3 class="text-2xl font-extrabold text-white">Ready to try CalyxChat?</h3>
+      <p class="mt-2 text-sm text-emerald-100/70">Create your free account in seconds and start chatting.</p>
+      <div class="mt-6">
+        <a href="/" class="glow-btn inline-block rounded-full px-8 py-3.5 text-sm font-extrabold text-white transition">
+          Launch CalyxChat Now
+        </a>
+      </div>
+      <p class="mt-8 text-xs text-emerald-200/50">© 2027 CalyxChat · Private Chats, HD Calls &amp; Voice Lounge</p>
+    </div>
+  </footer>
+</body>
+</html>
