@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show RTCVideoRenderer;
@@ -1206,13 +1207,14 @@ class CalyxStore extends ChangeNotifier {
 
   String _resolveAvatarFor(UserAccount u) {
     if (u.avatarUrl.isNotEmpty) {
+      if (u.avatarUrl.startsWith('data:image/') ||
+          u.avatarUrl.startsWith('http://') ||
+          u.avatarUrl.startsWith('https://')) {
+        return u.avatarUrl;
+      }
       final int idx = u.avatarUrl.indexOf('/api/uploads/');
       if (idx != -1) {
         return '${_chatService.baseUrl}${u.avatarUrl.substring(idx)}';
-      }
-      if (u.avatarUrl.startsWith('http://') ||
-          u.avatarUrl.startsWith('https://')) {
-        return u.avatarUrl;
       }
       return '${_chatService.baseUrl}${u.avatarUrl}';
     }
@@ -1421,7 +1423,11 @@ class CalyxStore extends ChangeNotifier {
   String get currentUserAvatarUrl {
     final String raw = _currentUser?.avatarUrl ?? '';
     if (raw.isEmpty) return 'assets/avatars/you.jpg';
-    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    if (raw.startsWith('data:image/') ||
+        raw.startsWith('http://') ||
+        raw.startsWith('https://')) {
+      return raw;
+    }
     return '${_chatService.baseUrl}$raw';
   }
 
@@ -1457,11 +1463,22 @@ class CalyxStore extends ChangeNotifier {
   }) async {
     final String? token = _authToken;
     if (token == null) return 'Not signed in.';
+    final String lower = fileName.toLowerCase();
+    final String mimeType = lower.endsWith('.png')
+        ? 'image/png'
+        : (lower.endsWith('.webp')
+            ? 'image/webp'
+            : (lower.endsWith('.gif') ? 'image/gif' : 'image/jpeg'));
     try {
+      if (bytes.length <= 250 * 1024) {
+        final String dataUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
+        return await updateProfile(avatarUrl: dataUrl);
+      }
       final UploadedFileResult uploaded = await _chatService.uploadFile(
         token,
         fileName: fileName,
         bytes: bytes,
+        mimeType: mimeType,
       );
       return await updateProfile(avatarUrl: uploaded.url);
     } catch (e) {

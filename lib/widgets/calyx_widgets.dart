@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -77,6 +79,28 @@ class CalyxCircleImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (path.startsWith('data:image/')) {
+      final int comma = path.indexOf(',');
+      if (comma != -1) {
+        try {
+          final Uint8List bytes = base64Decode(path.substring(comma + 1));
+          return ClipOval(
+            child: Image.memory(
+              bytes,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Image.asset(
+                'assets/avatars/you.jpg',
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
+            ),
+          );
+        } catch (_) {}
+      }
+    }
     final bool isNetwork =
         path.startsWith('http://') || path.startsWith('https://');
     return ClipOval(

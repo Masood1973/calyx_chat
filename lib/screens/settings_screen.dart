@@ -1664,26 +1664,9 @@ Future<void> _showEditProfileDialog(
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      ClipOval(
-                        child: store.currentUserAvatarUrl.startsWith('http')
-                            ? Image.network(
-                                store.currentUserAvatarUrl,
-                                width: 56,
-                                height: 56,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Image.asset(
-                                  'assets/avatars/you.jpg',
-                                  width: 56,
-                                  height: 56,
-                                  fit: BoxFit.cover,
-                                ),
-                              )
-                            : Image.asset(
-                                store.currentUserAvatarUrl,
-                                width: 56,
-                                height: 56,
-                                fit: BoxFit.cover,
-                              ),
+                      CalyxCircleImage(
+                        path: store.currentUserAvatarUrl,
+                        size: 56,
                       ),
                       const SizedBox(width: 12),
                       OutlinedButton.icon(
@@ -1699,8 +1682,20 @@ Future<void> _showEditProfileDialog(
                                   return;
                                 }
                                 final PlatformFile f = picked.files.first;
-                                final Uint8List? bytes = f.bytes;
-                                if (bytes == null || bytes.isEmpty) return;
+                                Uint8List? bytes = f.bytes;
+                                if (bytes == null || bytes.isEmpty) {
+                                  try {
+                                    bytes = await f.xFile.readAsBytes();
+                                  } catch (_) {}
+                                }
+                                if (bytes == null || bytes.isEmpty) {
+                                  if (ctx.mounted) {
+                                    setState(() {
+                                      errorMsg = 'Could not read selected image.';
+                                    });
+                                  }
+                                  return;
+                                }
                                 setState(() {
                                   saving = true;
                                   errorMsg = null;
@@ -1715,6 +1710,13 @@ Future<void> _showEditProfileDialog(
                                   saving = false;
                                   errorMsg = err;
                                 });
+                                if (err == null && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Profile picture updated!'),
+                                    ),
+                                  );
+                                }
                               },
                         icon: Icon(
                           Icons.photo_camera_outlined,
