@@ -14,9 +14,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    val dartDefinesRaw = project.findProperty("dart-defines")?.toString() ?: ""
+    val isCalyxLive = project.findProperty("calyxLive")?.toString()?.toBoolean() == true ||
+        dartDefinesRaw.split(",").any {
+            try {
+                String(java.util.Base64.getDecoder().decode(it)).contains("CALYX_LIVE_APP=true")
+            } catch (_: Exception) {
+                false
+            }
+        }
+
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.calyxchat.calyx_chat"
+        applicationId = if (isCalyxLive) "com.calyxchat.calyx_live" else "com.calyxchat.calyx_chat"
+        manifestPlaceholders["appName"] = if (isCalyxLive) "Calyx Live" else "CalyxChat"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -27,7 +27,10 @@ class _CalyxChatAppState extends State<CalyxChatApp>
   late final CalyxStore _store;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
+  static const bool _isLiveDefine = bool.fromEnvironment('CALYX_LIVE_APP');
+
   static bool _isLiveRoute() {
+    if (_isLiveDefine) return true;
     final String p = Uri.base.path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
     return Uri.base.queryParameters['app'] == 'live' || p == '/live';
   }
@@ -85,7 +88,7 @@ class _CalyxChatAppState extends State<CalyxChatApp>
         final IncomingCall? incoming = _store.incomingCall;
 
         return MaterialApp(
-          title: 'CalyxChat',
+          title: isLiveStandalone ? 'Calyx Live' : 'CalyxChat',
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigatorKey,
           themeMode: _store.themeMode,
