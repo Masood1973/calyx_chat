@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -18,7 +20,7 @@ android {
     val isCalyxLive = project.findProperty("calyxLive")?.toString()?.toBoolean() == true ||
         dartDefinesRaw.split(",").any {
             try {
-                String(java.util.Base64.getDecoder().decode(it)).contains("CALYX_LIVE_APP=true")
+                String(Base64.getDecoder().decode(it)).contains("CALYX_LIVE_APP=true")
             } catch (_: Exception) {
                 false
             }
