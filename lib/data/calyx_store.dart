@@ -638,6 +638,41 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  Future<bool> deleteAccount() async {
+    final String? token = _authToken;
+    if (token == null || token.isEmpty) return false;
+    _isAuthLoading = true;
+    _authError = null;
+    notifyListeners();
+    try {
+      _chatService.disconnectWebSocket();
+      await _authService.deleteMe(token);
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_activeTokenStorageKey);
+      _authToken = null;
+      _currentUser = null;
+      _onlineUserIds = <String>{};
+      _typingConversations.clear();
+      _openChatTabIds.clear();
+      _hasCompletedOnboarding = false;
+      _activeSection = AppSection.chats;
+      _seedInitialData();
+      _selectedConversationId = _conversations.isNotEmpty
+          ? _conversations.first.id
+          : '1';
+      return true;
+    } on AuthException catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (e) {
+      _authError = 'Failed to delete account: $e';
+      return false;
+    } finally {
+      _isAuthLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> logout() async {
     final String? token = _authToken;
     _isAuthLoading = true;

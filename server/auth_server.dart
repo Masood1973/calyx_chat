@@ -722,6 +722,27 @@ Future<void> _handleRequest(
     return;
   }
 
+  if (method == 'DELETE' && path == '/api/auth/me') {
+    final String? token = _extractBearerToken(request);
+    final Map<String, dynamic>? user = token == null
+        ? null
+        : storage.findUserByToken(token);
+    if (user == null) {
+      await _sendJson(
+        request.response,
+        HttpStatus.unauthorized,
+        <String, dynamic>{'error': 'Authentication required.'},
+      );
+      return;
+    }
+    storage.deleteUser(user['id'] as String);
+    await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+      'ok': true,
+      'deleted': true,
+    });
+    return;
+  }
+
   if (method == 'POST' && path == '/api/auth/2fa') {
     final String? token = _extractBearerToken(request);
     final Map<String, dynamic>? user = token == null
@@ -3828,6 +3849,16 @@ class _AuthStorage {
   void saveUser(Map<String, dynamic> user) {
     _users.add(user);
     _persistUsers();
+  }
+
+  bool deleteUser(String userId) {
+    final int before = _users.length;
+    _users.removeWhere((Map<String, dynamic> u) => u['id'] == userId);
+    if (_users.length == before) return false;
+    _sessions.removeWhere((String _, String uid) => uid == userId);
+    _persistUsers();
+    _persistSessions();
+    return true;
   }
 
   String createSession(String userId) {

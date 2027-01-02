@@ -229,6 +229,33 @@ class AuthService {
     );
   }
 
+  Future<void> deleteMe(String token) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .delete(
+            Uri.parse('$baseUrl/api/auth/me'),
+            headers: <String, String>{
+              'Authorization': 'Bearer $token',
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      throw AuthException('Auth server timed out at $baseUrl.');
+    } catch (_) {
+      throw AuthException('Cannot reach auth server at $baseUrl.');
+    }
+
+    final Map<String, dynamic> json = _decodeBody(response);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return;
+    }
+    throw AuthException(
+      json['error'] as String? ?? 'Failed to delete account.',
+    );
+  }
+
   Future<UserAccount> updateTwoStep(
     String token, {
     required bool enabled,

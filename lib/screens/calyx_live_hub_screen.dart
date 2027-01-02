@@ -2573,6 +2573,22 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         label: const Text('Edit Live Profile & Account'),
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _confirmDeleteAccount();
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: c.danger,
+                          side: BorderSide(color: c.danger.withValues(alpha: 0.5)),
+                        ),
+                        icon: const Icon(Icons.delete_forever_rounded),
+                        label: const Text('Delete Calyx Live Account'),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -2581,6 +2597,55 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
         );
       },
     );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final CalyxColors c = context.calyx;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dCtx) {
+        return AlertDialog(
+          backgroundColor: c.surface,
+          title: const Text('Delete Calyx Live Account?'),
+          content: const Text(
+            'This will permanently delete your Calyx Live ID, CNIC, mobile & email registration, and log you out. This action cannot be undone.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dCtx).pop(true),
+              style: FilledButton.styleFrom(backgroundColor: c.danger),
+              child: const Text('Delete Permanently'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) return;
+    final bool ok = await widget.store.deleteAccount();
+    if (!mounted) return;
+    if (ok) {
+      setState(() {
+        _forceAuthGate = true;
+        _enteredHub = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Calyx Live account permanently deleted.'),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.store.authError ?? 'Could not delete account.',
+          ),
+        ),
+      );
+    }
   }
 
   void _showPlaylistsSheet() {
@@ -3796,6 +3861,21 @@ class _CalyxLiveHubScreenState extends State<CalyxLiveHubScreen> {
                         _forceAuthGate = true;
                         _enteredHub = false;
                       });
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.delete_forever_rounded, color: c.danger),
+                    title: Text(
+                      'Delete Calyx Live Account',
+                      style: TextStyle(
+                        color: c.danger,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _confirmDeleteAccount();
                     },
                   ),
                 ],
