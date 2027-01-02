@@ -2485,7 +2485,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             size: 20,
                           ),
                           filled: true,
-                          fillColor: c.card,
+                          fillColor: c.surfaceElevated,
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 12,
