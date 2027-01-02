@@ -1524,6 +1524,62 @@ class CalyxStore extends ChangeNotifier {
     }
   }
 
+  Future<bool> sendLiveInviteToContact(
+    String contactId, {
+    required String roomId,
+    required String roomTitle,
+    required String hostName,
+  }) async {
+    String convId = '';
+    final int existing = _conversations.indexWhere(
+      (Conversation c) => c.contact.id == contactId,
+    );
+    if (existing != -1) {
+      convId = _conversations[existing].id;
+    } else if (_authToken != null && contactId.startsWith('usr_')) {
+      try {
+        final ServerConversation sc = await _chatService.startConversation(
+          _authToken!,
+          contactId,
+        );
+        _upsertServerConversation(sc, moveToTop: true, incrementUnread: false);
+        convId = sc.id;
+      } catch (_) {}
+    }
+    if (convId.isEmpty) {
+      final Contact? contact = _contacts
+          .where((Contact c) => c.id == contactId)
+          .cast<Contact?>()
+          .firstOrNull;
+      if (contact == null) return false;
+      convId = 'conv_${contact.id}';
+      _conversations.insert(
+        0,
+        Conversation(
+          id: convId,
+          contact: contact,
+          lastTime: 'Just now',
+          messages: <ChatMessage>[
+            ChatMessage(
+              id: 'm_welcome_${contact.id}',
+              senderName: contact.name,
+              senderAvatar: contact.avatarAsset,
+              text: 'Connected securely with end-to-end encryption.',
+              timestamp: 'Now',
+              isMe: false,
+            ),
+          ],
+        ),
+      );
+      notifyListeners();
+    }
+    final String link = 'https://calyxchat-app.cloud.run/?live=$roomId';
+    final String text =
+        '🔴 $hostName is LIVE now: "$roomTitle"\nJoin here: $link';
+    sendTextMessage(convId, text);
+    return true;
+  }
+
   void sendTextMessage(String conversationId, String text) {
     final String clean = text.trim();
     if (clean.isEmpty) return;

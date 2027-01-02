@@ -11,6 +11,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart'
 import '../data/calyx_store.dart';
 import '../models/calyx_models.dart';
 import '../theme/calyx_theme.dart';
+import '../widgets/calyx_widgets.dart' show CalyxAvatar;
 
 Future<void> showLiveLobbySheet(BuildContext context, CalyxStore store) async {
   await store.refreshLiveRooms();
@@ -2369,6 +2370,295 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       if (count % 3 == 0 && i != 0) buf.write(',');
     }
     return buf.toString().split('').reversed.join();
+  }
+
+  void _showShareLiveSheet(LiveRoom room) {
+    final CalyxColors c = context.calyx;
+    final String link = 'https://calyxchat-app.cloud.run/?live=${room.id}';
+    String query = '';
+    final Set<String> sentIds = <String>{};
+    final Set<String> sendingIds = <String>{};
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (BuildContext ctx) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, void Function(void Function()) setLocal) {
+            final List<Contact> friends = widget.store.contacts
+                .where((Contact ct) => !ct.isGroup)
+                .where((Contact ct) {
+                  if (query.trim().isEmpty) return true;
+                  final String q = query.trim().toLowerCase();
+                  return ct.name.toLowerCase().contains(q) ||
+                      ct.handle.toLowerCase().contains(q);
+                })
+                .toList()
+              ..sort((Contact a, Contact b) {
+                if (a.isOnline != b.isOnline) {
+                  return a.isOnline ? -1 : 1;
+                }
+                return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+              });
+
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.74,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    14 + MediaQuery.of(ctx).viewInsets.bottom,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: c.cardBorder,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: <Widget>[
+                          Icon(Icons.share_rounded, color: c.accent, size: 22),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Share Live',
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  room.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        onChanged: (String v) => setLocal(() => query = v),
+                        style: TextStyle(color: c.textPrimary, fontSize: 13.5),
+                        decoration: InputDecoration(
+                          hintText: 'Search friends or contacts...',
+                          hintStyle: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 13,
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: c.textSecondary,
+                            size: 20,
+                          ),
+                          filled: true,
+                          fillColor: c.card,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: c.cardBorder),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: c.cardBorder),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Flexible(
+                        child: friends.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 28,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    query.trim().isEmpty
+                                        ? 'No friends or contacts found yet.'
+                                        : 'No matching friends found.',
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                itemCount: friends.length,
+                                separatorBuilder: (_, __) => Divider(
+                                  height: 1,
+                                  color: c.cardBorder.withValues(alpha: 0.4),
+                                ),
+                                itemBuilder: (BuildContext _, int idx) {
+                                  final Contact ct = friends[idx];
+                                  final bool isSent = sentIds.contains(ct.id);
+                                  final bool isSending =
+                                      sendingIds.contains(ct.id);
+                                  return ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 2,
+                                    ),
+                                    leading: CalyxAvatar(
+                                      contact: ct,
+                                      radius: 22,
+                                      showOnlineDot: true,
+                                    ),
+                                    title: Text(
+                                      ct.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      ct.isOnline
+                                          ? 'Online · ${ct.handle}'
+                                          : ct.handle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: ct.isOnline
+                                            ? Colors.greenAccent
+                                            : c.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    trailing: FilledButton(
+                                      onPressed: (isSent || isSending)
+                                          ? null
+                                          : () async {
+                                              setLocal(
+                                                () => sendingIds.add(ct.id),
+                                              );
+                                              final bool ok = await widget.store
+                                                  .sendLiveInviteToContact(
+                                                    ct.id,
+                                                    roomId: room.id,
+                                                    roomTitle: room.title,
+                                                    hostName: room.hostName,
+                                                  );
+                                              if (!ctx.mounted) return;
+                                              setLocal(() {
+                                                sendingIds.remove(ct.id);
+                                                if (ok) sentIds.add(ct.id);
+                                              });
+                                            },
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: isSent
+                                            ? Colors.green.withValues(
+                                                alpha: 0.2,
+                                              )
+                                            : c.accent,
+                                        foregroundColor: isSent
+                                            ? Colors.greenAccent
+                                            : Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
+                                        ),
+                                        minimumSize: const Size(74, 34),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        isSending
+                                            ? '...'
+                                            : (isSent ? 'Sent ✓' : 'Send'),
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: link));
+                                Navigator.of(ctx).pop();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Live invite link copied: $link',
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.link_rounded, size: 18),
+                              label: const Text('Copy Link'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: c.textPrimary,
+                                side: BorderSide(color: c.cardBorder),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _showGiftSheet(LiveRoom room) {
@@ -5160,20 +5450,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   flipX: true,
                                   color: c.textPrimary,
                                   tooltip: 'Share Live',
-                                  onTap: () {
-                                    final String link =
-                                        'https://calyxchat-app.cloud.run/?live=${room.id}';
-                                    Clipboard.setData(
-                                      ClipboardData(text: link),
-                                    );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Live invite link copied: $link',
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                  onTap: () => _showShareLiveSheet(room),
                                 ),
                                 const SizedBox(width: 4),
                                 _CircleIconBtn(
