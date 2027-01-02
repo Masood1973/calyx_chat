@@ -55,7 +55,9 @@ class _CallsScreenState extends State<CallsScreen> {
     }).toList();
     final VoiceLounge lounge = store.voiceLounge;
 
-    return Column(
+    return calyxFloatingTextLayer(
+      context,
+      Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
@@ -189,10 +191,13 @@ class _CallsScreenState extends State<CallsScreen> {
                   controller: _searchCtrl,
                   autofocus: true,
                   onChanged: (String v) => setState(() => _searchQuery = v),
-                  style: TextStyle(color: c.textPrimary),
-                  decoration: const InputDecoration(
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    shadows: context.floatingShadows,
+                  ),
+                  decoration: calyxTransparentSearchDecoration(
+                    context,
                     hintText: 'Search call history...',
-                    prefixIcon: Icon(Icons.search_rounded, size: 18),
                     isDense: true,
                   ),
                 ),
@@ -254,25 +259,39 @@ class _CallsScreenState extends State<CallsScreen> {
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                                horizontal: 12,
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: selected ? c.accent : c.surface,
+                                color: Colors.transparent,
                                 borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: selected ? c.accent : c.cardBorder,
-                                ),
                               ),
-                              child: Text(
-                                f,
-                                style: TextStyle(
-                                  color: selected
-                                      ? Colors.white
-                                      : c.textSecondary,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    f,
+                                    style: TextStyle(
+                                      color: selected
+                                          ? c.accent
+                                          : c.textSecondary,
+                                      fontSize: 13,
+                                      fontWeight: selected
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (selected)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      width: 14,
+                                      height: 2,
+                                      decoration: BoxDecoration(
+                                        color: c.accent,
+                                        borderRadius: BorderRadius.circular(1),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -302,9 +321,8 @@ class _CallsScreenState extends State<CallsScreen> {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: c.surface,
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: c.cardBorder),
                   ),
                   child: Center(
                     child: Text(
@@ -336,9 +354,8 @@ class _CallsScreenState extends State<CallsScreen> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: c.surface,
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: c.cardBorder),
                     ),
                     child: Row(
                       children: <Widget>[
@@ -448,9 +465,8 @@ class _CallsScreenState extends State<CallsScreen> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
             decoration: BoxDecoration(
-              color: c.surface,
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: c.cardBorder),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -461,7 +477,11 @@ class _CallsScreenState extends State<CallsScreen> {
                   child: RichText(
                     overflow: TextOverflow.ellipsis,
                     text: TextSpan(
-                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 12,
+                        shadows: context.floatingShadows,
+                      ),
                       children: <InlineSpan>[
                         const TextSpan(text: 'HD Spatial Audio · '),
                         TextSpan(
@@ -469,6 +489,7 @@ class _CallsScreenState extends State<CallsScreen> {
                           style: TextStyle(
                             color: c.textPrimary,
                             fontWeight: FontWeight.w700,
+                            shadows: context.floatingShadows,
                           ),
                         ),
                       ],
@@ -480,6 +501,7 @@ class _CallsScreenState extends State<CallsScreen> {
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -1187,9 +1209,8 @@ class _CallQuickCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: highlighted ? c.accent : c.surface,
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(13),
-          border: highlighted ? null : Border.all(color: c.cardBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1200,14 +1221,12 @@ class _CallQuickCard extends StatelessWidget {
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: highlighted
-                        ? Colors.white.withValues(alpha: 0.2)
-                        : c.accentSoft,
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
                     icon,
-                    color: highlighted ? Colors.white : c.accent,
+                    color: highlighted ? c.accent : c.accent,
                     size: 16,
                   ),
                 ),

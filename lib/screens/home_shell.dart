@@ -660,118 +660,133 @@ class _MobileChatsListState extends State<_MobileChatsList> {
             .toList(),
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        // Top Bar: Logo + Chats + Compose + Avatar
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-          child: Row(
-            children: <Widget>[
-              const CalyxBrandLogo(iconSize: 30, showWordmark: false),
-              const SizedBox(width: 10),
-              Text(
-                'Chats',
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () => _showNewContactDialog(context, store),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: c.accentSoft,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: c.accent.withValues(alpha: 0.3)),
+    return calyxFloatingTextLayer(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // Top Bar: Logo + Chats + Compose + Avatar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+            child: Row(
+              children: <Widget>[
+                const CalyxBrandLogo(iconSize: 30, showWordmark: false),
+                const SizedBox(width: 10),
+                Text(
+                  'Chats',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
                   ),
-                  child: Icon(Icons.edit_outlined, color: c.accent, size: 18),
                 ),
-              ),
-              const SizedBox(width: 10),
-              InkWell(
-                onTap: () => store.setSection(AppSection.profile),
-                borderRadius: BorderRadius.circular(18),
-                child: CalyxCircleImage(
-                  path: store.currentUserAvatarUrl,
-                  size: 32,
+                const Spacer(),
+                InkWell(
+                  onTap: () => _showNewContactDialog(context, store),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.edit_outlined, color: c.accent, size: 18),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 10),
+                InkWell(
+                  onTap: () => store.setSection(AppSection.profile),
+                  borderRadius: BorderRadius.circular(18),
+                  child: CalyxCircleImage(
+                    path: store.currentUserAvatarUrl,
+                    size: 32,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        // Search bar
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: TextField(
-            onChanged: store.setSearchQuery,
-            style: TextStyle(color: c.textPrimary, fontSize: 14),
-            decoration: InputDecoration(
-              hintText: 'Search messages, calls, groups...',
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: c.textMuted,
-                size: 20,
+          // Search bar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: TextField(
+              onChanged: store.setSearchQuery,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 14,
+                shadows: context.floatingShadows,
+              ),
+              decoration: calyxTransparentSearchDecoration(
+                context,
+                hintText: 'Search messages, calls, groups...',
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        // Filter Chips: All, Unread, Groups, Pinned
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Row(
-            children:
-                <_ChatTabFilter>[
-                  _ChatTabFilter.all,
-                  _ChatTabFilter.unread,
-                  _ChatTabFilter.groups,
-                  _ChatTabFilter.pinned,
-                ].map((_ChatTabFilter f) {
-                  final bool selected = _filter == f;
-                  final String label = switch (f) {
-                    _ChatTabFilter.all => 'All',
-                    _ChatTabFilter.unread => 'Unread',
-                    _ChatTabFilter.groups => 'Groups',
-                    _ChatTabFilter.pinned => 'Pinned',
-                  };
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: InkWell(
-                      onTap: () => setState(() => _filter = f),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected ? c.accent : c.surface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: selected ? c.accent : c.cardBorder,
+          const SizedBox(height: 12),
+          // Filter Chips: All, Unread, Groups, Pinned
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(
+              children:
+                  <_ChatTabFilter>[
+                    _ChatTabFilter.all,
+                    _ChatTabFilter.unread,
+                    _ChatTabFilter.groups,
+                    _ChatTabFilter.pinned,
+                  ].map((_ChatTabFilter f) {
+                    final bool selected = _filter == f;
+                    final String label = switch (f) {
+                      _ChatTabFilter.all => 'All',
+                      _ChatTabFilter.unread => 'Unread',
+                      _ChatTabFilter.groups => 'Groups',
+                      _ChatTabFilter.pinned => 'Pinned',
+                    };
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: InkWell(
+                        onTap: () => setState(() => _filter = f),
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
                           ),
-                        ),
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            color: selected ? Colors.white : c.textSecondary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: selected ? c.accent : c.textSecondary,
+                                  fontSize: 13,
+                                  fontWeight: selected
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                              if (selected)
+                                Container(
+                                  margin: const EdgeInsets.only(top: 2),
+                                  width: 14,
+                                  height: 2,
+                                  decoration: BoxDecoration(
+                                    color: c.accent,
+                                    borderRadius: BorderRadius.circular(1),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+            ),
           ),
-        ),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -830,9 +845,8 @@ class _MobileChatsListState extends State<_MobileChatsList> {
                     final Conversation conv = convs[i];
                     return Container(
                       decoration: BoxDecoration(
-                        color: c.surface,
+                        color: Colors.transparent,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: c.cardBorder),
                       ),
                       child: _ConversationListRow(
                         conversation: conv,
@@ -860,9 +874,8 @@ class _MobileChatsListState extends State<_MobileChatsList> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
             decoration: BoxDecoration(
-              color: c.accentSoft,
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: c.accent.withValues(alpha: 0.25)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -882,6 +895,7 @@ class _MobileChatsListState extends State<_MobileChatsList> {
           ),
         ),
       ],
+    ),
     );
   }
 }
@@ -2681,7 +2695,9 @@ class _HomeTabView extends StatelessWidget {
     final Contact? primaryContact = contacts.firstOrNull;
     final ScheduledCall? nextScheduled = store.scheduledCalls.firstOrNull;
 
-    return Padding(
+    return calyxFloatingTextLayer(
+      context,
+      Padding(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2742,14 +2758,14 @@ class _HomeTabView extends StatelessWidget {
           // Search bar: Search chats, channels, rooms...
           TextField(
             onChanged: store.setSearchQuery,
-            style: TextStyle(color: c.textPrimary, fontSize: 14),
-            decoration: InputDecoration(
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 14,
+              shadows: context.floatingShadows,
+            ),
+            decoration: calyxTransparentSearchDecoration(
+              context,
               hintText: 'Search chats, channels, rooms...',
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: c.textMuted,
-                size: 20,
-              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -2928,15 +2944,8 @@ class _HomeTabView extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(14),
-              gradient: LinearGradient(
-                colors: dark
-                    ? const <Color>[Color(0xFF143127), Color(0xFF10241E)]
-                    : const <Color>[Color(0xFFE4F6EC), Color(0xFFF0FAF5)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              border: Border.all(color: c.accent.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: <Widget>[
@@ -2944,7 +2953,7 @@ class _HomeTabView extends StatelessWidget {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: c.accent.withValues(alpha: 0.16),
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(Icons.mic_rounded, color: c.accent, size: 19),
@@ -2998,15 +3007,8 @@ class _HomeTabView extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: store.isLoungeMuted
-                            ? c.danger.withValues(alpha: 0.16)
-                            : c.surfaceElevated,
+                        color: Colors.transparent,
                         borderRadius: BorderRadius.circular(9),
-                        border: Border.all(
-                          color: store.isLoungeMuted
-                              ? c.danger.withValues(alpha: 0.5)
-                              : c.cardBorder,
-                        ),
                       ),
                       child: Icon(
                         store.isLoungeMuted
@@ -3024,15 +3026,8 @@ class _HomeTabView extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: store.isLoungeSpeakerOn
-                            ? c.accentSoft
-                            : c.surfaceElevated,
+                        color: Colors.transparent,
                         borderRadius: BorderRadius.circular(9),
-                        border: Border.all(
-                          color: store.isLoungeSpeakerOn
-                              ? c.accent.withValues(alpha: 0.45)
-                              : c.cardBorder,
-                        ),
                       ),
                       child: Icon(
                         store.isLoungeSpeakerOn
@@ -3115,9 +3110,8 @@ class _HomeTabView extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: c.surface,
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: c.cardBorder),
                   ),
                   child: Text(
                     'No recent activity yet. Tap New Chat or a contact above to start.',
@@ -3131,9 +3125,8 @@ class _HomeTabView extends StatelessWidget {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: c.surface,
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: c.cardBorder),
                 ),
                 child: ListView(
                   padding: EdgeInsets.zero,
@@ -3450,6 +3443,7 @@ class _HomeTabView extends StatelessWidget {
           ],
         ],
       ),
+    ),
     );
   }
 }
@@ -3469,7 +3463,7 @@ class _HomeQuickTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final CalyxColors c = context.calyx;
     return Material(
-      color: c.surface,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
@@ -3477,8 +3471,8 @@ class _HomeQuickTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           decoration: BoxDecoration(
+            color: Colors.transparent,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: c.cardBorder),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

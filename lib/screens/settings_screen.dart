@@ -21,7 +21,9 @@ class SettingsScreen extends StatelessWidget {
     final UserAccount? user = store.currentUser;
     final String handleLabel = user?.handle ?? '@calyx.user';
 
-    return ListView(
+    return calyxFloatingTextLayer(
+      context,
+      ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
       children: <Widget>[
         Center(
@@ -49,10 +51,9 @@ class SettingsScreen extends StatelessWidget {
                       onPressed: store.toggleThemeMode,
                       icon: Container(
                         padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: c.surface,
+                        decoration: const BoxDecoration(
+                          color: Colors.transparent,
                           shape: BoxShape.circle,
-                          border: Border.all(color: c.cardBorder),
                         ),
                         child: Icon(
                           dark
@@ -83,9 +84,8 @@ class SettingsScreen extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: c.surface,
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: c.cardBorder),
                     ),
                     child: Row(
                       children: <Widget>[
@@ -244,9 +244,8 @@ class SettingsScreen extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: c.surface,
+                          color: Colors.transparent,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: c.cardBorder),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,6 +322,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -599,7 +599,9 @@ class ProfileScreen extends StatelessWidget {
     );
     final String inviteUrl = 'calyxchat.app/$cleanHandle';
 
-    return ListView(
+    return calyxFloatingTextLayer(
+      context,
+      ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
       children: <Widget>[
         Center(
@@ -627,10 +629,9 @@ class ProfileScreen extends StatelessWidget {
                       onPressed: () => store.setSection(AppSection.settings),
                       icon: Container(
                         padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: c.surface,
+                        decoration: const BoxDecoration(
+                          color: Colors.transparent,
                           shape: BoxShape.circle,
-                          border: Border.all(color: c.cardBorder),
                         ),
                         child: Icon(
                           Icons.settings_outlined,
@@ -651,11 +652,8 @@ class ProfileScreen extends StatelessWidget {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: c.accentSoft,
+                            color: Colors.transparent,
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: c.accent.withValues(alpha: 0.35),
-                            ),
                           ),
                           child: Text(
                             'Edit',
@@ -676,9 +674,8 @@ class ProfileScreen extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
                   decoration: BoxDecoration(
-                    color: c.surface,
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: c.accent.withValues(alpha: 0.35)),
                   ),
                   child: Column(
                     children: <Widget>[
@@ -782,25 +779,39 @@ class ProfileScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                                horizontal: 12,
                                 vertical: 7,
                               ),
                               decoration: BoxDecoration(
-                                color: selected ? c.accent : c.surface,
+                                color: Colors.transparent,
                                 borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: selected ? c.accent : c.cardBorder,
-                                ),
                               ),
-                              child: Text(
-                                status,
-                                style: TextStyle(
-                                  color: selected
-                                      ? Colors.white
-                                      : c.textSecondary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    status,
+                                    style: TextStyle(
+                                      color: selected
+                                          ? c.accent
+                                          : c.textSecondary,
+                                      fontSize: 12.5,
+                                      fontWeight: selected
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (selected)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      width: 14,
+                                      height: 2,
+                                      decoration: BoxDecoration(
+                                        color: c.accent,
+                                        borderRadius: BorderRadius.circular(1),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -911,9 +922,8 @@ class ProfileScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: c.surface,
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: c.cardBorder),
                   ),
                   child: Row(
                     children: <Widget>[
@@ -921,7 +931,7 @@ class ProfileScreen extends StatelessWidget {
                         width: 72,
                         height: 72,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: Colors.transparent,
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Icon(
@@ -1021,6 +1031,7 @@ class ProfileScreen extends StatelessWidget {
           ),
         ),
       ],
+    ),
     );
   }
 }
@@ -1438,12 +1449,10 @@ class _SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalyxColors c = context.calyx;
     return Container(
       decoration: BoxDecoration(
-        color: c.surface,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: c.cardBorder),
       ),
       child: Column(children: children),
     );
@@ -1476,7 +1485,7 @@ class _SwitchRow extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: c.accentSoft,
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: c.accent, size: 19),
@@ -1537,7 +1546,7 @@ class _SelectorRow extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: c.surfaceElevated,
+                color: Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: c.textSecondary, size: 19),

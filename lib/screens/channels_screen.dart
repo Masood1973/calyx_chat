@@ -53,7 +53,9 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       return _buildChannelThread(context, active);
     }
 
-    return Column(
+    return calyxFloatingTextLayer(
+      context,
+      Column(
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
@@ -119,14 +121,14 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
               onChanged: (String v) => setState(() => _query = v),
-              style: TextStyle(color: c.textPrimary, fontSize: 14),
-              decoration: InputDecoration(
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 14,
+                shadows: context.floatingShadows,
+              ),
+              decoration: calyxTransparentSearchDecoration(
+                context,
                 hintText: 'Search rooms, channels, or public groups...',
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  color: c.textMuted,
-                  size: 20,
-                ),
                 isDense: true,
               ),
             ),
@@ -140,6 +142,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
           },
         ),
       ],
+    ),
     );
   }
 
@@ -223,9 +226,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   width: 96,
                   margin: const EdgeInsets.only(right: 10),
                   decoration: BoxDecoration(
-                    color: c.accentSoft,
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: c.accent.withValues(alpha: 0.35)),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -265,9 +267,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                     margin: const EdgeInsets.only(right: 10),
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: c.surface,
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: c.cardBorder),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -348,20 +349,51 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
               'Friend-Making',
             ].map((String cat) {
               final bool sel = _roomCategory == cat;
+              final String label = switch (cat) {
+                'Trending' => '🔥 Trending',
+                'Nearby' => '📍 Nearby',
+                'Ludo' => '🎲 Ludo',
+                'Talent Show' => '🎤 Talent Show',
+                _ => '🤝 Friend-Making',
+              };
               return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(
-                    switch (cat) {
-                      'Trending' => '🔥 Trending',
-                      'Nearby' => '📍 Nearby',
-                      'Ludo' => '🎲 Ludo',
-                      'Talent Show' => '🎤 Talent Show',
-                      _ => '🤝 Friend-Making',
-                    },
+                padding: const EdgeInsets.only(right: 10),
+                child: InkWell(
+                  onTap: () => setState(() => _roomCategory = cat),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          label,
+                          style: TextStyle(
+                            color: sel ? c.accent : c.textSecondary,
+                            fontSize: 13,
+                            fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                          ),
+                        ),
+                        if (sel)
+                          Container(
+                            margin: const EdgeInsets.only(top: 2),
+                            width: 16,
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              borderRadius: BorderRadius.circular(1),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  selected: sel,
-                  onSelected: (_) => setState(() => _roomCategory = cat),
                 ),
               );
             }).toList(),
@@ -380,9 +412,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                     margin: const EdgeInsets.only(right: 6),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     decoration: BoxDecoration(
-                      color: c.surface,
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: c.cardBorder),
                     ),
                     child: Column(
                       children: <Widget>[
@@ -433,11 +464,12 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     final bool canManage =
         r.hostId.isEmpty || r.hostId == myId || r.id != 'lounge_main';
     return Card(
-      color: c.surface,
+      color: Colors.transparent,
+      elevation: 0,
+      shadowColor: Colors.transparent,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: c.cardBorder),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -703,12 +735,45 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
             children: <String>['Party', 'Couple', 'Music', 'Topics'].map((
               String cat,
             ) {
+              final bool sel = _exploreCategory == cat;
               return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(cat),
-                  selected: _exploreCategory == cat,
-                  onSelected: (_) => setState(() => _exploreCategory = cat),
+                padding: const EdgeInsets.only(right: 10),
+                child: InkWell(
+                  onTap: () => setState(() => _exploreCategory = cat),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          cat,
+                          style: TextStyle(
+                            color: sel ? c.accent : c.textSecondary,
+                            fontSize: 13,
+                            fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                          ),
+                        ),
+                        if (sel)
+                          Container(
+                            margin: const EdgeInsets.only(top: 2),
+                            width: 16,
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              borderRadius: BorderRadius.circular(1),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               );
             }).toList(),
@@ -738,9 +803,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
               child: Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: c.surface,
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: c.cardBorder),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -760,7 +824,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: c.accentSoft,
+                            color: Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -935,15 +999,16 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     final bool joined = g.memberIds.contains(myId);
     final bool isCreator = g.creatorId == myId || g.creatorId.isEmpty;
     return Card(
-      color: c.surface,
+      color: Colors.transparent,
+      elevation: 0,
+      shadowColor: Colors.transparent,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: c.cardBorder),
       ),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: c.accentSoft,
+          backgroundColor: Colors.transparent,
           child: Icon(
             g.isPublic ? Icons.public_rounded : Icons.lock_rounded,
             color: c.accent,
@@ -1948,9 +2013,8 @@ class _ChannelTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: c.surface,
+            color: Colors.transparent,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: c.cardBorder),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,

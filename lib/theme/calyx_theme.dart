@@ -158,6 +158,73 @@ class CalyxColors extends ThemeExtension<CalyxColors> {
 extension CalyxThemeContext on BuildContext {
   CalyxColors get calyx => Theme.of(this).extension<CalyxColors>()!;
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
+
+  List<Shadow> get floatingShadows => isDark
+      ? <Shadow>[
+          Shadow(
+            color: Colors.black.withValues(alpha: 0.72),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+          Shadow(
+            color: calyx.accent.withValues(alpha: 0.16),
+            blurRadius: 14,
+          ),
+        ]
+      : <Shadow>[
+          Shadow(
+            color: const Color(0xFF0E211B).withValues(alpha: 0.18),
+            blurRadius: 9,
+            offset: const Offset(0, 3),
+          ),
+          Shadow(
+            color: const Color(0xFF0E211B).withValues(alpha: 0.08),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
+        ];
+}
+
+Widget calyxFloatingTextLayer(BuildContext context, Widget child) {
+  final List<Shadow> shadows = context.floatingShadows;
+  return IconTheme.merge(
+    data: IconThemeData(shadows: shadows),
+    child: DefaultTextStyle.merge(
+      style: TextStyle(shadows: shadows),
+      child: child,
+    ),
+  );
+}
+
+InputDecoration calyxTransparentSearchDecoration(
+  BuildContext context, {
+  required String hintText,
+  IconData prefixIcon = Icons.search_rounded,
+  bool isDense = false,
+}) {
+  final CalyxColors c = context.calyx;
+  return InputDecoration(
+    hintText: hintText,
+    isDense: isDense,
+    filled: true,
+    fillColor: Colors.transparent,
+    hintStyle: TextStyle(
+      color: c.textMuted,
+      fontSize: 14,
+      shadows: context.floatingShadows,
+    ),
+    prefixIcon: Icon(
+      prefixIcon,
+      color: c.textMuted,
+      size: isDense ? 18 : 20,
+      shadows: context.floatingShadows,
+    ),
+    border: InputBorder.none,
+    enabledBorder: InputBorder.none,
+    focusedBorder: UnderlineInputBorder(
+      borderSide: BorderSide(color: c.accent.withValues(alpha: 0.45), width: 1.2),
+    ),
+  );
 }
 
 class CalyxTheme {
