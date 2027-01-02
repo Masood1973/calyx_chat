@@ -474,6 +474,7 @@ class VoiceLounge {
     required this.speakers,
     required this.listenerCount,
     this.isJoined = false,
+    this.category = 'Trending',
     this.hostId = '',
     this.hostName = 'Host',
     this.notice = 'Welcome to CalyxChat Voice Lounge! Be respectful & have fun.',
@@ -510,6 +511,7 @@ class VoiceLounge {
   final List<Contact> speakers;
   final int listenerCount;
   final bool isJoined;
+  final String category;
   final String hostId;
   final String hostName;
   final String notice;
@@ -544,6 +546,7 @@ class VoiceLounge {
     String? title,
     List<Contact>? speakers,
     bool? isJoined,
+    String? category,
     int? listenerCount,
     String? hostId,
     String? hostName,
@@ -582,6 +585,7 @@ class VoiceLounge {
       speakers: speakers ?? this.speakers,
       listenerCount: listenerCount ?? this.listenerCount,
       isJoined: isJoined ?? this.isJoined,
+      category: category ?? this.category,
       hostId: hostId ?? this.hostId,
       hostName: hostName ?? this.hostName,
       notice: notice ?? this.notice,
@@ -613,6 +617,41 @@ class VoiceLounge {
       familyPoints: familyPoints ?? this.familyPoints,
     );
   }
+}
+
+@immutable
+class ServerGroupInfo {
+  const ServerGroupInfo({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.isPublic,
+    required this.creatorId,
+    required this.memberIds,
+    required this.memberCount,
+  });
+
+  factory ServerGroupInfo.fromJson(Map<String, dynamic> json) {
+    return ServerGroupInfo(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? 'Group',
+      description: json['description'] as String? ?? '',
+      isPublic: json['isPublic'] == true,
+      creatorId: json['creatorId'] as String? ?? '',
+      memberIds: (json['memberIds'] as List<dynamic>? ?? <dynamic>[])
+          .map((dynamic e) => e.toString())
+          .toList(),
+      memberCount: (json['memberCount'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String description;
+  final bool isPublic;
+  final String creatorId;
+  final List<String> memberIds;
+  final int memberCount;
 }
 
 @immutable

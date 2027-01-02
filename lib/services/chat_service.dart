@@ -612,6 +612,266 @@ class ChatService {
     return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
   }
 
+  Future<void> deleteChannel(String token, String channelId) async {
+    final http.Response res = await _client
+        .delete(
+          Uri.parse('$baseUrl/api/channels/${Uri.encodeComponent(channelId)}'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to delete channel');
+    }
+  }
+
+  Future<List<ServerVoiceLounge>> fetchVoiceLounges(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/voice-lounges'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to fetch voice lounges');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> raw = json['lounges'] as List<dynamic>? ?? <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(ServerVoiceLounge.fromJson)
+        .toList();
+  }
+
+  Future<ServerVoiceLounge> createVoiceLoungeRoom(
+    String token, {
+    required String title,
+    String category = 'Trending',
+    String notice = '',
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/voice-lounges'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'title': title,
+            'category': category,
+            'notice': notice,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to create room');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
+  Future<ServerVoiceLounge> updateVoiceLoungeRoom(
+    String token,
+    String roomId, {
+    String? title,
+    String? category,
+    String? notice,
+  }) async {
+    final http.Response res = await _client
+        .patch(
+          Uri.parse('$baseUrl/api/voice-lounges/${Uri.encodeComponent(roomId)}'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            if (title != null) 'title': title,
+            if (category != null) 'category': category,
+            if (notice != null) 'notice': notice,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to update room');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
+  Future<void> deleteVoiceLoungeRoom(String token, String roomId) async {
+    final http.Response res = await _client
+        .delete(
+          Uri.parse('$baseUrl/api/voice-lounges/${Uri.encodeComponent(roomId)}'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to delete room');
+    }
+  }
+
+  Future<ServerVoiceLounge> operateVoiceLoungeRoom(
+    String token,
+    String roomId,
+    String op, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/voice-lounges/${Uri.encodeComponent(roomId)}/$op',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(body ?? <String, dynamic>{}),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed voice lounge op');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
+  Future<List<ServerGroupInfo>> fetchGroups(String token) async {
+    final http.Response res = await _client
+        .get(
+          Uri.parse('$baseUrl/api/groups'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to fetch groups');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    final List<dynamic> raw = json['groups'] as List<dynamic>? ?? <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(ServerGroupInfo.fromJson)
+        .toList();
+  }
+
+  Future<ServerGroupInfo> createServerGroup(
+    String token, {
+    required String name,
+    String description = '',
+    required bool isPublic,
+    List<String> memberIds = const <String>[],
+  }) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/groups'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'name': name,
+            'description': description,
+            'isPublic': isPublic,
+            'memberIds': memberIds,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to create group');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerGroupInfo.fromJson(json['group'] as Map<String, dynamic>);
+  }
+
+  Future<ServerGroupInfo> updateServerGroup(
+    String token,
+    String groupId, {
+    String? name,
+    String? description,
+    bool? isPublic,
+  }) async {
+    final http.Response res = await _client
+        .patch(
+          Uri.parse('$baseUrl/api/groups/${Uri.encodeComponent(groupId)}'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(<String, dynamic>{
+            if (name != null) 'name': name,
+            if (description != null) 'description': description,
+            if (isPublic != null) 'isPublic': isPublic,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to update group');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerGroupInfo.fromJson(json['group'] as Map<String, dynamic>);
+  }
+
+  Future<void> deleteServerGroup(String token, String groupId) async {
+    final http.Response res = await _client
+        .delete(
+          Uri.parse('$baseUrl/api/groups/${Uri.encodeComponent(groupId)}'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to delete group');
+    }
+  }
+
+  Future<ServerGroupInfo> joinOrLeaveGroup(
+    String token,
+    String groupId,
+    bool join,
+  ) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse(
+            '$baseUrl/api/groups/${Uri.encodeComponent(groupId)}/${join ? 'join' : 'leave'}',
+          ),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed group op');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerGroupInfo.fromJson(json['group'] as Map<String, dynamic>);
+  }
+
   Future<List<LiveRoom>> fetchLiveRooms(String token) async {
     final http.Response res = await _client
         .get(
@@ -1275,6 +1535,9 @@ class ChatService {
     void Function(String roomId, LiveReactionEvent reaction)? onLiveRoomReaction,
     void Function(String roomId, String targetUserId, String hostName)?
         onLiveRoomCameraRequest,
+    void Function(String channelId)? onChannelDeleted,
+    void Function(List<ServerVoiceLounge> lounges)? onVoiceLoungesUpdated,
+    void Function()? onGroupsUpdated,
   }) {
     disconnectWebSocket();
     _manualDisconnect = false;
@@ -1308,6 +1571,9 @@ class ChatService {
             onLiveRoomGift: onLiveRoomGift,
             onLiveRoomReaction: onLiveRoomReaction,
             onLiveRoomCameraRequest: onLiveRoomCameraRequest,
+            onChannelDeleted: onChannelDeleted,
+            onVoiceLoungesUpdated: onVoiceLoungesUpdated,
+            onGroupsUpdated: onGroupsUpdated,
           );
         }
       });
@@ -1386,6 +1652,21 @@ class ChatService {
                 event['lounge'] as Map<String, dynamic>,
               );
               onVoiceLoungeUpdated(lounge);
+            } else if (type == 'channel_deleted' && onChannelDeleted != null) {
+              final String cid = event['channelId'] as String? ?? '';
+              if (cid.isNotEmpty) onChannelDeleted(cid);
+            } else if (type == 'voice_lounges_updated' &&
+                onVoiceLoungesUpdated != null) {
+              final List<dynamic> raw =
+                  event['lounges'] as List<dynamic>? ?? <dynamic>[];
+              onVoiceLoungesUpdated(
+                raw
+                    .whereType<Map<String, dynamic>>()
+                    .map(ServerVoiceLounge.fromJson)
+                    .toList(),
+              );
+            } else if (type == 'groups_updated' && onGroupsUpdated != null) {
+              onGroupsUpdated();
             } else if (type == 'live_rooms_updated' &&
                 onLiveRoomsUpdated != null) {
               final List<dynamic> raw =

@@ -786,6 +786,11 @@ class CalyxStore extends ChangeNotifier {
           .fetchVoiceLounge(token);
       _applyServerVoiceLounge(serverLounge);
 
+      final List<ServerVoiceLounge> allLounges = await _chatService
+          .fetchVoiceLounges(token);
+      _voiceLounges = allLounges.map(_parseServerVoiceLounge).toList();
+      _serverGroups = await _chatService.fetchGroups(token);
+
       _liveRooms = await _chatService.fetchLiveRooms(token);
     } catch (_) {
       // Keep working offline with seeded threads if server call fails
@@ -888,6 +893,24 @@ class CalyxStore extends ChangeNotifier {
               notifyListeners();
             }
           },
+      onChannelDeleted: (String channelId) {
+        _channels.removeWhere((CommunityChannel ch) => ch.id == channelId);
+        notifyListeners();
+      },
+      onVoiceLoungesUpdated: (List<ServerVoiceLounge> lounges) {
+        _voiceLounges = lounges.map(_parseServerVoiceLounge).toList();
+        final VoiceLounge? activeMatch = _voiceLounges
+            .where((VoiceLounge l) => l.id == _voiceLounge.id)
+            .cast<VoiceLounge?>()
+            .firstOrNull;
+        if (activeMatch != null) {
+          _voiceLounge = activeMatch;
+        }
+        notifyListeners();
+      },
+      onGroupsUpdated: () {
+        refreshServerGroups();
+      },
       onUserUpdated: (UserAccount u) {
         if (u.id == _currentUser?.id) {
           _currentUser = u;
@@ -1958,6 +1981,18 @@ class CalyxStore extends ChangeNotifier {
   final Set<String> _loungeMissionsClaimed = <String>{};
   final Set<String> _loungeFollowedIds = <String>{};
 
+  List<VoiceLounge> _voiceLounges = <VoiceLounge>[];
+  List<ServerGroupInfo> _serverGroups = <ServerGroupInfo>[];
+
+  List<VoiceLounge> get voiceLounges => _voiceLounges.isNotEmpty
+      ? List<VoiceLounge>.unmodifiable(_voiceLounges)
+      : <VoiceLounge>[_voiceLounge];
+  List<ServerGroupInfo> get serverGroups =>
+      List<ServerGroupInfo>.unmodifiable(_serverGroups);
+  List<ServerGroupInfo> get publicGroups => _serverGroups
+      .where((ServerGroupInfo g) => g.isPublic)
+      .toList(growable: false);
+
   bool get isLoungeMinimized => _isLoungeMinimized;
   int get loungeDiamonds => _loungeDiamonds;
   int get loungeWealthLevel => 1 + (_loungeDiamondsSpent ~/ 100);
@@ -2190,7 +2225,18 @@ class CalyxStore extends ChangeNotifier {
       cpPairs: parsedCp,
       familyName: raw['familyName'] as String? ?? 'Calyx Royals',
       familyPoints: (raw['familyPoints'] as num?)?.toInt() ?? 1250,
+      category: raw['category'] as String? ?? 'Trending',
     );
+    final int existingIdx = _voiceLounges.indexWhere(
+      (VoiceLounge v) => v.id == _voiceLounge.id,
+    );
+    if (existingIdx != -1) {
+      final List<VoiceLounge> copy = List<VoiceLounge>.from(_voiceLounges);
+      copy[existingIdx] = _voiceLounge;
+      _voiceLounges = copy;
+    } else {
+      _voiceLounges = <VoiceLounge>[_voiceLounge, ..._voiceLounges];
+    }
     if (joined && _loungeAudio != null) {
       _loungeAudio!.syncParticipants(
         lounge.participants.map((UserAccount u) => u.id).toList(),
@@ -2199,6 +2245,63 @@ class CalyxStore extends ChangeNotifier {
       _loungeAudio!.leave();
       _loungeAudio = null;
     }
+  }
+
+  VoiceLounge _parseServerVoiceLounge(ServerVoiceLounge lounge) {
+    final List<Contact> speakers =
+        lounge.participants.map(_contactFromUserAccount).toList();
+    final bool joined =
+        _currentUser != null &&
+        lounge.participants.any((UserAccount u) => u.id == _currentUser!.id);
+    final Map<String, dynamic> raw = lounge.rawJson;
+    final List<VoiceLoungeSeat> parsedSeats = <VoiceLoungeSeat>[];
+    final List<dynamic> rawSeats =
+        raw['seats'] as List<dynamic>? ?? <dynamic>[];
+    for (int i = 0; i < rawSeats.length; i++) {
+      final dynamic item = rawSeats[i];
+      if (item is Map<String, dynamic>) {
+        final Map<String, dynamic>? uMap =
+            item['user'] as Map<String, dynamic>?;
+        final Contact? seatUser = uMap != null
+            ? _contactFromUserAccount(UserAccount.fromJson(uMap))
+            : null;
+        parsedSeats.add(
+          VoiceLoungeSeat(
+            index: (item['index'] as num?)?.toInt() ?? i,
+            user: seatUser,
+            isLocked: item['isLocked'] == true,
+            isMuted: item['isMuted'] == true,
+            isHost: item['isHost'] == true || i == 0,
+            isSpeaking: seatUser != null && !(item['isMuted'] == true),
+            diamondsReceived: (item['diamondsReceived'] as num?)?.toInt() ?? 0,
+            timerEndsAtMs: (item['timerEndsAtMs'] as num?)?.toInt() ?? 0,
+          ),
+        );
+      }
+    }
+    if (parsedSeats.isEmpty) {
+      for (int i = 0; i < 16; i++) {
+        parsedSeats.add(VoiceLoungeSeat(index: i, isHost: i == 0));
+      }
+    }
+    return VoiceLounge(
+      id: lounge.id,
+      title: lounge.title,
+      speakers: speakers,
+      listenerCount: speakers.length,
+      isJoined: joined,
+      category: raw['category'] as String? ?? 'Trending',
+      hostId: raw['hostId'] as String? ?? '',
+      hostName: raw['hostName'] as String? ?? 'Host',
+      notice:
+          raw['notice'] as String? ??
+          'Welcome to CalyxChat Voice Lounge! Be respectful & have fun.',
+      seatCount: (raw['seatCount'] as num?)?.toInt() ?? 8,
+      roomLevel: (raw['roomLevel'] as num?)?.toInt() ?? 1,
+      roomXp: (raw['roomXp'] as num?)?.toInt() ?? 0,
+      themeId: raw['themeId'] as String? ?? 'emerald',
+      seats: parsedSeats,
+    );
   }
 
   Future<void> performVoiceLoungeAction(Map<String, dynamic> body) async {
@@ -2230,12 +2333,210 @@ class CalyxStore extends ChangeNotifier {
       return;
     }
     try {
-      final ServerVoiceLounge updated = await _chatService.voiceLoungeAction(
+      final ServerVoiceLounge updated = _voiceLounge.id == 'lounge_main'
+          ? await _chatService.voiceLoungeAction(token, body)
+          : await _chatService.operateVoiceLoungeRoom(
+              token,
+              _voiceLounge.id,
+              'action',
+              body,
+            );
+      _applyServerVoiceLounge(updated);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> refreshVoiceLounges() async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final List<ServerVoiceLounge> list =
+          await _chatService.fetchVoiceLounges(token);
+      _voiceLounges = list.map(_parseServerVoiceLounge).toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<VoiceLounge?> createVoiceLoungeRoom({
+    required String title,
+    String category = 'Trending',
+    String notice = '',
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return null;
+    try {
+      final ServerVoiceLounge created = await _chatService.createVoiceLoungeRoom(
         token,
-        body,
+        title: title,
+        category: category,
+        notice: notice,
+      );
+      _applyServerVoiceLounge(created);
+      await refreshVoiceLounges();
+      return _voiceLounge;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> updateVoiceLoungeRoom(
+    String roomId, {
+    String? title,
+    String? category,
+    String? notice,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final ServerVoiceLounge updated = await _chatService.updateVoiceLoungeRoom(
+        token,
+        roomId,
+        title: title,
+        category: category,
+        notice: notice,
+      );
+      if (_voiceLounge.id == roomId) {
+        _applyServerVoiceLounge(updated);
+      }
+      await refreshVoiceLounges();
+    } catch (_) {}
+  }
+
+  Future<void> deleteVoiceLoungeRoom(String roomId) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      await _chatService.deleteVoiceLoungeRoom(token, roomId);
+      _voiceLounges.removeWhere((VoiceLounge v) => v.id == roomId);
+      if (_voiceLounge.id == roomId && _voiceLounges.isNotEmpty) {
+        _voiceLounge = _voiceLounges.first;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> joinVoiceLoungeRoom(String roomId) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final ServerVoiceLounge updated = await _chatService.operateVoiceLoungeRoom(
+        token,
+        roomId,
+        'join',
       );
       _applyServerVoiceLounge(updated);
       notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> leaveVoiceLoungeRoom(String roomId) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final ServerVoiceLounge updated = await _chatService.operateVoiceLoungeRoom(
+        token,
+        roomId,
+        'leave',
+      );
+      _applyServerVoiceLounge(updated);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> deleteChannel(String channelId) async {
+    final String? token = _authToken;
+    if (token != null) {
+      try {
+        await _chatService.deleteChannel(token, channelId);
+      } catch (_) {}
+    }
+    _channels.removeWhere((CommunityChannel ch) => ch.id == channelId);
+    notifyListeners();
+  }
+
+  Future<void> refreshServerGroups() async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      _serverGroups = await _chatService.fetchGroups(token);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> createServerGroup({
+    required String name,
+    required List<Contact> members,
+    String description = '',
+    required bool isPublic,
+  }) async {
+    createGroupConversation(
+      name: name,
+      members: members,
+      description: isPublic ? '[Public] $description' : description,
+    );
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      await _chatService.createServerGroup(
+        token,
+        name: name,
+        description: description,
+        isPublic: isPublic,
+        memberIds: members.map((Contact c) => c.id).toList(),
+      );
+      await refreshServerGroups();
+    } catch (_) {}
+  }
+
+  Future<void> updateServerGroup(
+    String groupId, {
+    String? name,
+    String? description,
+    bool? isPublic,
+  }) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      await _chatService.updateServerGroup(
+        token,
+        groupId,
+        name: name,
+        description: description,
+        isPublic: isPublic,
+      );
+      await refreshServerGroups();
+    } catch (_) {}
+  }
+
+  Future<void> deleteServerGroup(String groupId) async {
+    final String? token = _authToken;
+    if (token != null) {
+      try {
+        await _chatService.deleteServerGroup(token, groupId);
+      } catch (_) {}
+    }
+    _serverGroups.removeWhere((ServerGroupInfo g) => g.id == groupId);
+    notifyListeners();
+  }
+
+  Future<void> joinOrLeaveServerGroup(String groupId, bool join) async {
+    final String? token = _authToken;
+    if (token == null) return;
+    try {
+      final ServerGroupInfo grp = await _chatService.joinOrLeaveGroup(
+        token,
+        groupId,
+        join,
+      );
+      if (join &&
+          !_conversations.any((Conversation c) => c.id == grp.id)) {
+        createGroupConversation(
+          name: grp.name,
+          members: const <Contact>[],
+          description: grp.description,
+        );
+      }
+      await refreshServerGroups();
     } catch (_) {}
   }
 

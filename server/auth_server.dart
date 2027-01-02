@@ -877,6 +877,7 @@ Future<void> _handleRequest(
   // --- Authenticated User, Chat & Channel Endpoints ---
   if (path.startsWith('/api/users') ||
       path.startsWith('/api/chats') ||
+      path.startsWith('/api/groups') ||
       path.startsWith('/api/channels') ||
       path.startsWith('/api/voice-lounge') ||
       path.startsWith('/api/live') ||
@@ -968,6 +969,243 @@ Future<void> _handleRequest(
       });
       await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
         'lounge': lounge,
+      });
+      return;
+    }
+
+    if (method == 'GET' && path == '/api/voice-lounges') {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'lounges': storage.getVoiceLounges(),
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/voice-lounges') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String title = (body?['title'] as String? ?? '').trim();
+      final String category =
+          (body?['category'] as String? ?? 'Trending').trim();
+      final String notice = (body?['notice'] as String? ?? '').trim();
+      if (title.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Room title cannot be empty'},
+        );
+        return;
+      }
+      final Map<String, dynamic> created = storage.createVoiceLoungeRoom(
+        creatorId: myId,
+        title: title,
+        category: category,
+        notice: notice,
+      );
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'voice_lounges_updated',
+        'lounges': storage.getVoiceLounges(),
+      });
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'lounge': created,
+        'lounges': storage.getVoiceLounges(),
+      });
+      return;
+    }
+
+    final RegExp vlRoomRoute = RegExp(r'^/api/voice-lounges/([^/]+)$');
+    final RegExpMatch? vlRoomMatch = vlRoomRoute.firstMatch(path);
+    if (vlRoomMatch != null) {
+      final String roomId = Uri.decodeComponent(vlRoomMatch.group(1)!);
+      if (method == 'PATCH') {
+        final Map<String, dynamic>? body = await _readJsonBody(request);
+        final Map<String, dynamic>? updated = storage.updateVoiceLoungeRoom(
+          roomId: roomId,
+          title: body?['title'] as String?,
+          category: body?['category'] as String?,
+          notice: body?['notice'] as String?,
+        );
+        if (updated == null) {
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Room not found'},
+          );
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'voice_lounges_updated',
+          'lounges': storage.getVoiceLounges(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'lounge': updated,
+        });
+        return;
+      }
+      if (method == 'DELETE') {
+        final bool removed = storage.deleteVoiceLoungeRoom(roomId);
+        if (!removed) {
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Room not found'},
+          );
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'voice_lounges_updated',
+          'lounges': storage.getVoiceLounges(),
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'ok': true,
+          'lounges': storage.getVoiceLounges(),
+        });
+        return;
+      }
+    }
+
+    final RegExp vlSubRoute =
+        RegExp(r'^/api/voice-lounges/([^/]+)/(join|leave|action)$');
+    final RegExpMatch? vlSubMatch = vlSubRoute.firstMatch(path);
+    if (method == 'POST' && vlSubMatch != null) {
+      final String roomId = Uri.decodeComponent(vlSubMatch.group(1)!);
+      final String op = vlSubMatch.group(2)!;
+      final Map<String, dynamic> body =
+          op == 'action'
+              ? (await _readJsonBody(request) ?? <String, dynamic>{})
+              : <String, dynamic>{};
+      final Map<String, dynamic>? updated = storage.operateVoiceLoungeRoom(
+        roomId: roomId,
+        userId: myId,
+        op: op,
+        body: body,
+      );
+      if (updated == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Room not found'},
+        );
+        return;
+      }
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'voice_lounges_updated',
+        'lounges': storage.getVoiceLounges(),
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'lounge': updated,
+      });
+      return;
+    }
+
+    if (method == 'GET' && path == '/api/groups') {
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'groups': storage.getGroupsForUser(myId),
+      });
+      return;
+    }
+
+    if (method == 'POST' && path == '/api/groups') {
+      final Map<String, dynamic>? body = await _readJsonBody(request);
+      final String name = (body?['name'] as String? ?? '').trim();
+      final String description = (body?['description'] as String? ?? '').trim();
+      final bool isPublic = body?['isPublic'] == true;
+      final List<String> memberIds =
+          (body?['memberIds'] as List<dynamic>? ?? <dynamic>[])
+              .map((dynamic e) => e.toString())
+              .toList();
+      if (name.isEmpty) {
+        await _sendJson(
+          request.response,
+          HttpStatus.badRequest,
+          <String, dynamic>{'error': 'Group name cannot be empty'},
+        );
+        return;
+      }
+      final Map<String, dynamic> grp = storage.createGroup(
+        creatorId: myId,
+        name: name,
+        description: description,
+        isPublic: isPublic,
+        memberIds: memberIds,
+      );
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'groups_updated',
+        'groups': storage.getAllPublicGroups(),
+      });
+      await _sendJson(request.response, HttpStatus.created, <String, dynamic>{
+        'group': grp,
+      });
+      return;
+    }
+
+    final RegExp grpRoute = RegExp(r'^/api/groups/([^/]+)$');
+    final RegExpMatch? grpMatch = grpRoute.firstMatch(path);
+    if (grpMatch != null) {
+      final String groupId = Uri.decodeComponent(grpMatch.group(1)!);
+      if (method == 'PATCH') {
+        final Map<String, dynamic>? body = await _readJsonBody(request);
+        final Map<String, dynamic>? updated = storage.updateGroup(
+          groupId: groupId,
+          name: body?['name'] as String?,
+          description: body?['description'] as String?,
+          isPublic: body?['isPublic'] as bool?,
+        );
+        if (updated == null) {
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Group not found'},
+          );
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'groups_updated',
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'group': updated,
+        });
+        return;
+      }
+      if (method == 'DELETE') {
+        final bool removed = storage.deleteGroup(groupId);
+        if (!removed) {
+          await _sendJson(
+            request.response,
+            HttpStatus.notFound,
+            <String, dynamic>{'error': 'Group not found'},
+          );
+          return;
+        }
+        wsHub.broadcast(<String, dynamic>{
+          'type': 'groups_updated',
+        });
+        await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+          'ok': true,
+        });
+        return;
+      }
+    }
+
+    final RegExp grpOpRoute = RegExp(r'^/api/groups/([^/]+)/(join|leave)$');
+    final RegExpMatch? grpOpMatch = grpOpRoute.firstMatch(path);
+    if (method == 'POST' && grpOpMatch != null) {
+      final String groupId = Uri.decodeComponent(grpOpMatch.group(1)!);
+      final String op = grpOpMatch.group(2)!;
+      final Map<String, dynamic>? grp = op == 'join'
+          ? storage.joinPublicGroup(groupId, myId)
+          : storage.leaveGroup(groupId, myId);
+      if (grp == null) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Group not found'},
+        );
+        return;
+      }
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'groups_updated',
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'group': grp,
       });
       return;
     }
@@ -1760,6 +1998,28 @@ Future<void> _handleRequest(
       });
       await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
         'channel': updated,
+      });
+      return;
+    }
+
+    if (method == 'DELETE' && renameMatch != null) {
+      final String channelId = Uri.decodeComponent(renameMatch.group(1)!);
+      final bool removed = storage.deleteChannel(channelId);
+      if (!removed) {
+        await _sendJson(
+          request.response,
+          HttpStatus.notFound,
+          <String, dynamic>{'error': 'Channel not found'},
+        );
+        return;
+      }
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'channel_deleted',
+        'channelId': channelId,
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'ok': true,
+        'channelId': channelId,
       });
       return;
     }
@@ -4187,6 +4447,337 @@ class _AuthStorage {
     }
     _persistChannels();
     return ch;
+  }
+
+  bool deleteChannel(String channelId) {
+    final int idx = _channels.indexWhere(
+      (Map<String, dynamic> ch) => ch['id'] == channelId,
+    );
+    if (idx == -1) return false;
+    _channels.removeAt(idx);
+    _persistChannels();
+    return true;
+  }
+
+  final List<Map<String, dynamic>> _extraVoiceLounges =
+      <Map<String, dynamic>>[];
+
+  List<Map<String, dynamic>> get _allRawLounges =>
+      <Map<String, dynamic>>[_voiceLounge, ..._extraVoiceLounges];
+
+  Map<String, dynamic> _newRawLounge({
+    required String id,
+    required String title,
+    required String creatorId,
+    String category = 'Trending',
+    String notice =
+        'Welcome to CalyxChat Voice Lounge! Be respectful & have fun.',
+  }) {
+    return <String, dynamic>{
+      'id': id,
+      'title': title,
+      'category': category,
+      'hostId': creatorId,
+      'notice': notice,
+      'seatCount': 8,
+      'roomLevel': 1,
+      'roomXp': 0,
+      'themeId': 'emerald',
+      'pinCode': '',
+      'friendsOnly': false,
+      'slowModeSeconds': 0,
+      'blockedWords': <String>[],
+      'adminIds': <String>[],
+      'bannedIds': <String>[],
+      'micQueueIds': <String>[],
+      'participantIds': creatorId.isNotEmpty ? <String>[creatorId] : <String>[],
+      'seats': List<Map<String, dynamic>>.generate(
+        16,
+        (int i) => <String, dynamic>{
+          'index': i,
+          'userId': (i == 0 && creatorId.isNotEmpty) ? creatorId : '',
+          'isLocked': false,
+          'isMuted': false,
+          'isHost': i == 0,
+          'diamondsReceived': 0,
+          'timerEndsAtMs': 0,
+        },
+      ),
+      'messages': <Map<String, dynamic>>[],
+      'redPackets': <Map<String, dynamic>>[],
+      'treasureProgress': 0,
+      'bgmTitle': 'Chill Lo-fi',
+      'bgmPlaying': false,
+      'bgmVolume': 0.4,
+      'voiceEffect': 'Natural',
+      'pk': null,
+      'scheduledEvents': <Map<String, dynamic>>[],
+      'fanClubMembers': <String>[],
+      'cpPairs': <String, String>{},
+      'familyName': 'Calyx Royals',
+      'familyPoints': 1250,
+    };
+  }
+
+  Map<String, dynamic> _hydrateRawLounge(Map<String, dynamic> raw) {
+    final List<String> ids =
+        (raw['participantIds'] as List<dynamic>? ?? <dynamic>[]).cast<String>();
+    final List<Map<String, dynamic>> participants = <Map<String, dynamic>>[];
+    for (final String uid in ids) {
+      final Map<String, dynamic>? u = findUserById(uid);
+      if (u != null) participants.add(_publicUser(u));
+    }
+    final List<dynamic> rawSeats =
+        raw['seats'] as List<dynamic>? ?? <dynamic>[];
+    final List<Map<String, dynamic>> hydratedSeats = <Map<String, dynamic>>[];
+    for (final dynamic item in rawSeats) {
+      if (item is! Map) continue;
+      final Map<String, dynamic> s = Map<String, dynamic>.from(item);
+      final String uid = s['userId'] as String? ?? '';
+      final Map<String, dynamic>? u = uid.isNotEmpty ? findUserById(uid) : null;
+      hydratedSeats.add(<String, dynamic>{
+        ...s,
+        'user': u != null ? _publicUser(u) : null,
+      });
+    }
+    final String hostId = raw['hostId'] as String? ?? '';
+    final Map<String, dynamic>? hostUser =
+        hostId.isNotEmpty ? findUserById(hostId) : null;
+    return <String, dynamic>{
+      ...raw,
+      'category': raw['category'] ?? 'Trending',
+      'hostName': hostUser?['name'] ?? 'Host',
+      'participants': participants,
+      'seats': hydratedSeats,
+    };
+  }
+
+  List<Map<String, dynamic>> getVoiceLounges() {
+    return _allRawLounges.map(_hydrateRawLounge).toList();
+  }
+
+  Map<String, dynamic> createVoiceLoungeRoom({
+    required String creatorId,
+    required String title,
+    String category = 'Trending',
+    String notice = '',
+  }) {
+    final Map<String, dynamic> raw = _newRawLounge(
+      id: 'lounge_${_randomHex(5)}',
+      title: title,
+      creatorId: creatorId,
+      category: category.isNotEmpty ? category : 'Trending',
+      notice: notice.isNotEmpty
+          ? notice
+          : 'Welcome to $title! Be respectful & have fun.',
+    );
+    _extraVoiceLounges.insert(0, raw);
+    return _hydrateRawLounge(raw);
+  }
+
+  Map<String, dynamic>? updateVoiceLoungeRoom({
+    required String roomId,
+    String? title,
+    String? category,
+    String? notice,
+  }) {
+    for (final Map<String, dynamic> r in _allRawLounges) {
+      if (r['id'] == roomId) {
+        if (title != null && title.trim().isNotEmpty) {
+          r['title'] = title.trim();
+        }
+        if (category != null && category.trim().isNotEmpty) {
+          r['category'] = category.trim();
+        }
+        if (notice != null) {
+          r['notice'] = notice.trim();
+        }
+        return _hydrateRawLounge(r);
+      }
+    }
+    return null;
+  }
+
+  bool deleteVoiceLoungeRoom(String roomId) {
+    if (roomId == _voiceLounge['id']) return false;
+    final int idx = _extraVoiceLounges.indexWhere(
+      (Map<String, dynamic> r) => r['id'] == roomId,
+    );
+    if (idx == -1) return false;
+    _extraVoiceLounges.removeAt(idx);
+    return true;
+  }
+
+  Map<String, dynamic>? operateVoiceLoungeRoom({
+    required String roomId,
+    required String userId,
+    required String op,
+    required Map<String, dynamic> body,
+  }) {
+    if (roomId == _voiceLounge['id']) {
+      if (op == 'join') return joinVoiceLounge(userId);
+      if (op == 'leave') {
+        leaveVoiceLounge(userId);
+        return getVoiceLounge();
+      }
+      return applyVoiceLoungeAction(userId, body);
+    }
+    final int idx = _extraVoiceLounges.indexWhere(
+      (Map<String, dynamic> r) => r['id'] == roomId,
+    );
+    if (idx == -1) return null;
+    final Map<String, dynamic> room = _extraVoiceLounges[idx];
+    final List<String> ids = (room['participantIds'] as List<dynamic>)
+        .cast<String>();
+    final List<dynamic> seats = room['seats'] as List<dynamic>;
+    if (op == 'join') {
+      if (!ids.contains(userId)) ids.add(userId);
+      return _hydrateRawLounge(room);
+    }
+    if (op == 'leave') {
+      ids.remove(userId);
+      for (final dynamic s in seats) {
+        if (s is Map<String, dynamic> && s['userId'] == userId) {
+          s['userId'] = '';
+          s['isMuted'] = false;
+        }
+      }
+      return _hydrateRawLounge(room);
+    }
+    // Reuse action logic on this room map by temporarily applying common ops
+    final String action = (body['action'] as String? ?? '').trim();
+    if (action == 'set_seat_count') {
+      room['seatCount'] = ((body['seatCount'] as num?)?.toInt() ?? 8).clamp(8, 16);
+    } else if (action == 'take_seat') {
+      final int sIdx = (body['seatIndex'] as num?)?.toInt() ?? 0;
+      if (sIdx >= 0 && sIdx < seats.length) {
+        final Map<String, dynamic> seat = seats[sIdx] as Map<String, dynamic>;
+        if (seat['isLocked'] != true && (seat['userId'] as String? ?? '').isEmpty) {
+          for (final dynamic s in seats) {
+            if (s is Map<String, dynamic> && s['userId'] == userId) s['userId'] = '';
+          }
+          seat['userId'] = userId;
+        }
+      }
+    } else if (action == 'leave_seat') {
+      for (final dynamic s in seats) {
+        if (s is Map<String, dynamic> && s['userId'] == userId) s['userId'] = '';
+      }
+    } else if (action == 'send_chat') {
+      final String text = (body['text'] as String? ?? '').trim();
+      if (text.isNotEmpty) {
+        final Map<String, dynamic>? actor = findUserById(userId);
+        (room['messages'] as List<dynamic>).add(<String, dynamic>{
+          'id': 'vl_${DateTime.now().microsecondsSinceEpoch}',
+          'senderId': userId,
+          'senderName': actor?['name'] ?? 'User',
+          'text': text,
+          'timestamp': DateTime.now().toUtc().toIso8601String().substring(11, 16),
+          'wealthLevel': (body['wealthLevel'] as num?)?.toInt() ?? 1,
+          'svipLevel': (body['svipLevel'] as num?)?.toInt() ?? 0,
+          'isSystem': false,
+        });
+      }
+    } else if (action == 'set_theme') {
+      room['themeId'] = body['themeId'] ?? 'emerald';
+    } else if (action == 'set_notice') {
+      room['notice'] = body['notice'] ?? '';
+    }
+    return _hydrateRawLounge(room);
+  }
+
+  final List<Map<String, dynamic>> _groups = <Map<String, dynamic>>[];
+
+  List<Map<String, dynamic>> getGroupsForUser(String userId) {
+    return _groups
+        .where((Map<String, dynamic> g) {
+          final bool isPub = g['isPublic'] == true;
+          final List<String> members =
+              (g['memberIds'] as List<dynamic>).cast<String>();
+          return isPub || members.contains(userId);
+        })
+        .map((Map<String, dynamic> g) => Map<String, dynamic>.from(g))
+        .toList();
+  }
+
+  List<Map<String, dynamic>> getAllPublicGroups() {
+    return _groups
+        .where((Map<String, dynamic> g) => g['isPublic'] == true)
+        .toList();
+  }
+
+  Map<String, dynamic> createGroup({
+    required String creatorId,
+    required String name,
+    required String description,
+    required bool isPublic,
+    required List<String> memberIds,
+  }) {
+    final List<String> allMembers = <String>{creatorId, ...memberIds}.toList();
+    final Map<String, dynamic> grp = <String, dynamic>{
+      'id': 'grp_${_randomHex(6)}',
+      'name': name,
+      'description': description,
+      'isPublic': isPublic,
+      'creatorId': creatorId,
+      'memberIds': allMembers,
+      'memberCount': allMembers.length,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    _groups.insert(0, grp);
+    return grp;
+  }
+
+  Map<String, dynamic>? updateGroup({
+    required String groupId,
+    String? name,
+    String? description,
+    bool? isPublic,
+  }) {
+    for (final Map<String, dynamic> g in _groups) {
+      if (g['id'] == groupId) {
+        if (name != null && name.trim().isNotEmpty) g['name'] = name.trim();
+        if (description != null) g['description'] = description.trim();
+        if (isPublic != null) g['isPublic'] = isPublic;
+        return g;
+      }
+    }
+    return null;
+  }
+
+  bool deleteGroup(String groupId) {
+    final int idx = _groups.indexWhere(
+      (Map<String, dynamic> g) => g['id'] == groupId,
+    );
+    if (idx == -1) return false;
+    _groups.removeAt(idx);
+    return true;
+  }
+
+  Map<String, dynamic>? joinPublicGroup(String groupId, String userId) {
+    for (final Map<String, dynamic> g in _groups) {
+      if (g['id'] == groupId) {
+        final List<String> members =
+            (g['memberIds'] as List<dynamic>).cast<String>();
+        if (!members.contains(userId)) members.add(userId);
+        g['memberCount'] = members.length;
+        return g;
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? leaveGroup(String groupId, String userId) {
+    for (final Map<String, dynamic> g in _groups) {
+      if (g['id'] == groupId) {
+        final List<String> members =
+            (g['memberIds'] as List<dynamic>).cast<String>();
+        members.remove(userId);
+        g['memberCount'] = members.length;
+        return g;
+      }
+    }
+    return null;
   }
 
   Map<String, dynamic> createChannel({

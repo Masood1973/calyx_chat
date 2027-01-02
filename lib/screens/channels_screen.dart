@@ -18,8 +18,19 @@ class ChannelsScreen extends StatefulWidget {
 
 class _ChannelsScreenState extends State<ChannelsScreen> {
   String _query = '';
+  bool _showSearch = false;
+  int _topTab = 0; // 0: Room, 1: Explore, 2: Channels, 3: Groups
+  String _roomCategory = 'Trending';
+  String _exploreCategory = 'Party';
   String? _openChannelId;
   final TextEditingController _channelMsgController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.refreshVoiceLounges();
+    widget.store.refreshServerGroups();
+  }
 
   @override
   void dispose() {
@@ -33,7 +44,6 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     final List<CommunityChannel> channels = widget.store.filteredChannels(
       _query,
     );
-    final VoiceLounge lounge = widget.store.voiceLounge;
 
     if (_openChannelId != null && widget.store.channels.isNotEmpty) {
       final CommunityChannel active = widget.store.channels.firstWhere(
@@ -46,141 +56,1393 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     return Column(
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
           child: Row(
             children: <Widget>[
-              const CalyxBrandLogo(iconSize: 30, showWordmark: false),
-              const SizedBox(width: 10),
-              Text(
-                'Channels',
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () => _showCreateChannelDialog(context),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: c.accentSoft,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: c.accent.withValues(alpha: 0.3)),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      _topTabBtn(c, 0, 'Room'),
+                      _topTabBtn(c, 1, 'Explore'),
+                      _topTabBtn(c, 2, 'Channels'),
+                      _topTabBtn(c, 3, 'Groups'),
+                    ],
                   ),
-                  child: Icon(Icons.edit_outlined, color: c.accent, size: 18),
                 ),
               ),
-              const SizedBox(width: 10),
+              IconButton(
+                onPressed: () => setState(() => _showSearch = !_showSearch),
+                icon: Icon(
+                  Icons.search_rounded,
+                  color: c.textPrimary,
+                  size: 21,
+                ),
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.all(6),
+                tooltip: 'Search',
+              ),
+              IconButton(
+                onPressed: () {
+                  if (_topTab == 2) {
+                    _showCreateChannelDialog(context);
+                  } else if (_topTab == 3) {
+                    _showCreateGroupDialog(context);
+                  } else {
+                    _showCreateRoomDialog(context);
+                  }
+                },
+                icon: Icon(
+                  Icons.add_circle_outline_rounded,
+                  color: c.accent,
+                  size: 22,
+                ),
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.all(6),
+                tooltip: 'Create New',
+              ),
+              const SizedBox(width: 4),
               InkWell(
                 onTap: () => widget.store.setSection(AppSection.profile),
                 borderRadius: BorderRadius.circular(18),
                 child: CalyxCircleImage(
                   path: widget.store.currentUserAvatarUrl,
-                  size: 32,
+                  size: 30,
                 ),
               ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: TextField(
-            onChanged: (String v) => setState(() => _query = v),
-            style: TextStyle(color: c.textPrimary, fontSize: 14),
-            decoration: InputDecoration(
-              hintText: 'Community search',
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: c.textMuted,
-                size: 20,
+        if (_showSearch)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: TextField(
+              onChanged: (String v) => setState(() => _query = v),
+              style: TextStyle(color: c.textPrimary, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Search rooms, channels, or public groups...',
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: c.textMuted,
+                  size: 20,
+                ),
+                isDense: true,
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
         Expanded(
+          child: switch (_topTab) {
+            0 => _buildRoomTab(context, c),
+            1 => _buildExploreTab(context, c),
+            2 => _buildChannelsTab(context, c, channels),
+            _ => _buildGroupsTab(context, c),
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _topTabBtn(CalyxColors c, int idx, String label) {
+    final bool active = _topTab == idx;
+    return InkWell(
+      onTap: () => setState(() => _topTab = idx),
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              label,
+              style: TextStyle(
+                color: active ? c.textPrimary : c.textSecondary,
+                fontSize: active ? 17 : 15,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 3),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: active ? 20 : 0,
+              height: 3,
+              decoration: BoxDecoration(
+                color: c.accent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRoomTab(BuildContext context, CalyxColors c) {
+    final List<VoiceLounge> allLounges = widget.store.voiceLounges;
+    final String q = _query.trim().toLowerCase();
+    final List<VoiceLounge> filtered = allLounges.where((VoiceLounge r) {
+      final bool matchesQuery =
+          q.isEmpty ||
+          r.title.toLowerCase().contains(q) ||
+          r.hostName.toLowerCase().contains(q);
+      if (!matchesQuery) return false;
+      if (_roomCategory == 'Trending' || _roomCategory == 'Nearby') return true;
+      return r.category.toLowerCase() == _roomCategory.toLowerCase();
+    }).toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(
+              'My Room',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () => _showCreateRoomDialog(context),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Create Room'),
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 118,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+            scrollDirection: Axis.horizontal,
             children: <Widget>[
-              // Communities & Spaces header
-              Row(
-                children: <Widget>[
-                  const CalyxBrandLogo(iconSize: 28, showWordmark: false),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              InkWell(
+                onTap: () => _showCreateRoomDialog(context),
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  width: 96,
+                  margin: const EdgeInsets.only(right: 10),
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: c.accent,
+                        child: const Icon(
+                          Icons.add_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       Text(
-                        'COMMUNITIES & SPACES',
+                        'New Room',
                         style: TextStyle(
                           color: c.textPrimary,
                           fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                      Text(
-                        'CalyxChat',
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 12),
-              // First two channels (# general-lounge, # botany-tech-discussion)
-              ...channels
-                  .take(2)
-                  .map(
-                    (CommunityChannel ch) => _ChannelTile(
-                      channel: ch,
-                      onTap: () => setState(() => _openChannelId = ch.id),
+              ...allLounges.map((VoiceLounge r) {
+                return InkWell(
+                  onTap: () async {
+                    await widget.store.joinVoiceLoungeRoom(r.id);
+                    if (context.mounted) {
+                      openVoiceLoungeScreen(context, widget.store);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 100,
+                    margin: const EdgeInsets.only(right: 10),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: c.cardBorder),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Stack(
+                          children: <Widget>[
+                            CalyxCircleImage(
+                              path: r.speakers.isNotEmpty
+                                  ? r.speakers.first.avatarAsset
+                                  : widget.store.currentUserAvatarUrl,
+                              size: 46,
+                            ),
+                            if (r.isJoined)
+                              Positioned(
+                                right: 0,
+                                top: 0,
+                                child: InkWell(
+                                  onTap: () =>
+                                      widget.store.leaveVoiceLoungeRoom(r.id),
+                                  child: const CircleAvatar(
+                                    radius: 9,
+                                    backgroundColor: Colors.black54,
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 11,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          r.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '🔊 ${r.listenerCount}',
+                          style: TextStyle(
+                            color: c.accent,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-              // Live Voice Lounge card
-              _LiveVoiceLoungeCard(
-                lounge: lounge,
-                isMuted: widget.store.isLoungeMuted,
-                isSpeakerOn: widget.store.isLoungeSpeakerOn,
-                onToggleJoin: () => openVoiceLoungeScreen(context, widget.store),
-                onToggleMute: widget.store.toggleLoungeMute,
-                onToggleSpeaker: widget.store.toggleLoungeSpeaker,
-                onRename: widget.store.isAuthenticated
-                    ? () => _showRenameLoungeDialog(context, lounge.title)
-                    : null,
-                onOpenGroupCall: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CallScreen(
-                        contact:
-                            widget.store.contacts.firstOrNull ??
-                            widget.store.selectedConversation.contact,
-                        initialMode: CallMode.groupVideo,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              // Remaining channels (# announcements, # plant-care-community)
-              ...channels
-                  .skip(2)
-                  .map(
-                    (CommunityChannel ch) => _ChannelTile(
-                      channel: ch,
-                      onTap: () => setState(() => _openChannelId = ch.id),
-                    ),
-                  ),
+                );
+              }),
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        Text(
+          'Recommended Room',
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 15.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: <String>[
+              'Trending',
+              'Nearby',
+              'Ludo',
+              'Talent Show',
+              'Friend-Making',
+            ].map((String cat) {
+              final bool sel = _roomCategory == cat;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(
+                    switch (cat) {
+                      'Trending' => '🔥 Trending',
+                      'Nearby' => '📍 Nearby',
+                      'Ludo' => '🎲 Ludo',
+                      'Talent Show' => '🎤 Talent Show',
+                      _ => '🤝 Friend-Making',
+                    },
+                  ),
+                  selected: sel,
+                  onSelected: (_) => setState(() => _roomCategory = cat),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        if (_roomCategory == 'Ludo') ...<Widget>[
+          const SizedBox(height: 10),
+          Row(
+            children: <String>['🎲 Ludo', '🔴 Carrom', '🃏 Jackaroo'].map((
+              String g,
+            ) {
+              return Expanded(
+                child: InkWell(
+                  onTap: () => openVoiceLoungeScreen(context, widget.store),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.cardBorder),
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          g.split(' ').first,
+                          style: const TextStyle(fontSize: 22),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          g.split(' ').last,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+        const SizedBox(height: 10),
+        if (filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                'No rooms in $_roomCategory yet. Tap + to create one!',
+                style: TextStyle(color: c.textSecondary),
+              ),
+            ),
+          )
+        else
+          ...filtered.map((VoiceLounge r) => _buildRoomListCard(context, c, r)),
       ],
+    );
+  }
+
+  Widget _buildRoomListCard(
+    BuildContext context,
+    CalyxColors c,
+    VoiceLounge r,
+  ) {
+    final String myId = widget.store.currentUser?.id ?? '';
+    final bool canManage =
+        r.hostId.isEmpty || r.hostId == myId || r.id != 'lounge_main';
+    return Card(
+      color: c.surface,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: c.cardBorder),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () async {
+          await widget.store.joinVoiceLoungeRoom(r.id);
+          if (context.mounted) {
+            openVoiceLoungeScreen(context, widget.store);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  CalyxCircleImage(
+                    path: r.speakers.isNotEmpty
+                        ? r.speakers.first.avatarAsset
+                        : widget.store.currentUserAvatarUrl,
+                    size: 38,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          r.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          '${r.hostName} · ${r.category}',
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.accentSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '👥 ${r.listenerCount}',
+                      style: TextStyle(
+                        color: c.accent,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (canManage)
+                    PopupMenuButton<String>(
+                      onSelected: (String val) {
+                        if (val == 'edit') {
+                          _showEditRoomDialog(context, r);
+                        } else if (val == 'delete') {
+                          _confirmDeleteRoom(context, r);
+                        }
+                      },
+                      itemBuilder: (_) => <PopupMenuEntry<String>>[
+                        const PopupMenuItem<String>(
+                          value: 'edit',
+                          child: Text('Edit Room'),
+                        ),
+                        if (r.id != 'lounge_main')
+                          const PopupMenuItem<String>(
+                            value: 'delete',
+                            child: Text(
+                              'Delete Room',
+                              style: TextStyle(color: Colors.redAccent),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.deepPurple.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      r.category,
+                      style: const TextStyle(
+                        color: Colors.purpleAccent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      r.notice,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+              if (r.speakers.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                Row(
+                  children: r.speakers
+                      .take(5)
+                      .map(
+                        (Contact sp) => Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: CalyxCircleImage(
+                            path: sp.avatarAsset,
+                            size: 28,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExploreTab(BuildContext context, CalyxColors c) {
+    final List<VoiceLounge> rooms = widget.store.voiceLounges;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+      children: <Widget>[
+        Text(
+          'Ranking',
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Container(
+                height: 110,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: <Color>[Color(0xFFF59E0B), Color(0xFFD97706)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'Popular Rooms',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      rooms.isNotEmpty ? rooms.first.title : 'Voice Lounge',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                children: <Widget>[
+                  Container(
+                    height: 51,
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: <Color>[Color(0xFF0EA5E9), Color(0xFF2563EB)],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      'Top Gifters · 💎 ${widget.store.loungeDiamonds}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    height: 51,
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: <Color>[Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      'Popular Users · ${widget.store.contacts.length} online',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Recommended Room',
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 15.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: <String>['Party', 'Couple', 'Music', 'Topics'].map((
+              String cat,
+            ) {
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(cat),
+                  selected: _exploreCategory == cat,
+                  onSelected: (_) => setState(() => _exploreCategory = cat),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: rooms.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.05,
+          ),
+          itemBuilder: (BuildContext _, int i) {
+            final VoiceLounge r = rooms[i];
+            return InkWell(
+              onTap: () async {
+                await widget.store.joinVoiceLoungeRoom(r.id);
+                if (context.mounted) {
+                  openVoiceLoungeScreen(context, widget.store);
+                }
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: c.cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        CalyxCircleImage(
+                          path: r.speakers.isNotEmpty
+                              ? r.speakers.first.avatarAsset
+                              : widget.store.currentUserAvatarUrl,
+                          size: 42,
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.accentSoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '🔊 ${r.listenerCount}',
+                            style: TextStyle(
+                              color: c.accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    Text(
+                      r.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      r.category,
+                      style: TextStyle(color: c.accent, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChannelsTab(
+    BuildContext context,
+    CalyxColors c,
+    List<CommunityChannel> channels,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 22),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(
+              'CHANNELS (${channels.length})',
+              style: TextStyle(
+                color: c.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.0,
+              ),
+            ),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: () => _showCreateChannelDialog(context),
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('Add Channel'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (channels.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: Text(
+                'No channels yet. Tap "Add Channel" to create one!',
+                style: TextStyle(color: c.textSecondary),
+              ),
+            ),
+          )
+        else
+          ...channels.map(
+            (CommunityChannel ch) => _ChannelTile(
+              channel: ch,
+              onTap: () => setState(() => _openChannelId = ch.id),
+              onEdit: () => _showRenameChannelDialog(context, ch),
+              onDelete: () => _confirmDeleteChannel(context, ch),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildGroupsTab(BuildContext context, CalyxColors c) {
+    final List<ServerGroupInfo> allGroups = widget.store.serverGroups;
+    final String myId = widget.store.currentUser?.id ?? '';
+    final String q = _query.trim().toLowerCase();
+    final List<ServerGroupInfo> filtered = allGroups.where((ServerGroupInfo g) {
+      if (q.isEmpty) return true;
+      return g.name.toLowerCase().contains(q) ||
+          g.description.toLowerCase().contains(q);
+    }).toList();
+    final List<ServerGroupInfo> publicList =
+        filtered.where((ServerGroupInfo g) => g.isPublic).toList();
+    final List<ServerGroupInfo> privateList =
+        filtered.where((ServerGroupInfo g) => !g.isPublic).toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 22),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(
+              'GROUPS (PUBLIC & PRIVATE)',
+              style: TextStyle(
+                color: c.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.0,
+              ),
+            ),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: () => _showCreateGroupDialog(context),
+              icon: const Icon(Icons.group_add_rounded, size: 16),
+              label: const Text('New Group'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Public Groups (${publicList.length})',
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (publicList.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No public groups yet. Create a Public Group so everyone can see & join!',
+              style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+            ),
+          )
+        else
+          ...publicList.map((ServerGroupInfo g) => _buildGroupCard(c, g, myId)),
+        const SizedBox(height: 14),
+        Text(
+          'My Private Groups (${privateList.length})',
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (privateList.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No private groups yet.',
+              style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+            ),
+          )
+        else
+          ...privateList.map((ServerGroupInfo g) => _buildGroupCard(c, g, myId)),
+      ],
+    );
+  }
+
+  Widget _buildGroupCard(CalyxColors c, ServerGroupInfo g, String myId) {
+    final bool joined = g.memberIds.contains(myId);
+    final bool isCreator = g.creatorId == myId || g.creatorId.isEmpty;
+    return Card(
+      color: c.surface,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: c.cardBorder),
+      ),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: c.accentSoft,
+          child: Icon(
+            g.isPublic ? Icons.public_rounded : Icons.lock_rounded,
+            color: c.accent,
+          ),
+        ),
+        title: Row(
+          children: <Widget>[
+            Flexible(
+              child: Text(
+                g.name,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: g.isPublic
+                    ? Colors.green.withValues(alpha: 0.16)
+                    : Colors.orange.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                g.isPublic ? 'Public' : 'Private',
+                style: TextStyle(
+                  color: g.isPublic ? Colors.greenAccent : Colors.orangeAccent,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        subtitle: Text(
+          '${g.memberCount} members${g.description.isNotEmpty ? ' · ${g.description}' : ''}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: c.textSecondary, fontSize: 12),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (g.isPublic)
+              FilledButton(
+                onPressed: () =>
+                    widget.store.joinOrLeaveServerGroup(g.id, !joined),
+                style: FilledButton.styleFrom(
+                  backgroundColor: joined ? Colors.redAccent : c.accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(60, 32),
+                ),
+                child: Text(joined ? 'Leave' : 'Join'),
+              ),
+            if (isCreator)
+              PopupMenuButton<String>(
+                onSelected: (String val) {
+                  if (val == 'edit') {
+                    _showEditGroupDialog(context, g);
+                  } else if (val == 'delete') {
+                    _confirmDeleteGroup(context, g);
+                  }
+                },
+                itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(value: 'edit', child: Text('Edit Group')),
+                  PopupMenuItem<String>(
+                    value: 'delete',
+                    child: Text(
+                      'Delete Group',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCreateRoomDialog(BuildContext context) async {
+    final TextEditingController titleCtrl = TextEditingController();
+    final TextEditingController noticeCtrl = TextEditingController();
+    String category = 'Trending';
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, void Function(void Function()) setLocal) =>
+            AlertDialog(
+          title: const Text('Create Voice Room'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Room Title'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: const <String>[
+                  'Trending',
+                  'Nearby',
+                  'Ludo',
+                  'Talent Show',
+                  'Friend-Making',
+                  'Party',
+                  'Couple',
+                  'Music',
+                  'Topics',
+                ]
+                    .map(
+                      (String e) =>
+                          DropdownMenuItem<String>(value: e, child: Text(e)),
+                    )
+                    .toList(),
+                onChanged: (String? v) =>
+                    setLocal(() => category = v ?? 'Trending'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noticeCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Welcome Notice (optional)',
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final String t = titleCtrl.text.trim();
+                if (t.isEmpty) return;
+                Navigator.pop(ctx);
+                final VoiceLounge? created =
+                    await widget.store.createVoiceLoungeRoom(
+                  title: t,
+                  category: category,
+                  notice: noticeCtrl.text.trim(),
+                );
+                if (created != null && context.mounted) {
+                  openVoiceLoungeScreen(context, widget.store);
+                }
+              },
+              child: const Text('Create & Open'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleCtrl.dispose();
+    noticeCtrl.dispose();
+  }
+
+  Future<void> _showEditRoomDialog(
+    BuildContext context,
+    VoiceLounge r,
+  ) async {
+    final TextEditingController titleCtrl =
+        TextEditingController(text: r.title);
+    final TextEditingController noticeCtrl =
+        TextEditingController(text: r.notice);
+    String category = r.category;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, void Function(void Function()) setLocal) =>
+            AlertDialog(
+          title: const Text('Edit Voice Room'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Room Title'),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: const <String>[
+                  'Trending',
+                  'Nearby',
+                  'Ludo',
+                  'Talent Show',
+                  'Friend-Making',
+                  'Party',
+                  'Couple',
+                  'Music',
+                  'Topics',
+                ]
+                    .map(
+                      (String e) =>
+                          DropdownMenuItem<String>(value: e, child: Text(e)),
+                    )
+                    .toList(),
+                onChanged: (String? v) =>
+                    setLocal(() => category = v ?? r.category),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noticeCtrl,
+                decoration: const InputDecoration(labelText: 'Welcome Notice'),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await widget.store.updateVoiceLoungeRoom(
+                  r.id,
+                  title: titleCtrl.text.trim(),
+                  category: category,
+                  notice: noticeCtrl.text.trim(),
+                );
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleCtrl.dispose();
+    noticeCtrl.dispose();
+  }
+
+  Future<void> _confirmDeleteRoom(BuildContext context, VoiceLounge r) async {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Delete Voice Room?'),
+        content: Text('Delete "${r.title}" permanently?'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await widget.store.deleteVoiceLoungeRoom(r.id);
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteChannel(
+    BuildContext context,
+    CommunityChannel ch,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Delete Channel?'),
+        content: Text('Delete "#${ch.slug}" permanently?'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await widget.store.deleteChannel(ch.id);
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showCreateGroupDialog(BuildContext context) async {
+    final TextEditingController nameCtrl = TextEditingController();
+    final TextEditingController descCtrl = TextEditingController();
+    bool isPublic = true;
+    final Set<String> selectedMemberIds = <String>{};
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, void Function(void Function()) setLocal) =>
+            AlertDialog(
+          title: const Text('New Group'),
+          content: SizedBox(
+            width: 340,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Text('🌐 Public'),
+                          selected: isPublic,
+                          onSelected: (_) => setLocal(() => isPublic = true),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Text('🔒 Private'),
+                          selected: !isPublic,
+                          onSelected: (_) => setLocal(() => isPublic = false),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Group Name'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: descCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Description (optional)',
+                    ),
+                  ),
+                  if (!isPublic && widget.store.contacts.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 10),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Add Friends:',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    ...widget.store.contacts
+                        .where((Contact ct) => !ct.isGroup)
+                        .take(8)
+                        .map((Contact ct) {
+                      final bool checked = selectedMemberIds.contains(ct.id);
+                      return CheckboxListTile(
+                        dense: true,
+                        title: Text(ct.name),
+                        value: checked,
+                        onChanged: (bool? v) {
+                          setLocal(() {
+                            if (v == true) {
+                              selectedMemberIds.add(ct.id);
+                            } else {
+                              selectedMemberIds.remove(ct.id);
+                            }
+                          });
+                        },
+                      );
+                    }),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final String n = nameCtrl.text.trim();
+                if (n.isEmpty) return;
+                Navigator.pop(ctx);
+                final List<Contact> members = widget.store.contacts
+                    .where((Contact c) => selectedMemberIds.contains(c.id))
+                    .toList();
+                await widget.store.createServerGroup(
+                  name: n,
+                  description: descCtrl.text.trim(),
+                  isPublic: isPublic,
+                  members: members,
+                );
+              },
+              child: const Text('Create Group'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  Future<void> _showEditGroupDialog(
+    BuildContext context,
+    ServerGroupInfo g,
+  ) async {
+    final TextEditingController nameCtrl = TextEditingController(text: g.name);
+    final TextEditingController descCtrl =
+        TextEditingController(text: g.description);
+    bool isPublic = g.isPublic;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, void Function(void Function()) setLocal) =>
+            AlertDialog(
+          title: const Text('Edit Group'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Text('🌐 Public'),
+                      selected: isPublic,
+                      onSelected: (_) => setLocal(() => isPublic = true),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Text('🔒 Private'),
+                      selected: !isPublic,
+                      onSelected: (_) => setLocal(() => isPublic = false),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Group Name'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: descCtrl,
+                decoration: const InputDecoration(labelText: 'Description'),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await widget.store.updateServerGroup(
+                  g.id,
+                  name: nameCtrl.text.trim(),
+                  description: descCtrl.text.trim(),
+                  isPublic: isPublic,
+                );
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  Future<void> _confirmDeleteGroup(
+    BuildContext context,
+    ServerGroupInfo g,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Delete Group?'),
+        content: Text('Delete "${g.name}" permanently?'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await widget.store.deleteServerGroup(g.id);
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -663,10 +1925,17 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
 }
 
 class _ChannelTile extends StatelessWidget {
-  const _ChannelTile({required this.channel, required this.onTap});
+  const _ChannelTile({
+    required this.channel,
+    required this.onTap,
+    this.onEdit,
+    this.onDelete,
+  });
 
   final CommunityChannel channel;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -764,8 +2033,32 @@ class _ChannelTile extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (onEdit != null || onDelete != null)
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      onSelected: (String v) {
+                        if (v == 'edit') onEdit?.call();
+                        if (v == 'delete') onDelete?.call();
+                      },
+                      itemBuilder: (_) => <PopupMenuEntry<String>>[
+                        if (onEdit != null)
+                          const PopupMenuItem<String>(
+                            value: 'edit',
+                            child: Text('Edit Channel'),
+                          ),
+                        if (onDelete != null)
+                          const PopupMenuItem<String>(
+                            value: 'delete',
+                            child: Text(
+                              'Delete Channel',
+                              style: TextStyle(color: Colors.redAccent),
+                            ),
+                          ),
+                      ],
+                    ),
                   if (channel.hasUnread) ...<Widget>[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
                     Container(
                       width: 9,
                       height: 9,
