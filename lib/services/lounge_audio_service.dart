@@ -211,13 +211,19 @@ class LoungeAudioService {
           'facingMode': <String, dynamic>{'exact': targetFacing},
         },
       });
+      final List<MediaStreamTrack> t = newStream.getVideoTracks();
+      final String? gotId = t.isNotEmpty
+          ? t.first.getSettings()['deviceId'] as String?
+          : null;
+      if (oldDeviceId != null && gotId != null && gotId == oldDeviceId) {
+        for (final MediaStreamTrack tr in t) {
+          await tr.stop();
+        }
+        await newStream.dispose();
+        newStream = null;
+      }
     } catch (_) {
-      try {
-        newStream = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
-          'audio': false,
-          'video': <String, dynamic>{'facingMode': targetFacing},
-        });
-      } catch (_) {}
+      newStream = null;
     }
 
     if (newStream == null) {
@@ -227,8 +233,27 @@ class LoungeAudioService {
         final List<MediaDeviceInfo> cams = devices
             .where((MediaDeviceInfo d) => d.kind == 'videoinput')
             .toList();
-        for (final MediaDeviceInfo cam in cams) {
-          if (oldDeviceId != null && cam.deviceId == oldDeviceId) continue;
+        final List<MediaDeviceInfo> others = cams
+            .where((MediaDeviceInfo c) => c.deviceId != oldDeviceId)
+            .toList();
+        // Prioritize matching label (back/rear/environment vs front/user)
+        others.sort((MediaDeviceInfo a, MediaDeviceInfo b) {
+          final String la = a.label.toLowerCase();
+          final String lb = b.label.toLowerCase();
+          final bool ma = nextFront
+              ? (la.contains('front') || la.contains('user'))
+              : (la.contains('back') ||
+                    la.contains('rear') ||
+                    la.contains('environment'));
+          final bool mb = nextFront
+              ? (lb.contains('front') || lb.contains('user'))
+              : (lb.contains('back') ||
+                    lb.contains('rear') ||
+                    lb.contains('environment'));
+          if (ma == mb) return 0;
+          return ma ? -1 : 1;
+        });
+        for (final MediaDeviceInfo cam in others) {
           try {
             newStream = await navigator.mediaDevices.getUserMedia(
               <String, dynamic>{
@@ -254,9 +279,25 @@ class LoungeAudioService {
           },
         });
       } catch (_) {}
+      if (newStream != null) {
+        final List<MediaStreamTrack> ft = newStream.getVideoTracks();
+        if (ft.isNotEmpty) {
+          for (final RTCPeerConnection pc in _peers.values) {
+            for (final RTCRtpSender s in await pc.getSenders()) {
+              if (s.track?.kind == 'video') {
+                try {
+                  await s.replaceTrack(ft.first);
+                } catch (_) {}
+              }
+            }
+          }
+          _localVideoStream = newStream;
+          _localVideoRenderer.srcObject = newStream;
+          onRenderersChanged?.call();
+        }
+      }
+      return;
     }
-
-    if (newStream == null) return;
     final List<MediaStreamTrack> newTracks = newStream.getVideoTracks();
     if (newTracks.isEmpty) {
       await newStream.dispose();
