@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'data/calyx_store.dart';
 import 'screens/app_lock_screen.dart';
+import 'screens/auth_screen.dart';
 import 'screens/call_screen.dart';
 import 'screens/home_shell.dart';
-import 'screens/onboarding_screen.dart';
 import 'theme/calyx_theme.dart';
 
 void main() {
@@ -64,8 +64,8 @@ class _CalyxChatAppState extends State<CalyxChatApp>
         } else if (_store.hasCompletedOnboarding) {
           home = HomeShell(key: const ValueKey<String>('home'), store: _store);
         } else {
-          home = OnboardingScreen(
-            key: const ValueKey<String>('onboarding'),
+          home = AuthScreen(
+            key: const ValueKey<String>('auth'),
             store: _store,
           );
         }
