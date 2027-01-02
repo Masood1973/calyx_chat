@@ -27,9 +27,18 @@ jobs:
       - run: flutter pub get
       - name: Build Calyx Live APK (Release)
         run: |
-          flutter build apk --release \
+          if ! flutter build apk --release \
             --dart-define=CALYX_LIVE_APP=true \
-            --dart-define=CALYX_API_URL=https://calyxchat-app.cloud.run
+            --dart-define=CALYX_API_URL=https://calyxchat-app.cloud.run > apk_build_output.log 2>&1; then
+            tail -n 120 apk_build_output.log
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git checkout -B apk-build-log-tmp
+            git add -f apk_build_output.log
+            git commit -m "APK build error log (${{ github.sha }})"
+            git push -f origin apk-build-log-tmp
+            exit 1
+          fi
           cp build/app/outputs/flutter-apk/app-release.apk calyx-live.apk
           ls -lh calyx-live.apk
       - name: Publish calyx-live.apk to GitHub Release
