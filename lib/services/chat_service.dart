@@ -157,6 +157,7 @@ class ServerVoiceLounge {
     required this.id,
     required this.title,
     required this.participants,
+    this.rawJson = const <String, dynamic>{},
   });
 
   factory ServerVoiceLounge.fromJson(Map<String, dynamic> json) {
@@ -169,12 +170,14 @@ class ServerVoiceLounge {
           .whereType<Map<String, dynamic>>()
           .map(UserAccount.fromJson)
           .toList(),
+      rawJson: json,
     );
   }
 
   final String id;
   final String title;
   final List<UserAccount> participants;
+  final Map<String, dynamic> rawJson;
 }
 
 class ChatService {
@@ -580,6 +583,29 @@ class ChatService {
         .timeout(const Duration(seconds: 8));
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Failed to rename voice lounge');
+    }
+    final Map<String, dynamic> json =
+        jsonDecode(res.body) as Map<String, dynamic>;
+    return ServerVoiceLounge.fromJson(json['lounge'] as Map<String, dynamic>);
+  }
+
+  Future<ServerVoiceLounge> voiceLoungeAction(
+    String token,
+    Map<String, dynamic> body,
+  ) async {
+    final http.Response res = await _client
+        .post(
+          Uri.parse('$baseUrl/api/voice-lounge/action'),
+          headers: <String, String>{
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed voice lounge action');
     }
     final Map<String, dynamic> json =
         jsonDecode(res.body) as Map<String, dynamic>;

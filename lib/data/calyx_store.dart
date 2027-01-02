@@ -1932,32 +1932,247 @@ class CalyxStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _isLoungeMinimized = false;
+  int _loungeDiamonds = 200;
+  int _loungeDiamondsSpent = 0;
+  int _loungeSvipLevel = 0;
+  bool _loungeInvisibleEntry = false;
+  final Set<int> _loungeCheckInDays = <int>{};
+  final Set<String> _loungeMissionsClaimed = <String>{};
+  final Set<String> _loungeFollowedIds = <String>{};
+
+  bool get isLoungeMinimized => _isLoungeMinimized;
+  int get loungeDiamonds => _loungeDiamonds;
+  int get loungeWealthLevel => 1 + (_loungeDiamondsSpent ~/ 100);
+  int get loungeSvipLevel => _loungeSvipLevel;
+  bool get loungeInvisibleEntry => _loungeInvisibleEntry;
+  Set<int> get loungeCheckInDays => Set.unmodifiable(_loungeCheckInDays);
+  Set<String> get loungeMissionsClaimed =>
+      Set.unmodifiable(_loungeMissionsClaimed);
+  Set<String> get loungeFollowedIds => Set.unmodifiable(_loungeFollowedIds);
+
+  void setLoungeMinimized(bool v) {
+    _isLoungeMinimized = v;
+    notifyListeners();
+  }
+
+  void toggleFollowLoungeUser(String userId) {
+    if (_loungeFollowedIds.contains(userId)) {
+      _loungeFollowedIds.remove(userId);
+    } else {
+      _loungeFollowedIds.add(userId);
+    }
+    notifyListeners();
+  }
+
+  void addFreeTestDiamonds(int amount) {
+    _loungeDiamonds += amount;
+    notifyListeners();
+  }
+
+  void setLoungeSvip(int level) {
+    _loungeSvipLevel = level.clamp(0, 10);
+    notifyListeners();
+  }
+
+  void setLoungeInvisibleEntry(bool v) {
+    _loungeInvisibleEntry = v;
+    notifyListeners();
+  }
+
+  bool claimLoungeCheckIn(int day) {
+    if (_loungeCheckInDays.contains(day)) return false;
+    _loungeCheckInDays.add(day);
+    _loungeDiamonds += day * 15;
+    notifyListeners();
+    return true;
+  }
+
+  bool claimLoungeMission(String missionId, int rewardDiamonds) {
+    if (_loungeMissionsClaimed.contains(missionId)) return false;
+    _loungeMissionsClaimed.add(missionId);
+    _loungeDiamonds += rewardDiamonds;
+    notifyListeners();
+    return true;
+  }
+
+  Contact _contactFromUserAccount(UserAccount u) {
+    final bool online =
+        u.id == _currentUser?.id || _onlineUserIds.contains(u.id);
+    return Contact(
+      id: u.id,
+      name: u.name,
+      handle: u.handle,
+      phone: u.email,
+      bio: u.bio.isNotEmpty ? u.bio : 'CalyxChat Member',
+      statusText: 'In Voice Lounge',
+      avatarAsset: _resolveAvatarFor(u),
+      isOnline: online,
+      isVerified: true,
+      lastActiveLabel: online ? 'Online' : 'Offline',
+    );
+  }
+
   void _applyServerVoiceLounge(ServerVoiceLounge lounge) {
-    final List<Contact> speakers = lounge.participants.map((UserAccount u) {
-      final bool online =
-          u.id == _currentUser?.id || _onlineUserIds.contains(u.id);
-      return Contact(
-        id: u.id,
-        name: u.name,
-        handle: u.handle,
-        phone: u.email,
-        bio: u.bio.isNotEmpty ? u.bio : 'CalyxChat Member',
-        statusText: 'In Voice Lounge',
-        avatarAsset: _resolveAvatarFor(u),
-        isOnline: online,
-        isVerified: true,
-        lastActiveLabel: online ? 'Online' : 'Offline',
-      );
-    }).toList();
+    final List<Contact> speakers =
+        lounge.participants.map(_contactFromUserAccount).toList();
     final bool joined =
         _currentUser != null &&
         lounge.participants.any((UserAccount u) => u.id == _currentUser!.id);
+    final Map<String, dynamic> raw = lounge.rawJson;
+
+    final List<VoiceLoungeSeat> parsedSeats = <VoiceLoungeSeat>[];
+    final List<dynamic> rawSeats =
+        raw['seats'] as List<dynamic>? ?? <dynamic>[];
+    for (int i = 0; i < rawSeats.length; i++) {
+      final dynamic item = rawSeats[i];
+      if (item is Map<String, dynamic>) {
+        final Map<String, dynamic>? uMap =
+            item['user'] as Map<String, dynamic>?;
+        final Contact? seatUser = uMap != null
+            ? _contactFromUserAccount(UserAccount.fromJson(uMap))
+            : null;
+        parsedSeats.add(
+          VoiceLoungeSeat(
+            index: (item['index'] as num?)?.toInt() ?? i,
+            user: seatUser,
+            isLocked: item['isLocked'] == true,
+            isMuted: item['isMuted'] == true,
+            isHost: item['isHost'] == true || i == 0,
+            isSpeaking: seatUser != null && !(item['isMuted'] == true),
+            diamondsReceived: (item['diamondsReceived'] as num?)?.toInt() ?? 0,
+            timerEndsAtMs: (item['timerEndsAtMs'] as num?)?.toInt() ?? 0,
+          ),
+        );
+      }
+    }
+    if (parsedSeats.isEmpty) {
+      for (int i = 0; i < 16; i++) {
+        parsedSeats.add(VoiceLoungeSeat(index: i, isHost: i == 0));
+      }
+    }
+
+    final List<VoiceLoungeChatMsg> parsedMsgs = <VoiceLoungeChatMsg>[];
+    for (final dynamic m in (raw['messages'] as List<dynamic>? ?? <dynamic>[])) {
+      if (m is Map<String, dynamic>) {
+        parsedMsgs.add(
+          VoiceLoungeChatMsg(
+            id: m['id'] as String? ?? '',
+            senderId: m['senderId'] as String? ?? '',
+            senderName: m['senderName'] as String? ?? 'User',
+            text: m['text'] as String? ?? '',
+            timestamp: m['timestamp'] as String? ?? '',
+            senderAvatar: m['senderAvatar'] as String? ?? '',
+            wealthLevel: (m['wealthLevel'] as num?)?.toInt() ?? 1,
+            svipLevel: (m['svipLevel'] as num?)?.toInt() ?? 0,
+            fanBadge: m['fanBadge'] as String? ?? '',
+            isSystem: m['isSystem'] == true,
+          ),
+        );
+      }
+    }
+
+    final List<VoiceLoungeRedPacket> parsedPackets = <VoiceLoungeRedPacket>[];
+    for (final dynamic p
+        in (raw['redPackets'] as List<dynamic>? ?? <dynamic>[])) {
+      if (p is Map<String, dynamic>) {
+        parsedPackets.add(
+          VoiceLoungeRedPacket(
+            id: p['id'] as String? ?? '',
+            senderName: p['senderName'] as String? ?? 'User',
+            totalDiamonds: (p['totalDiamonds'] as num?)?.toInt() ?? 0,
+            remainingDiamonds: (p['remainingDiamonds'] as num?)?.toInt() ?? 0,
+            maxClaims: (p['maxClaims'] as num?)?.toInt() ?? 1,
+            claimedUserIds:
+                (p['claimedUserIds'] as List<dynamic>? ?? <dynamic>[])
+                    .map((dynamic e) => e.toString())
+                    .toList(),
+          ),
+        );
+      }
+    }
+
+    final Map<String, dynamic>? pkMap = raw['pk'] as Map<String, dynamic>?;
+    final VoiceLoungePk? parsedPk = pkMap != null
+        ? VoiceLoungePk(
+            active: pkMap['active'] == true,
+            leftLabel: pkMap['leftLabel'] as String? ?? 'Team Emerald',
+            rightLabel: pkMap['rightLabel'] as String? ?? 'Team Gold',
+            leftPoints: (pkMap['leftPoints'] as num?)?.toInt() ?? 0,
+            rightPoints: (pkMap['rightPoints'] as num?)?.toInt() ?? 0,
+            endsAtMs: (pkMap['endsAtMs'] as num?)?.toInt() ?? 0,
+          )
+        : null;
+
+    final List<VoiceLoungeEvent> parsedEvents = <VoiceLoungeEvent>[];
+    for (final dynamic ev
+        in (raw['scheduledEvents'] as List<dynamic>? ?? <dynamic>[])) {
+      if (ev is Map<String, dynamic>) {
+        parsedEvents.add(
+          VoiceLoungeEvent(
+            id: ev['id'] as String? ?? '',
+            title: ev['title'] as String? ?? '',
+            hostName: ev['hostName'] as String? ?? 'Host',
+            scheduledAtMs: (ev['scheduledAtMs'] as num?)?.toInt() ?? 0,
+          ),
+        );
+      }
+    }
+
+    final Map<String, String> parsedCp = <String, String>{};
+    if (raw['cpPairs'] is Map) {
+      (raw['cpPairs'] as Map<dynamic, dynamic>).forEach((dynamic k, dynamic v) {
+        parsedCp[k.toString()] = v.toString();
+      });
+    }
+
     _voiceLounge = VoiceLounge(
       id: lounge.id,
       title: lounge.title,
       speakers: speakers,
       listenerCount: speakers.length,
       isJoined: joined,
+      hostId: raw['hostId'] as String? ?? '',
+      hostName: raw['hostName'] as String? ?? 'Host',
+      notice:
+          raw['notice'] as String? ??
+          'Welcome to CalyxChat Voice Lounge! Be respectful & have fun.',
+      seatCount: (raw['seatCount'] as num?)?.toInt() ?? 8,
+      roomLevel: (raw['roomLevel'] as num?)?.toInt() ?? 1,
+      roomXp: (raw['roomXp'] as num?)?.toInt() ?? 0,
+      themeId: raw['themeId'] as String? ?? 'emerald',
+      customWallpaperPath: _voiceLounge.customWallpaperPath,
+      pinCode: raw['pinCode'] as String? ?? '',
+      friendsOnly: raw['friendsOnly'] == true,
+      slowModeSeconds: (raw['slowModeSeconds'] as num?)?.toInt() ?? 0,
+      blockedWords: (raw['blockedWords'] as List<dynamic>? ?? <dynamic>[])
+          .map((dynamic e) => e.toString())
+          .toList(),
+      adminIds: (raw['adminIds'] as List<dynamic>? ?? <dynamic>[])
+          .map((dynamic e) => e.toString())
+          .toList(),
+      bannedIds: (raw['bannedIds'] as List<dynamic>? ?? <dynamic>[])
+          .map((dynamic e) => e.toString())
+          .toList(),
+      micQueueIds: (raw['micQueueIds'] as List<dynamic>? ?? <dynamic>[])
+          .map((dynamic e) => e.toString())
+          .toList(),
+      seats: parsedSeats,
+      messages: parsedMsgs,
+      redPackets: parsedPackets,
+      treasureProgress: (raw['treasureProgress'] as num?)?.toInt() ?? 0,
+      bgmTitle: raw['bgmTitle'] as String? ?? 'Chill Lo-fi',
+      bgmPlaying: raw['bgmPlaying'] == true,
+      bgmVolume: (raw['bgmVolume'] as num?)?.toDouble() ?? 0.4,
+      voiceEffect: raw['voiceEffect'] as String? ?? 'Natural',
+      pk: parsedPk,
+      scheduledEvents: parsedEvents,
+      fanClubMembers: (raw['fanClubMembers'] as List<dynamic>? ?? <dynamic>[])
+          .map((dynamic e) => e.toString())
+          .toList(),
+      cpPairs: parsedCp,
+      familyName: raw['familyName'] as String? ?? 'Calyx Royals',
+      familyPoints: (raw['familyPoints'] as num?)?.toInt() ?? 1250,
     );
     if (joined && _loungeAudio != null) {
       _loungeAudio!.syncParticipants(
@@ -1967,6 +2182,44 @@ class CalyxStore extends ChangeNotifier {
       _loungeAudio!.leave();
       _loungeAudio = null;
     }
+  }
+
+  Future<void> performVoiceLoungeAction(Map<String, dynamic> body) async {
+    final String action = body['action'] as String? ?? '';
+    if (action == 'send_gift') {
+      final int cost = (body['diamonds'] as num?)?.toInt() ?? 0;
+      if (cost > 0) {
+        if (_loungeDiamonds < cost) return;
+        _loungeDiamonds -= cost;
+        _loungeDiamondsSpent += cost;
+      }
+    } else if (action == 'drop_red_packet') {
+      final int cost = (body['totalDiamonds'] as num?)?.toInt() ?? 0;
+      if (cost > 0) {
+        if (_loungeDiamonds < cost) return;
+        _loungeDiamonds -= cost;
+        _loungeDiamondsSpent += cost;
+      }
+    } else if (action == 'set_custom_wallpaper') {
+      _voiceLounge = _voiceLounge.copyWith(
+        customWallpaperPath: body['path'] as String? ?? '',
+      );
+      notifyListeners();
+      return;
+    }
+    final String? token = _authToken;
+    if (token == null) {
+      notifyListeners();
+      return;
+    }
+    try {
+      final ServerVoiceLounge updated = await _chatService.voiceLoungeAction(
+        token,
+        body,
+      );
+      _applyServerVoiceLounge(updated);
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> toggleVoiceLoungeJoin() async {
@@ -1999,6 +2252,7 @@ class CalyxStore extends ChangeNotifier {
       } else if (!joining) {
         await _loungeAudio?.leave();
         _loungeAudio = null;
+        _isLoungeMinimized = false;
       }
       _applyServerVoiceLounge(updated);
       notifyListeners();

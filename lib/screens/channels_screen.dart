@@ -5,6 +5,7 @@ import '../models/calyx_models.dart';
 import '../theme/calyx_theme.dart';
 import '../widgets/calyx_widgets.dart';
 import 'call_screen.dart';
+import 'voice_lounge_screen.dart';
 
 class ChannelsScreen extends StatefulWidget {
   const ChannelsScreen({super.key, required this.store});
@@ -148,7 +149,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                 lounge: lounge,
                 isMuted: widget.store.isLoungeMuted,
                 isSpeakerOn: widget.store.isLoungeSpeakerOn,
-                onToggleJoin: widget.store.toggleVoiceLoungeJoin,
+                onToggleJoin: () => openVoiceLoungeScreen(context, widget.store),
                 onToggleMute: widget.store.toggleLoungeMute,
                 onToggleSpeaker: widget.store.toggleLoungeSpeaker,
                 onRename: widget.store.isAuthenticated

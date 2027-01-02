@@ -955,6 +955,23 @@ Future<void> _handleRequest(
       return;
     }
 
+    if (method == 'POST' && path == '/api/voice-lounge/action') {
+      final Map<String, dynamic> body =
+          await _readJsonBody(request) ?? <String, dynamic>{};
+      final Map<String, dynamic> lounge = storage.applyVoiceLoungeAction(
+        myId,
+        body,
+      );
+      wsHub.broadcast(<String, dynamic>{
+        'type': 'voice_lounge_updated',
+        'lounge': lounge,
+      });
+      await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
+        'lounge': lounge,
+      });
+      return;
+    }
+
     if (method == 'GET' && path == '/api/live/rooms') {
       await _sendJson(request.response, HttpStatus.ok, <String, dynamic>{
         'rooms': storage.getLiveRooms(),
@@ -2527,7 +2544,45 @@ class _AuthStorage {
   final Map<String, dynamic> _voiceLounge = <String, dynamic>{
     'id': 'lounge_main',
     'title': 'Live Voice Lounge',
+    'hostId': '',
+    'notice': 'Welcome to CalyxChat Voice Lounge! Be respectful & have fun.',
+    'seatCount': 8,
+    'roomLevel': 1,
+    'roomXp': 0,
+    'themeId': 'emerald',
+    'pinCode': '',
+    'friendsOnly': false,
+    'slowModeSeconds': 0,
+    'blockedWords': <String>[],
+    'adminIds': <String>[],
+    'bannedIds': <String>[],
+    'micQueueIds': <String>[],
     'participantIds': <String>[],
+    'seats': List<Map<String, dynamic>>.generate(
+      16,
+      (int i) => <String, dynamic>{
+        'index': i,
+        'userId': '',
+        'isLocked': false,
+        'isMuted': false,
+        'isHost': i == 0,
+        'diamondsReceived': 0,
+        'timerEndsAtMs': 0,
+      },
+    ),
+    'messages': <Map<String, dynamic>>[],
+    'redPackets': <Map<String, dynamic>>[],
+    'treasureProgress': 0,
+    'bgmTitle': 'Chill Lo-fi',
+    'bgmPlaying': false,
+    'bgmVolume': 0.4,
+    'voiceEffect': 'Natural',
+    'pk': null,
+    'scheduledEvents': <Map<String, dynamic>>[],
+    'fanClubMembers': <String>[],
+    'cpPairs': <String, String>{},
+    'familyName': 'Calyx Royals',
+    'familyPoints': 1250,
   };
 
   Map<String, dynamic> getVoiceLounge() {
@@ -2540,18 +2595,97 @@ class _AuthStorage {
         participants.add(_publicUser(u));
       }
     }
+    final List<dynamic> rawSeats =
+        _voiceLounge['seats'] as List<dynamic>? ?? <dynamic>[];
+    final List<Map<String, dynamic>> hydratedSeats = <Map<String, dynamic>>[];
+    for (final dynamic item in rawSeats) {
+      if (item is! Map) continue;
+      final Map<String, dynamic> s = Map<String, dynamic>.from(item);
+      final String uid = s['userId'] as String? ?? '';
+      final Map<String, dynamic>? u = uid.isNotEmpty ? findUserById(uid) : null;
+      hydratedSeats.add(<String, dynamic>{
+        ...s,
+        'user': u != null ? _publicUser(u) : null,
+      });
+    }
+    final String hostId = _voiceLounge['hostId'] as String? ?? '';
+    final Map<String, dynamic>? hostUser =
+        hostId.isNotEmpty ? findUserById(hostId) : null;
     return <String, dynamic>{
       'id': _voiceLounge['id'],
       'title': _voiceLounge['title'],
+      'hostId': hostId,
+      'hostName': hostUser?['name'] ?? 'Host',
+      'notice': _voiceLounge['notice'],
+      'seatCount': _voiceLounge['seatCount'],
+      'roomLevel': _voiceLounge['roomLevel'],
+      'roomXp': _voiceLounge['roomXp'],
+      'themeId': _voiceLounge['themeId'],
+      'pinCode': _voiceLounge['pinCode'],
+      'friendsOnly': _voiceLounge['friendsOnly'],
+      'slowModeSeconds': _voiceLounge['slowModeSeconds'],
+      'blockedWords': _voiceLounge['blockedWords'],
+      'adminIds': _voiceLounge['adminIds'],
+      'bannedIds': _voiceLounge['bannedIds'],
+      'micQueueIds': _voiceLounge['micQueueIds'],
       'participants': participants,
+      'seats': hydratedSeats,
+      'messages': _voiceLounge['messages'],
+      'redPackets': _voiceLounge['redPackets'],
+      'treasureProgress': _voiceLounge['treasureProgress'],
+      'bgmTitle': _voiceLounge['bgmTitle'],
+      'bgmPlaying': _voiceLounge['bgmPlaying'],
+      'bgmVolume': _voiceLounge['bgmVolume'],
+      'voiceEffect': _voiceLounge['voiceEffect'],
+      'pk': _voiceLounge['pk'],
+      'scheduledEvents': _voiceLounge['scheduledEvents'],
+      'fanClubMembers': _voiceLounge['fanClubMembers'],
+      'cpPairs': _voiceLounge['cpPairs'],
+      'familyName': _voiceLounge['familyName'],
+      'familyPoints': _voiceLounge['familyPoints'],
     };
   }
 
+  void _appendLoungeSystemMsg(String text) {
+    final List<Map<String, dynamic>> msgs =
+        (_voiceLounge['messages'] as List<dynamic>).cast<Map<String, dynamic>>();
+    msgs.add(<String, dynamic>{
+      'id': 'vl_${DateTime.now().microsecondsSinceEpoch}',
+      'senderId': 'system',
+      'senderName': 'System',
+      'text': text,
+      'timestamp': DateTime.now().toUtc().toIso8601String().substring(11, 16),
+      'isSystem': true,
+    });
+    if (msgs.length > 80) {
+      msgs.removeRange(0, msgs.length - 80);
+    }
+  }
+
   Map<String, dynamic> joinVoiceLounge(String userId) {
+    final List<String> banned = (_voiceLounge['bannedIds'] as List<dynamic>)
+        .cast<String>();
+    if (banned.contains(userId)) {
+      return getVoiceLounge();
+    }
     final List<String> ids = (_voiceLounge['participantIds'] as List<dynamic>)
         .cast<String>();
-    if (!ids.contains(userId)) {
+    final bool isNew = !ids.contains(userId);
+    if (isNew) {
       ids.add(userId);
+    }
+    if ((_voiceLounge['hostId'] as String? ?? '').isEmpty) {
+      _voiceLounge['hostId'] = userId;
+      final List<dynamic> seats = _voiceLounge['seats'] as List<dynamic>;
+      if (seats.isNotEmpty) {
+        (seats[0] as Map<String, dynamic>)['userId'] = userId;
+        (seats[0] as Map<String, dynamic>)['isHost'] = true;
+      }
+    }
+    if (isNew) {
+      final Map<String, dynamic>? u = findUserById(userId);
+      final String name = (u?['name'] as String? ?? 'Guest').trim();
+      _appendLoungeSystemMsg('Welcome $name to the Voice Lounge!');
     }
     return getVoiceLounge();
   }
@@ -2559,11 +2693,352 @@ class _AuthStorage {
   bool leaveVoiceLounge(String userId) {
     final List<String> ids = (_voiceLounge['participantIds'] as List<dynamic>)
         .cast<String>();
+    final List<dynamic> seats = _voiceLounge['seats'] as List<dynamic>;
+    for (final dynamic item in seats) {
+      if (item is Map<String, dynamic> && item['userId'] == userId) {
+        item['userId'] = '';
+        item['isMuted'] = false;
+        item['timerEndsAtMs'] = 0;
+      }
+    }
+    (_voiceLounge['micQueueIds'] as List<dynamic>).remove(userId);
+    if (_voiceLounge['hostId'] == userId && ids.length > 1) {
+      final String nextHost = ids.firstWhere(
+        (String id) => id != userId,
+        orElse: () => '',
+      );
+      _voiceLounge['hostId'] = nextHost;
+    } else if (ids.length <= 1 && ids.contains(userId)) {
+      _voiceLounge['hostId'] = '';
+    }
     return ids.remove(userId);
   }
 
   Map<String, dynamic> renameVoiceLounge(String title) {
     _voiceLounge['title'] = title;
+    return getVoiceLounge();
+  }
+
+  Map<String, dynamic> applyVoiceLoungeAction(
+    String actorId,
+    Map<String, dynamic> body,
+  ) {
+    final String action = (body['action'] as String? ?? '').trim();
+    final List<dynamic> seats = _voiceLounge['seats'] as List<dynamic>;
+    final Map<String, dynamic>? actor = findUserById(actorId);
+    final String actorName = (actor?['name'] as String? ?? 'User').trim();
+
+    switch (action) {
+      case 'set_seat_count':
+        final int count = (body['seatCount'] as num?)?.toInt() ?? 8;
+        _voiceLounge['seatCount'] = count.clamp(8, 16);
+      case 'take_seat':
+        final int idx = (body['seatIndex'] as num?)?.toInt() ?? 0;
+        final String targetId =
+            (body['userId'] as String? ?? '').trim().isNotEmpty
+                ? (body['userId'] as String).trim()
+                : actorId;
+        if (idx >= 0 && idx < seats.length) {
+          final Map<String, dynamic> seat = seats[idx] as Map<String, dynamic>;
+          if (seat['isLocked'] != true &&
+              (seat['userId'] as String? ?? '').isEmpty) {
+            for (final dynamic s in seats) {
+              if (s is Map<String, dynamic> && s['userId'] == targetId) {
+                s['userId'] = '';
+                s['isMuted'] = false;
+                s['timerEndsAtMs'] = 0;
+              }
+            }
+            seat['userId'] = targetId;
+            seat['isMuted'] = false;
+            (_voiceLounge['micQueueIds'] as List<dynamic>).remove(targetId);
+          }
+        }
+      case 'leave_seat':
+        final int idx = (body['seatIndex'] as num?)?.toInt() ?? -1;
+        if (idx >= 0 && idx < seats.length) {
+          final Map<String, dynamic> seat = seats[idx] as Map<String, dynamic>;
+          seat['userId'] = '';
+          seat['isMuted'] = false;
+          seat['timerEndsAtMs'] = 0;
+        } else {
+          for (final dynamic s in seats) {
+            if (s is Map<String, dynamic> && s['userId'] == actorId) {
+              s['userId'] = '';
+              s['isMuted'] = false;
+              s['timerEndsAtMs'] = 0;
+            }
+          }
+        }
+      case 'toggle_seat_lock':
+        final int idx = (body['seatIndex'] as num?)?.toInt() ?? -1;
+        if (idx >= 0 && idx < seats.length) {
+          final Map<String, dynamic> seat = seats[idx] as Map<String, dynamic>;
+          seat['isLocked'] = !(seat['isLocked'] == true);
+        }
+      case 'toggle_seat_mute':
+        final int idx = (body['seatIndex'] as num?)?.toInt() ?? -1;
+        if (idx >= 0 && idx < seats.length) {
+          final Map<String, dynamic> seat = seats[idx] as Map<String, dynamic>;
+          seat['isMuted'] = !(seat['isMuted'] == true);
+        }
+      case 'set_seat_timer':
+        final int idx = (body['seatIndex'] as num?)?.toInt() ?? -1;
+        final int secs = (body['seconds'] as num?)?.toInt() ?? 0;
+        if (idx >= 0 && idx < seats.length) {
+          final Map<String, dynamic> seat = seats[idx] as Map<String, dynamic>;
+          seat['timerEndsAtMs'] = secs > 0
+              ? DateTime.now().millisecondsSinceEpoch + secs * 1000
+              : 0;
+        }
+      case 'request_mic':
+        final List<String> q = (_voiceLounge['micQueueIds'] as List<dynamic>)
+            .cast<String>();
+        if (!q.contains(actorId)) {
+          q.add(actorId);
+          _appendLoungeSystemMsg('$actorName raised hand for mic.');
+        }
+      case 'cancel_mic_request':
+        (_voiceLounge['micQueueIds'] as List<dynamic>).remove(actorId);
+      case 'accept_mic_request':
+        final String targetId = (body['userId'] as String? ?? '').trim();
+        (_voiceLounge['micQueueIds'] as List<dynamic>).remove(targetId);
+        if (targetId.isNotEmpty) {
+          for (int i = 0; i < (_voiceLounge['seatCount'] as int); i++) {
+            final Map<String, dynamic> seat = seats[i] as Map<String, dynamic>;
+            if (seat['isLocked'] != true &&
+                (seat['userId'] as String? ?? '').isEmpty) {
+              seat['userId'] = targetId;
+              seat['isMuted'] = false;
+              break;
+            }
+          }
+        }
+      case 'toggle_admin':
+        final String targetId = (body['userId'] as String? ?? '').trim();
+        final List<String> admins = (_voiceLounge['adminIds'] as List<dynamic>)
+            .cast<String>();
+        if (targetId.isNotEmpty) {
+          if (admins.contains(targetId)) {
+            admins.remove(targetId);
+          } else {
+            admins.add(targetId);
+          }
+        }
+      case 'kick_user':
+        final String targetId = (body['userId'] as String? ?? '').trim();
+        if (targetId.isNotEmpty) {
+          leaveVoiceLounge(targetId);
+          _appendLoungeSystemMsg('A user was removed from the room.');
+        }
+      case 'ban_user':
+        final String targetId = (body['userId'] as String? ?? '').trim();
+        if (targetId.isNotEmpty) {
+          leaveVoiceLounge(targetId);
+          final List<String> banned =
+              (_voiceLounge['bannedIds'] as List<dynamic>).cast<String>();
+          if (!banned.contains(targetId)) banned.add(targetId);
+        }
+      case 'unban_user':
+        final String targetId = (body['userId'] as String? ?? '').trim();
+        (_voiceLounge['bannedIds'] as List<dynamic>).remove(targetId);
+      case 'set_security':
+        if (body.containsKey('pinCode')) {
+          _voiceLounge['pinCode'] = (body['pinCode'] as String? ?? '').trim();
+        }
+        if (body.containsKey('friendsOnly')) {
+          _voiceLounge['friendsOnly'] = body['friendsOnly'] == true;
+        }
+        if (body.containsKey('slowModeSeconds')) {
+          _voiceLounge['slowModeSeconds'] =
+              (body['slowModeSeconds'] as num?)?.toInt() ?? 0;
+        }
+        if (body['blockedWords'] is List) {
+          _voiceLounge['blockedWords'] = (body['blockedWords'] as List<dynamic>)
+              .map((dynamic e) => e.toString().trim().toLowerCase())
+              .where((String e) => e.isNotEmpty)
+              .toList();
+        }
+      case 'set_notice':
+        _voiceLounge['notice'] = (body['notice'] as String? ?? '').trim();
+      case 'set_theme':
+        _voiceLounge['themeId'] = (body['themeId'] as String? ?? 'emerald');
+      case 'set_bgm':
+        if (body.containsKey('bgmTitle')) {
+          _voiceLounge['bgmTitle'] = body['bgmTitle'] as String? ?? 'Chill Lo-fi';
+        }
+        if (body.containsKey('bgmPlaying')) {
+          _voiceLounge['bgmPlaying'] = body['bgmPlaying'] == true;
+        }
+        if (body.containsKey('bgmVolume')) {
+          _voiceLounge['bgmVolume'] =
+              (body['bgmVolume'] as num?)?.toDouble() ?? 0.4;
+        }
+      case 'set_voice_effect':
+        _voiceLounge['voiceEffect'] =
+            body['voiceEffect'] as String? ?? 'Natural';
+      case 'send_chat':
+        final String rawText = (body['text'] as String? ?? '').trim();
+        if (rawText.isNotEmpty) {
+          final List<String> blocked =
+              (_voiceLounge['blockedWords'] as List<dynamic>).cast<String>();
+          String clean = rawText;
+          for (final String w in blocked) {
+            if (w.isNotEmpty) {
+              clean = clean.replaceAll(
+                RegExp(RegExp.escape(w), caseSensitive: false),
+                '***',
+              );
+            }
+          }
+          final List<Map<String, dynamic>> msgs =
+              (_voiceLounge['messages'] as List<dynamic>)
+                  .cast<Map<String, dynamic>>();
+          msgs.add(<String, dynamic>{
+            'id': 'vl_${DateTime.now().microsecondsSinceEpoch}',
+            'senderId': actorId,
+            'senderName': actorName,
+            'senderAvatar': actor?['avatarUrl'] ?? '',
+            'text': clean,
+            'timestamp': DateTime.now().toUtc().toIso8601String().substring(11, 16),
+            'wealthLevel': (body['wealthLevel'] as num?)?.toInt() ?? 1,
+            'svipLevel': (body['svipLevel'] as num?)?.toInt() ?? 0,
+            'fanBadge': body['fanBadge'] as String? ?? '',
+            'isSystem': false,
+          });
+          if (msgs.length > 80) msgs.removeRange(0, msgs.length - 80);
+        }
+      case 'send_gift':
+        final int idx = (body['recipientSeatIndex'] as num?)?.toInt() ?? 0;
+        final int diamonds = (body['diamonds'] as num?)?.toInt() ?? 10;
+        final String giftName = (body['giftName'] as String? ?? 'Gift').trim();
+        if (idx >= 0 && idx < seats.length) {
+          final Map<String, dynamic> seat = seats[idx] as Map<String, dynamic>;
+          seat['diamondsReceived'] =
+              ((seat['diamondsReceived'] as num?)?.toInt() ?? 0) + diamonds;
+        }
+        final int xp = ((_voiceLounge['roomXp'] as num?)?.toInt() ?? 0) + diamonds;
+        _voiceLounge['roomXp'] = xp;
+        _voiceLounge['roomLevel'] = 1 + (xp ~/ 200);
+        final int chest =
+            (((_voiceLounge['treasureProgress'] as num?)?.toInt() ?? 0) +
+                    (diamonds ~/ 2).clamp(5, 35))
+                .clamp(0, 100);
+        _voiceLounge['treasureProgress'] = chest;
+        if (_voiceLounge['pk'] is Map<String, dynamic>) {
+          final Map<String, dynamic> pk =
+              _voiceLounge['pk'] as Map<String, dynamic>;
+          if (pk['active'] == true) {
+            final String side = body['pkSide'] as String? ?? 'left';
+            if (side == 'right') {
+              pk['rightPoints'] =
+                  ((pk['rightPoints'] as num?)?.toInt() ?? 0) + diamonds;
+            } else {
+              pk['leftPoints'] =
+                  ((pk['leftPoints'] as num?)?.toInt() ?? 0) + diamonds;
+            }
+          }
+        }
+        _appendLoungeSystemMsg(
+          '$actorName sent $giftName ($diamonds Diamonds)!',
+        );
+      case 'drop_red_packet':
+        final int total = (body['totalDiamonds'] as num?)?.toInt() ?? 100;
+        final int claims = (body['maxClaims'] as num?)?.toInt() ?? 5;
+        final List<Map<String, dynamic>> packets =
+            (_voiceLounge['redPackets'] as List<dynamic>)
+                .cast<Map<String, dynamic>>();
+        packets.add(<String, dynamic>{
+          'id': 'rp_${DateTime.now().microsecondsSinceEpoch}',
+          'senderName': actorName,
+          'totalDiamonds': total,
+          'remainingDiamonds': total,
+          'maxClaims': claims,
+          'claimedUserIds': <String>[],
+        });
+        _appendLoungeSystemMsg(
+          '$actorName dropped a Red Packet ($total Diamonds)!',
+        );
+      case 'claim_red_packet':
+        final String pid = (body['packetId'] as String? ?? '').trim();
+        final List<Map<String, dynamic>> packets =
+            (_voiceLounge['redPackets'] as List<dynamic>)
+                .cast<Map<String, dynamic>>();
+        for (final Map<String, dynamic> p in packets) {
+          if (p['id'] == pid) {
+            final List<String> claimed =
+                (p['claimedUserIds'] as List<dynamic>).cast<String>();
+            final int rem = (p['remainingDiamonds'] as num?)?.toInt() ?? 0;
+            final int maxC = (p['maxClaims'] as num?)?.toInt() ?? 1;
+            if (!claimed.contains(actorId) && rem > 0 && claimed.length < maxC) {
+              final int leftSlots = maxC - claimed.length;
+              final int share = leftSlots <= 1 ? rem : (rem ~/ leftSlots).clamp(1, rem);
+              claimed.add(actorId);
+              p['remainingDiamonds'] = rem - share;
+              _appendLoungeSystemMsg(
+                '$actorName claimed $share Diamonds from Red Packet!',
+              );
+            }
+          }
+        }
+      case 'claim_treasure':
+        if (((_voiceLounge['treasureProgress'] as num?)?.toInt() ?? 0) >= 100) {
+          _voiceLounge['treasureProgress'] = 0;
+          _appendLoungeSystemMsg('$actorName opened the Room Treasure Box!');
+        }
+      case 'start_pk':
+        final int dur = (body['durationSeconds'] as num?)?.toInt() ?? 180;
+        _voiceLounge['pk'] = <String, dynamic>{
+          'active': true,
+          'leftLabel': body['leftLabel'] as String? ?? 'Team Emerald',
+          'rightLabel': body['rightLabel'] as String? ?? 'Team Gold',
+          'leftPoints': 0,
+          'rightPoints': 0,
+          'endsAtMs': DateTime.now().millisecondsSinceEpoch + dur * 1000,
+        };
+        _appendLoungeSystemMsg('Voice PK Battle started!');
+      case 'stop_pk':
+        _voiceLounge['pk'] = null;
+        _appendLoungeSystemMsg('Voice PK Battle ended.');
+      case 'join_fan_club':
+        final List<String> fans =
+            (_voiceLounge['fanClubMembers'] as List<dynamic>).cast<String>();
+        if (!fans.contains(actorId)) {
+          fans.add(actorId);
+          _appendLoungeSystemMsg('$actorName joined the Host Fan Club!');
+        }
+      case 'pair_cp':
+        final String targetId = (body['targetUserId'] as String? ?? '').trim();
+        if (targetId.isNotEmpty) {
+          final Map<String, String> cps =
+              (_voiceLounge['cpPairs'] as Map<dynamic, dynamic>)
+                  .map((dynamic k, dynamic v) => MapEntry(k.toString(), v.toString()));
+          cps[actorId] = targetId;
+          _voiceLounge['cpPairs'] = cps;
+          _appendLoungeSystemMsg('$actorName paired a CP/Bestie badge!');
+        }
+      case 'set_family':
+        final String fname = (body['familyName'] as String? ?? '').trim();
+        if (fname.isNotEmpty) _voiceLounge['familyName'] = fname;
+        final int pts = (body['addPoints'] as num?)?.toInt() ?? 0;
+        _voiceLounge['familyPoints'] =
+            ((_voiceLounge['familyPoints'] as num?)?.toInt() ?? 0) + pts;
+      case 'schedule_event':
+        final String title = (body['title'] as String? ?? '').trim();
+        final int atMs = (body['scheduledAtMs'] as num?)?.toInt() ?? 0;
+        if (title.isNotEmpty && atMs > 0) {
+          final List<Map<String, dynamic>> evs =
+              (_voiceLounge['scheduledEvents'] as List<dynamic>)
+                  .cast<Map<String, dynamic>>();
+          evs.add(<String, dynamic>{
+            'id': 'ev_${DateTime.now().microsecondsSinceEpoch}',
+            'title': title,
+            'hostName': actorName,
+            'scheduledAtMs': atMs,
+          });
+          _appendLoungeSystemMsg('Scheduled event: $title');
+        }
+    }
     return getVoiceLounge();
   }
 

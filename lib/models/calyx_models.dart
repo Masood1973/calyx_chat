@@ -342,6 +342,131 @@ class CommunityChannel {
 }
 
 @immutable
+class VoiceLoungeSeat {
+  const VoiceLoungeSeat({
+    required this.index,
+    this.user,
+    this.isLocked = false,
+    this.isMuted = false,
+    this.isHost = false,
+    this.isSpeaking = false,
+    this.diamondsReceived = 0,
+    this.timerEndsAtMs = 0,
+  });
+
+  final int index;
+  final Contact? user;
+  final bool isLocked;
+  final bool isMuted;
+  final bool isHost;
+  final bool isSpeaking;
+  final int diamondsReceived;
+  final int timerEndsAtMs;
+
+  VoiceLoungeSeat copyWith({
+    Contact? user,
+    bool clearUser = false,
+    bool? isLocked,
+    bool? isMuted,
+    bool? isHost,
+    bool? isSpeaking,
+    int? diamondsReceived,
+    int? timerEndsAtMs,
+  }) {
+    return VoiceLoungeSeat(
+      index: index,
+      user: clearUser ? null : (user ?? this.user),
+      isLocked: isLocked ?? this.isLocked,
+      isMuted: isMuted ?? this.isMuted,
+      isHost: isHost ?? this.isHost,
+      isSpeaking: isSpeaking ?? this.isSpeaking,
+      diamondsReceived: diamondsReceived ?? this.diamondsReceived,
+      timerEndsAtMs: timerEndsAtMs ?? this.timerEndsAtMs,
+    );
+  }
+}
+
+@immutable
+class VoiceLoungeRedPacket {
+  const VoiceLoungeRedPacket({
+    required this.id,
+    required this.senderName,
+    required this.totalDiamonds,
+    required this.remainingDiamonds,
+    required this.maxClaims,
+    this.claimedUserIds = const <String>[],
+  });
+
+  final String id;
+  final String senderName;
+  final int totalDiamonds;
+  final int remainingDiamonds;
+  final int maxClaims;
+  final List<String> claimedUserIds;
+}
+
+@immutable
+class VoiceLoungeChatMsg {
+  const VoiceLoungeChatMsg({
+    required this.id,
+    required this.senderId,
+    required this.senderName,
+    required this.text,
+    required this.timestamp,
+    this.senderAvatar = '',
+    this.wealthLevel = 1,
+    this.svipLevel = 0,
+    this.fanBadge = '',
+    this.isSystem = false,
+  });
+
+  final String id;
+  final String senderId;
+  final String senderName;
+  final String text;
+  final String timestamp;
+  final String senderAvatar;
+  final int wealthLevel;
+  final int svipLevel;
+  final String fanBadge;
+  final bool isSystem;
+}
+
+@immutable
+class VoiceLoungePk {
+  const VoiceLoungePk({
+    this.active = false,
+    this.leftLabel = 'Team Emerald',
+    this.rightLabel = 'Team Gold',
+    this.leftPoints = 0,
+    this.rightPoints = 0,
+    this.endsAtMs = 0,
+  });
+
+  final bool active;
+  final String leftLabel;
+  final String rightLabel;
+  final int leftPoints;
+  final int rightPoints;
+  final int endsAtMs;
+}
+
+@immutable
+class VoiceLoungeEvent {
+  const VoiceLoungeEvent({
+    required this.id,
+    required this.title,
+    required this.hostName,
+    required this.scheduledAtMs,
+  });
+
+  final String id;
+  final String title;
+  final String hostName;
+  final int scheduledAtMs;
+}
+
+@immutable
 class VoiceLounge {
   const VoiceLounge({
     required this.id,
@@ -349,6 +474,35 @@ class VoiceLounge {
     required this.speakers,
     required this.listenerCount,
     this.isJoined = false,
+    this.hostId = '',
+    this.hostName = 'Host',
+    this.notice = 'Welcome to CalyxChat Voice Lounge! Be respectful & have fun.',
+    this.seatCount = 8,
+    this.roomLevel = 1,
+    this.roomXp = 0,
+    this.themeId = 'emerald',
+    this.customWallpaperPath = '',
+    this.pinCode = '',
+    this.friendsOnly = false,
+    this.slowModeSeconds = 0,
+    this.blockedWords = const <String>[],
+    this.adminIds = const <String>[],
+    this.bannedIds = const <String>[],
+    this.micQueueIds = const <String>[],
+    this.seats = const <VoiceLoungeSeat>[],
+    this.messages = const <VoiceLoungeChatMsg>[],
+    this.redPackets = const <VoiceLoungeRedPacket>[],
+    this.treasureProgress = 0,
+    this.bgmTitle = 'Chill Lo-fi',
+    this.bgmPlaying = false,
+    this.bgmVolume = 0.4,
+    this.voiceEffect = 'Natural',
+    this.pk,
+    this.scheduledEvents = const <VoiceLoungeEvent>[],
+    this.fanClubMembers = const <String>[],
+    this.cpPairs = const <String, String>{},
+    this.familyName = 'Calyx Royals',
+    this.familyPoints = 1250,
   });
 
   final String id;
@@ -356,12 +510,71 @@ class VoiceLounge {
   final List<Contact> speakers;
   final int listenerCount;
   final bool isJoined;
+  final String hostId;
+  final String hostName;
+  final String notice;
+  final int seatCount;
+  final int roomLevel;
+  final int roomXp;
+  final String themeId;
+  final String customWallpaperPath;
+  final String pinCode;
+  final bool friendsOnly;
+  final int slowModeSeconds;
+  final List<String> blockedWords;
+  final List<String> adminIds;
+  final List<String> bannedIds;
+  final List<String> micQueueIds;
+  final List<VoiceLoungeSeat> seats;
+  final List<VoiceLoungeChatMsg> messages;
+  final List<VoiceLoungeRedPacket> redPackets;
+  final int treasureProgress;
+  final String bgmTitle;
+  final bool bgmPlaying;
+  final double bgmVolume;
+  final String voiceEffect;
+  final VoiceLoungePk? pk;
+  final List<VoiceLoungeEvent> scheduledEvents;
+  final List<String> fanClubMembers;
+  final Map<String, String> cpPairs;
+  final String familyName;
+  final int familyPoints;
 
   VoiceLounge copyWith({
     String? title,
     List<Contact>? speakers,
     bool? isJoined,
     int? listenerCount,
+    String? hostId,
+    String? hostName,
+    String? notice,
+    int? seatCount,
+    int? roomLevel,
+    int? roomXp,
+    String? themeId,
+    String? customWallpaperPath,
+    String? pinCode,
+    bool? friendsOnly,
+    int? slowModeSeconds,
+    List<String>? blockedWords,
+    List<String>? adminIds,
+    List<String>? bannedIds,
+    List<String>? micQueueIds,
+    List<VoiceLoungeSeat>? seats,
+    List<VoiceLoungeChatMsg>? messages,
+    List<VoiceLoungeRedPacket>? redPackets,
+    int? treasureProgress,
+    String? bgmTitle,
+    bool? bgmPlaying,
+    double? bgmVolume,
+    String? voiceEffect,
+    VoiceLoungePk? pk,
+    bool clearPk = false,
+    List<VoiceLoungeEvent>? scheduledEvents,
+    List<String>? fanClubMembers,
+    Map<String, String>? cpPairs,
+    String? familyName,
+    int? familyPoints,
   }) {
     return VoiceLounge(
       id: id,
@@ -369,6 +582,35 @@ class VoiceLounge {
       speakers: speakers ?? this.speakers,
       listenerCount: listenerCount ?? this.listenerCount,
       isJoined: isJoined ?? this.isJoined,
+      hostId: hostId ?? this.hostId,
+      hostName: hostName ?? this.hostName,
+      notice: notice ?? this.notice,
+      seatCount: seatCount ?? this.seatCount,
+      roomLevel: roomLevel ?? this.roomLevel,
+      roomXp: roomXp ?? this.roomXp,
+      themeId: themeId ?? this.themeId,
+      customWallpaperPath: customWallpaperPath ?? this.customWallpaperPath,
+      pinCode: pinCode ?? this.pinCode,
+      friendsOnly: friendsOnly ?? this.friendsOnly,
+      slowModeSeconds: slowModeSeconds ?? this.slowModeSeconds,
+      blockedWords: blockedWords ?? this.blockedWords,
+      adminIds: adminIds ?? this.adminIds,
+      bannedIds: bannedIds ?? this.bannedIds,
+      micQueueIds: micQueueIds ?? this.micQueueIds,
+      seats: seats ?? this.seats,
+      messages: messages ?? this.messages,
+      redPackets: redPackets ?? this.redPackets,
+      treasureProgress: treasureProgress ?? this.treasureProgress,
+      bgmTitle: bgmTitle ?? this.bgmTitle,
+      bgmPlaying: bgmPlaying ?? this.bgmPlaying,
+      bgmVolume: bgmVolume ?? this.bgmVolume,
+      voiceEffect: voiceEffect ?? this.voiceEffect,
+      pk: clearPk ? null : (pk ?? this.pk),
+      scheduledEvents: scheduledEvents ?? this.scheduledEvents,
+      fanClubMembers: fanClubMembers ?? this.fanClubMembers,
+      cpPairs: cpPairs ?? this.cpPairs,
+      familyName: familyName ?? this.familyName,
+      familyPoints: familyPoints ?? this.familyPoints,
     );
   }
 }

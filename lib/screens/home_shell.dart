@@ -15,6 +15,7 @@ import 'channels_screen.dart';
 import 'chat_detail_screen.dart';
 import 'contact_info_screen.dart';
 import 'settings_screen.dart';
+import 'voice_lounge_screen.dart';
 
 void showInstallCalyxAppsSheet(BuildContext context) {
   final CalyxColors c = context.calyx;
@@ -356,6 +357,11 @@ class _MobileShellState extends State<_MobileShell> {
         bottom: false,
         child: Column(
           children: <Widget>[
+            AnimatedBuilder(
+              animation: widget.store,
+              builder: (BuildContext context, _) =>
+                  VoiceLoungeMiniBar(store: widget.store),
+            ),
             Expanded(
               child: NotificationListener<ScrollEndNotification>(
                 onNotification: (ScrollEndNotification notification) {
@@ -3042,7 +3048,7 @@ class _HomeTabView extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
                 ElevatedButton.icon(
-                  onPressed: store.toggleVoiceLoungeJoin,
+                  onPressed: () => openVoiceLoungeScreen(context, store),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: lounge.isJoined ? c.danger : c.accent,
                     foregroundColor: Colors.white,
