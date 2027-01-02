@@ -356,11 +356,6 @@ class _MobileShellState extends State<_MobileShell> {
         bottom: false,
         child: Column(
           children: <Widget>[
-            AnimatedBuilder(
-              animation: widget.store,
-              builder: (BuildContext context, _) =>
-                  LiveMiniBar(store: widget.store),
-            ),
             Expanded(
               child: NotificationListener<ScrollEndNotification>(
                 onNotification: (ScrollEndNotification notification) {
@@ -2689,8 +2684,6 @@ class _HomeTabView extends StatelessWidget {
           Row(
             children: <Widget>[
               const CalyxBrandLogo(iconSize: 30, fontSize: 22),
-              if (store.isCurrentUserVerified)
-                CalyxVerifiedBadge(tier: store.currentVerifiedTier, size: 17),
               const Spacer(),
               IconButton(
                 onPressed: store.toggleThemeMode,
